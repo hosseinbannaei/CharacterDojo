@@ -1,0 +1,3438 @@
+{
+  "slots": {
+    "accessory": [
+      {
+        "id": "accessory/Ears_01",
+        "name": "Ears_01",
+        "slot": "accessory",
+        "file": "/assets/parts/accessory/Ears_01.glb",
+        "source": "Heads_Base.blend",
+        "verts": 26,
+        "faces": 24,
+        "bounds": {
+          "size": [
+            0.0337,
+            0.0546,
+            0.0197
+          ],
+          "center": [
+            0.0009,
+            0.0003,
+            0
+          ]
+        },
+        "displayName": "Ears 01",
+        "thumbnail": "/assets/thumbnails/accessory/Ears_01.png",
+        "tags": [
+          "accessory",
+          "starter",
+          "clean",
+          "base"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "accessory/Nose_01",
+        "name": "Nose_01",
+        "slot": "accessory",
+        "file": "/assets/parts/accessory/Nose_01.glb",
+        "source": "Heads_Base.blend",
+        "verts": 5,
+        "faces": 6,
+        "bounds": {
+          "size": [
+            0.02,
+            0.0453,
+            0.0281
+          ],
+          "center": [
+            0,
+            0.0081,
+            0.0045
+          ]
+        },
+        "displayName": "Nose 01",
+        "thumbnail": "/assets/thumbnails/accessory/Nose_01.png",
+        "tags": [
+          "accessory",
+          "starter",
+          "clean",
+          "base"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "accessory/Nose_03",
+        "name": "Nose_03",
+        "slot": "accessory",
+        "file": "/assets/parts/accessory/Nose_03.glb",
+        "source": "Heads_Base.blend",
+        "verts": 34,
+        "faces": 32,
+        "bounds": {
+          "size": [
+            0.0226,
+            0.0446,
+            0.0251
+          ],
+          "center": [
+            0,
+            -0.002,
+            0.0042
+          ]
+        },
+        "displayName": "Nose 03",
+        "thumbnail": "/assets/thumbnails/accessory/Nose_03.png",
+        "tags": [
+          "accessory",
+          "sharp",
+          "angular"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "accessory/Arm_01",
+        "name": "Arm_01",
+        "slot": "accessory",
+        "file": "/assets/parts/accessory/Arm_01.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 84,
+        "faces": 79,
+        "bounds": {
+          "size": [
+            0.1028,
+            0.5475,
+            0.1269
+          ],
+          "center": [
+            -0.0002,
+            0.0404,
+            -0.0017
+          ]
+        },
+        "displayName": "Arm 01",
+        "thumbnail": "/assets/thumbnails/accessory/Arm_01.png",
+        "tags": [
+          "accessory",
+          "starter",
+          "clean",
+          "base"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    ],
+    "head": [
+      {
+        "id": "head/Head",
+        "name": "Head",
+        "slot": "head",
+        "file": "/assets/parts/head/Head.glb",
+        "source": "Heads_Base.blend",
+        "verts": 26,
+        "faces": 24,
+        "bounds": {
+          "size": [
+            0.1648,
+            0.2173,
+            0.1839
+          ],
+          "center": [
+            0,
+            -0.0036,
+            -0.0017
+          ]
+        },
+        "displayName": "Head",
+        "thumbnail": "/assets/thumbnails/head/Head.png",
+        "tags": [
+          "head",
+          "standard"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "head/Head_002",
+        "name": "Head.002",
+        "slot": "head",
+        "file": "/assets/parts/head/Head_002.glb",
+        "source": "Heads_Base.blend",
+        "verts": 69,
+        "faces": 68,
+        "bounds": {
+          "size": [
+            0.1552,
+            0.1937,
+            0.181
+          ],
+          "center": [
+            0,
+            -0.0071,
+            0.0001
+          ]
+        },
+        "displayName": "Head.002",
+        "thumbnail": "/assets/thumbnails/head/Head_002.png",
+        "tags": [
+          "head",
+          "stylized",
+          "medium"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "head/Head_02",
+        "name": "Head_02",
+        "slot": "head",
+        "file": "/assets/parts/head/Head_02.glb",
+        "source": "Heads_Base.blend",
+        "verts": 26,
+        "faces": 24,
+        "bounds": {
+          "size": [
+            0.1827,
+            0.2355,
+            0.1813
+          ],
+          "center": [
+            0,
+            0.0022,
+            -0.0056
+          ]
+        },
+        "displayName": "Head 02",
+        "thumbnail": "/assets/thumbnails/head/Head_02.png",
+        "tags": [
+          "head",
+          "stylized",
+          "medium"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "head/Head_03",
+        "name": "Head_03",
+        "slot": "head",
+        "file": "/assets/parts/head/Head_03.glb",
+        "source": "Heads_Base.blend",
+        "verts": 26,
+        "faces": 24,
+        "bounds": {
+          "size": [
+            0.1308,
+            0.1778,
+            0.1704
+          ],
+          "center": [
+            0,
+            0.0005,
+            0.0062
+          ]
+        },
+        "displayName": "Head 03",
+        "thumbnail": "/assets/thumbnails/head/Head_03.png",
+        "tags": [
+          "head",
+          "sharp",
+          "angular"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "head/Head_04",
+        "name": "Head_04",
+        "slot": "head",
+        "file": "/assets/parts/head/Head_04.glb",
+        "source": "Heads_Base.blend",
+        "verts": 26,
+        "faces": 24,
+        "bounds": {
+          "size": [
+            0.1772,
+            0.2447,
+            0.2201
+          ],
+          "center": [
+            0,
+            0.0049,
+            -0.0076
+          ]
+        },
+        "displayName": "Head 04",
+        "thumbnail": "/assets/thumbnails/head/Head_04.png",
+        "tags": [
+          "head",
+          "armored",
+          "heavy"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "head/Head_05",
+        "name": "Head_05",
+        "slot": "head",
+        "file": "/assets/parts/head/Head_05.glb",
+        "source": "Heads_Base.blend",
+        "verts": 42,
+        "faces": 40,
+        "bounds": {
+          "size": [
+            1.2883,
+            1.8032,
+            1.6688
+          ],
+          "center": [
+            0,
+            0.2107,
+            0.0016
+          ]
+        },
+        "displayName": "Head 05",
+        "thumbnail": "/assets/thumbnails/head/Head_05.png",
+        "tags": [
+          "head",
+          "bulky",
+          "titan"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "head/Head_06",
+        "name": "Head_06",
+        "slot": "head",
+        "file": "/assets/parts/head/Head_06.glb",
+        "source": "Heads_Base.blend",
+        "verts": 34,
+        "faces": 32,
+        "bounds": {
+          "size": [
+            0.1546,
+            0.2007,
+            0.1863
+          ],
+          "center": [
+            0,
+            0.017,
+            0.0084
+          ]
+        },
+        "displayName": "Head 06",
+        "thumbnail": "/assets/thumbnails/head/Head_06.png",
+        "tags": [
+          "head",
+          "sleek",
+          "noir"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    ],
+    "neck": [
+      {
+        "id": "neck/Neck_001",
+        "name": "Neck.001",
+        "slot": "neck",
+        "file": "/assets/parts/neck/Neck_001.glb",
+        "source": "Bodies_Torsos.blend",
+        "verts": 12,
+        "faces": 10,
+        "bounds": {
+          "size": [
+            0.1124,
+            0.1083,
+            0.1107
+          ],
+          "center": [
+            0,
+            -0.0006,
+            -0.0027
+          ]
+        },
+        "displayName": "Neck.001",
+        "thumbnail": "/assets/thumbnails/neck/Neck_001.png",
+        "tags": [
+          "neck",
+          "starter",
+          "clean",
+          "base"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "neck/Neck_01",
+        "name": "Neck_01",
+        "slot": "neck",
+        "file": "/assets/parts/neck/Neck_01.glb",
+        "source": "Bodies_Torsos.blend",
+        "verts": 8,
+        "faces": 6,
+        "bounds": {
+          "size": [
+            0.0655,
+            0.0847,
+            0.0655
+          ],
+          "center": [
+            0,
+            0,
+            0
+          ]
+        },
+        "displayName": "Neck 01",
+        "thumbnail": "/assets/thumbnails/neck/Neck_01.png",
+        "tags": [
+          "neck",
+          "starter",
+          "clean",
+          "base"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "neck/Neck_02",
+        "name": "Neck_02",
+        "slot": "neck",
+        "file": "/assets/parts/neck/Neck_02.glb",
+        "source": "Bodies_Torsos.blend",
+        "verts": 8,
+        "faces": 6,
+        "bounds": {
+          "size": [
+            0.049,
+            0.1067,
+            0.05
+          ],
+          "center": [
+            0,
+            0,
+            0
+          ]
+        },
+        "displayName": "Neck 02",
+        "thumbnail": "/assets/thumbnails/neck/Neck_02.png",
+        "tags": [
+          "neck",
+          "stylized",
+          "medium"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "neck/Neck_03",
+        "name": "Neck_03",
+        "slot": "neck",
+        "file": "/assets/parts/neck/Neck_03.glb",
+        "source": "Bodies_Torsos.blend",
+        "verts": 26,
+        "faces": 24,
+        "bounds": {
+          "size": [
+            0.0647,
+            0.1391,
+            0.0823
+          ],
+          "center": [
+            0,
+            0.0033,
+            0.0008
+          ]
+        },
+        "displayName": "Neck 03",
+        "thumbnail": "/assets/thumbnails/neck/Neck_03.png",
+        "tags": [
+          "neck",
+          "sharp",
+          "angular"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "neck/Neck_04",
+        "name": "Neck_04",
+        "slot": "neck",
+        "file": "/assets/parts/neck/Neck_04.glb",
+        "source": "Bodies_Torsos.blend",
+        "verts": 26,
+        "faces": 24,
+        "bounds": {
+          "size": [
+            0.0812,
+            0.0806,
+            0.0927
+          ],
+          "center": [
+            0,
+            0.0048,
+            -0.0017
+          ]
+        },
+        "displayName": "Neck 04",
+        "thumbnail": "/assets/thumbnails/neck/Neck_04.png",
+        "tags": [
+          "neck",
+          "armored",
+          "heavy"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "neck/Neck_05",
+        "name": "Neck_05",
+        "slot": "neck",
+        "file": "/assets/parts/neck/Neck_05.glb",
+        "source": "Bodies_Torsos.blend",
+        "verts": 17,
+        "faces": 12,
+        "bounds": {
+          "size": [
+            0.0725,
+            0.1222,
+            0.1042
+          ],
+          "center": [
+            0,
+            0.0022,
+            -0.002
+          ]
+        },
+        "displayName": "Neck 05",
+        "thumbnail": "/assets/thumbnails/neck/Neck_05.png",
+        "tags": [
+          "neck",
+          "bulky",
+          "titan"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "neck/Neck_06",
+        "name": "Neck_06",
+        "slot": "neck",
+        "file": "/assets/parts/neck/Neck_06.glb",
+        "source": "Bodies_Torsos.blend",
+        "verts": 21,
+        "faces": 22,
+        "bounds": {
+          "size": [
+            0.0829,
+            0.1309,
+            0.0948
+          ],
+          "center": [
+            0,
+            0.0024,
+            0.0036
+          ]
+        },
+        "displayName": "Neck 06",
+        "thumbnail": "/assets/thumbnails/neck/Neck_06.png",
+        "tags": [
+          "neck",
+          "sleek",
+          "noir"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    ],
+    "pelvis": [
+      {
+        "id": "pelvis/Pelvis_01",
+        "name": "Pelvis_01",
+        "slot": "pelvis",
+        "file": "/assets/parts/pelvis/Pelvis_01.glb",
+        "source": "Bodies_Torsos.blend",
+        "verts": 26,
+        "faces": 24,
+        "bounds": {
+          "size": [
+            0.3946,
+            0.2891,
+            0.2673
+          ],
+          "center": [
+            0,
+            -0.0184,
+            -0.017
+          ]
+        },
+        "displayName": "Pelvis 01",
+        "thumbnail": "/assets/thumbnails/pelvis/Pelvis_01.png",
+        "tags": [
+          "pelvis",
+          "starter",
+          "clean",
+          "base"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "pelvis/Pelvis_02",
+        "name": "Pelvis_02",
+        "slot": "pelvis",
+        "file": "/assets/parts/pelvis/Pelvis_02.glb",
+        "source": "Bodies_Torsos.blend",
+        "verts": 42,
+        "faces": 40,
+        "bounds": {
+          "size": [
+            0.2928,
+            0.2664,
+            0.1759
+          ],
+          "center": [
+            0,
+            -0.0139,
+            -0.003
+          ]
+        },
+        "displayName": "Pelvis 02",
+        "thumbnail": "/assets/thumbnails/pelvis/Pelvis_02.png",
+        "tags": [
+          "pelvis",
+          "stylized",
+          "medium"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "pelvis/Pelvis_04",
+        "name": "Pelvis_04",
+        "slot": "pelvis",
+        "file": "/assets/parts/pelvis/Pelvis_04.glb",
+        "source": "Bodies_Torsos.blend",
+        "verts": 134,
+        "faces": 140,
+        "bounds": {
+          "size": [
+            0.3647,
+            0.4851,
+            0.2511
+          ],
+          "center": [
+            0,
+            0.021,
+            -0.0142
+          ]
+        },
+        "displayName": "Pelvis 04",
+        "thumbnail": "/assets/thumbnails/pelvis/Pelvis_04.png",
+        "tags": [
+          "pelvis",
+          "armored",
+          "heavy"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "pelvis/Pelvis_05",
+        "name": "Pelvis_05",
+        "slot": "pelvis",
+        "file": "/assets/parts/pelvis/Pelvis_05.glb",
+        "source": "Bodies_Torsos.blend",
+        "verts": 41,
+        "faces": 36,
+        "bounds": {
+          "size": [
+            0.3493,
+            0.3401,
+            0.2458
+          ],
+          "center": [
+            0,
+            -0.0414,
+            -0.0156
+          ]
+        },
+        "displayName": "Pelvis 05",
+        "thumbnail": "/assets/thumbnails/pelvis/Pelvis_05.png",
+        "tags": [
+          "pelvis",
+          "bulky",
+          "titan"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "pelvis/Pelvis_06",
+        "name": "Pelvis_06",
+        "slot": "pelvis",
+        "file": "/assets/parts/pelvis/Pelvis_06.glb",
+        "source": "Bodies_Torsos.blend",
+        "verts": 57,
+        "faces": 52,
+        "bounds": {
+          "size": [
+            0.3361,
+            0.3768,
+            0.228
+          ],
+          "center": [
+            0,
+            -0.0007,
+            -0.0222
+          ]
+        },
+        "displayName": "Pelvis 06",
+        "thumbnail": "/assets/thumbnails/pelvis/Pelvis_06.png",
+        "tags": [
+          "pelvis",
+          "sleek",
+          "noir"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    ],
+    "torso": [
+      {
+        "id": "torso/Torso_001",
+        "name": "Torso.001",
+        "slot": "torso",
+        "file": "/assets/parts/torso/Torso_001.glb",
+        "source": "Bodies_Torsos.blend",
+        "verts": 60,
+        "faces": 58,
+        "bounds": {
+          "size": [
+            0.3131,
+            0.5083,
+            0.2481
+          ],
+          "center": [
+            0,
+            -0.0529,
+            0.0161
+          ]
+        },
+        "displayName": "Torso.001",
+        "thumbnail": "/assets/thumbnails/torso/Torso_001.png",
+        "tags": [
+          "torso",
+          "starter",
+          "clean",
+          "base"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "torso/Torso_002",
+        "name": "Torso.002",
+        "slot": "torso",
+        "file": "/assets/parts/torso/Torso_002.glb",
+        "source": "Bodies_Torsos.blend",
+        "verts": 54,
+        "faces": 52,
+        "bounds": {
+          "size": [
+            0.3443,
+            0.6427,
+            0.3232
+          ],
+          "center": [
+            0,
+            -0.0579,
+            0.0095
+          ]
+        },
+        "displayName": "Torso.002",
+        "thumbnail": "/assets/thumbnails/torso/Torso_002.png",
+        "tags": [
+          "torso",
+          "stylized",
+          "medium"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "torso/Torso_01",
+        "name": "Torso_01",
+        "slot": "torso",
+        "file": "/assets/parts/torso/Torso_01.glb",
+        "source": "Bodies_Torsos.blend",
+        "verts": 34,
+        "faces": 32,
+        "bounds": {
+          "size": [
+            0.2354,
+            0.3255,
+            0.2084
+          ],
+          "center": [
+            0,
+            0.011,
+            0.0146
+          ]
+        },
+        "displayName": "Torso 01",
+        "thumbnail": "/assets/thumbnails/torso/Torso_01.png",
+        "tags": [
+          "torso",
+          "starter",
+          "clean",
+          "base"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "torso/Torso_02",
+        "name": "Torso_02",
+        "slot": "torso",
+        "file": "/assets/parts/torso/Torso_02.glb",
+        "source": "Bodies_Torsos.blend",
+        "verts": 54,
+        "faces": 52,
+        "bounds": {
+          "size": [
+            0.2442,
+            0.3282,
+            0.2158
+          ],
+          "center": [
+            0,
+            -0.0172,
+            0.0168
+          ]
+        },
+        "displayName": "Torso 02",
+        "thumbnail": "/assets/thumbnails/torso/Torso_02.png",
+        "tags": [
+          "torso",
+          "stylized",
+          "medium"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "torso/Torso_04",
+        "name": "Torso_04",
+        "slot": "torso",
+        "file": "/assets/parts/torso/Torso_04.glb",
+        "source": "Bodies_Torsos.blend",
+        "verts": 88,
+        "faces": 88,
+        "bounds": {
+          "size": [
+            0.2969,
+            0.3783,
+            0.2584
+          ],
+          "center": [
+            0,
+            -0.0067,
+            0.0123
+          ]
+        },
+        "displayName": "Torso 04",
+        "thumbnail": "/assets/thumbnails/torso/Torso_04.png",
+        "tags": [
+          "torso",
+          "armored",
+          "heavy"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "torso/Torso_05",
+        "name": "Torso_05",
+        "slot": "torso",
+        "file": "/assets/parts/torso/Torso_05.glb",
+        "source": "Bodies_Torsos.blend",
+        "verts": 90,
+        "faces": 86,
+        "bounds": {
+          "size": [
+            0.26,
+            0.359,
+            0.2512
+          ],
+          "center": [
+            0,
+            -0.0004,
+            0.0094
+          ]
+        },
+        "displayName": "Torso 05",
+        "thumbnail": "/assets/thumbnails/torso/Torso_05.png",
+        "tags": [
+          "torso",
+          "bulky",
+          "titan"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "torso/Torso_06",
+        "name": "Torso_06",
+        "slot": "torso",
+        "file": "/assets/parts/torso/Torso_06.glb",
+        "source": "Bodies_Torsos.blend",
+        "verts": 76,
+        "faces": 68,
+        "bounds": {
+          "size": [
+            0.2695,
+            0.3447,
+            0.2054
+          ],
+          "center": [
+            0,
+            -0.0361,
+            0.0263
+          ]
+        },
+        "displayName": "Torso 06",
+        "thumbnail": "/assets/thumbnails/torso/Torso_06.png",
+        "tags": [
+          "torso",
+          "sleek",
+          "noir"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    ],
+    "foot": [
+      {
+        "id": "foot/Foot_001",
+        "name": "Foot.001",
+        "slot": "foot",
+        "file": "/assets/parts/foot/Foot_001.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 58,
+        "faces": 56,
+        "bounds": {
+          "size": [
+            0.0817,
+            0.1809,
+            0.216
+          ],
+          "center": [
+            0.0002,
+            0.0337,
+            0.0124
+          ]
+        },
+        "displayName": "Foot.001",
+        "thumbnail": "/assets/thumbnails/foot/Foot_001.png",
+        "tags": [
+          "foot",
+          "starter",
+          "clean",
+          "base"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "foot/Foot_002",
+        "name": "Foot.002",
+        "slot": "foot",
+        "file": "/assets/parts/foot/Foot_002.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 51,
+        "faces": 48,
+        "bounds": {
+          "size": [
+            0.0669,
+            0.1302,
+            0.2074
+          ],
+          "center": [
+            0,
+            0.0208,
+            0.0136
+          ]
+        },
+        "displayName": "Foot.002",
+        "thumbnail": "/assets/thumbnails/foot/Foot_002.png",
+        "tags": [
+          "foot",
+          "stylized",
+          "medium"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "foot/Foot_01",
+        "name": "Foot_01",
+        "slot": "foot",
+        "file": "/assets/parts/foot/Foot_01.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 50,
+        "faces": 48,
+        "bounds": {
+          "size": [
+            0.1077,
+            0.1241,
+            0.2426
+          ],
+          "center": [
+            0.0024,
+            0.0173,
+            0.0243
+          ]
+        },
+        "displayName": "Foot 01",
+        "thumbnail": "/assets/thumbnails/foot/Foot_01.png",
+        "tags": [
+          "foot",
+          "starter",
+          "clean",
+          "base"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "foot/Foot_02",
+        "name": "Foot_02",
+        "slot": "foot",
+        "file": "/assets/parts/foot/Foot_02.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 26,
+        "faces": 24,
+        "bounds": {
+          "size": [
+            0.0696,
+            0.0759,
+            0.1785
+          ],
+          "center": [
+            0.0048,
+            0.0103,
+            0.0017
+          ]
+        },
+        "displayName": "Foot 02",
+        "thumbnail": "/assets/thumbnails/foot/Foot_02.png",
+        "tags": [
+          "foot",
+          "stylized",
+          "medium"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "foot/Foot_04",
+        "name": "Foot_04",
+        "slot": "foot",
+        "file": "/assets/parts/foot/Foot_04.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 57,
+        "faces": 52,
+        "bounds": {
+          "size": [
+            0.0976,
+            0.1745,
+            0.2588
+          ],
+          "center": [
+            0.0003,
+            0.0199,
+            0.0139
+          ]
+        },
+        "displayName": "Foot 04",
+        "thumbnail": "/assets/thumbnails/foot/Foot_04.png",
+        "tags": [
+          "foot",
+          "armored",
+          "heavy"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "foot/Foot_05",
+        "name": "Foot_05",
+        "slot": "foot",
+        "file": "/assets/parts/foot/Foot_05.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 54,
+        "faces": 50,
+        "bounds": {
+          "size": [
+            0.096,
+            0.2016,
+            0.2024
+          ],
+          "center": [
+            0.0005,
+            0.0136,
+            0.0268
+          ]
+        },
+        "displayName": "Foot 05",
+        "thumbnail": "/assets/thumbnails/foot/Foot_05.png",
+        "tags": [
+          "foot",
+          "bulky",
+          "titan"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "foot/Foot_06",
+        "name": "Foot_06",
+        "slot": "foot",
+        "file": "/assets/parts/foot/Foot_06.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 56,
+        "faces": 51,
+        "bounds": {
+          "size": [
+            0.0921,
+            0.182,
+            0.2061
+          ],
+          "center": [
+            -0.0005,
+            0.0069,
+            0.0219
+          ]
+        },
+        "displayName": "Foot 06",
+        "thumbnail": "/assets/thumbnails/foot/Foot_06.png",
+        "tags": [
+          "foot",
+          "sleek",
+          "noir"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    ],
+    "lowerArm": [
+      {
+        "id": "lowerArm/Forearm_001",
+        "name": "Forearm.001",
+        "slot": "lowerArm",
+        "file": "/assets/parts/lowerArm/Forearm_001.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 12,
+        "faces": 10,
+        "bounds": {
+          "size": [
+            0.0504,
+            0.215,
+            0.0504
+          ],
+          "center": [
+            -0.0002,
+            -0.0221,
+            0
+          ]
+        },
+        "displayName": "Forearm.001",
+        "thumbnail": "/assets/thumbnails/lowerArm/Forearm_001.png",
+        "tags": [
+          "lowerArm",
+          "starter",
+          "clean",
+          "base"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "lowerArm/ForeArm_01",
+        "name": "ForeArm_01",
+        "slot": "lowerArm",
+        "file": "/assets/parts/lowerArm/ForeArm_01.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 12,
+        "faces": 10,
+        "bounds": {
+          "size": [
+            0.1966,
+            0.0688,
+            0.0645
+          ],
+          "center": [
+            0.0104,
+            0.0013,
+            -0.0006
+          ]
+        },
+        "displayName": "ForeArm 01",
+        "thumbnail": "/assets/thumbnails/lowerArm/ForeArm_01.png",
+        "tags": [
+          "lowerArm",
+          "starter",
+          "clean",
+          "base"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "lowerArm/ForeArm_02",
+        "name": "ForeArm_02",
+        "slot": "lowerArm",
+        "file": "/assets/parts/lowerArm/ForeArm_02.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 34,
+        "faces": 32,
+        "bounds": {
+          "size": [
+            0.2282,
+            0.229,
+            0.0679
+          ],
+          "center": [
+            0.0239,
+            -0.0243,
+            0.0019
+          ]
+        },
+        "displayName": "ForeArm 02",
+        "thumbnail": "/assets/thumbnails/lowerArm/ForeArm_02.png",
+        "tags": [
+          "lowerArm",
+          "stylized",
+          "medium"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "lowerArm/Forearm_04",
+        "name": "Forearm_04",
+        "slot": "lowerArm",
+        "file": "/assets/parts/lowerArm/Forearm_04.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 66,
+        "faces": 64,
+        "bounds": {
+          "size": [
+            0.1652,
+            0.2729,
+            0.0779
+          ],
+          "center": [
+            -0.0149,
+            0.0184,
+            0.0034
+          ]
+        },
+        "displayName": "Forearm 04",
+        "thumbnail": "/assets/thumbnails/lowerArm/Forearm_04.png",
+        "tags": [
+          "lowerArm",
+          "armored",
+          "heavy"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "lowerArm/ForeArm_06",
+        "name": "ForeArm_06",
+        "slot": "lowerArm",
+        "file": "/assets/parts/lowerArm/ForeArm_06.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 30,
+        "faces": 24,
+        "bounds": {
+          "size": [
+            0.1992,
+            0.055,
+            0.0529
+          ],
+          "center": [
+            0.0101,
+            0.0023,
+            0.0009
+          ]
+        },
+        "displayName": "ForeArm 06",
+        "thumbnail": "/assets/thumbnails/lowerArm/ForeArm_06.png",
+        "tags": [
+          "lowerArm",
+          "sleek",
+          "noir"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "lowerArm/LowerArm_05",
+        "name": "LowerArm_05",
+        "slot": "lowerArm",
+        "file": "/assets/parts/lowerArm/LowerArm_05.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 36,
+        "faces": 30,
+        "bounds": {
+          "size": [
+            0.073,
+            0.3175,
+            0.0873
+          ],
+          "center": [
+            -0.0009,
+            -0.0061,
+            0
+          ]
+        },
+        "displayName": "LowerArm 05",
+        "thumbnail": "/assets/thumbnails/lowerArm/LowerArm_05.png",
+        "tags": [
+          "lowerArm",
+          "bulky",
+          "titan"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    ],
+    "hand": [
+      {
+        "id": "hand/Hand_002",
+        "name": "Hand.002",
+        "slot": "hand",
+        "file": "/assets/parts/hand/Hand_002.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 40,
+        "faces": 34,
+        "bounds": {
+          "size": [
+            0.054,
+            0.1584,
+            0.0665
+          ],
+          "center": [
+            -0.0009,
+            -0.0065,
+            -0.0018
+          ]
+        },
+        "displayName": "Hand.002",
+        "thumbnail": "/assets/thumbnails/hand/Hand_002.png",
+        "tags": [
+          "hand",
+          "stylized",
+          "medium"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "hand/Hand_003",
+        "name": "Hand.003",
+        "slot": "hand",
+        "file": "/assets/parts/hand/Hand_003.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 282,
+        "faces": 267,
+        "bounds": {
+          "size": [
+            0.0747,
+            0.168,
+            0.095
+          ],
+          "center": [
+            0.001,
+            0.0149,
+            -0.0039
+          ]
+        },
+        "displayName": "Hand.003",
+        "thumbnail": "/assets/thumbnails/hand/Hand_003.png",
+        "tags": [
+          "hand",
+          "sharp",
+          "angular"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "hand/Hand_006",
+        "name": "Hand.006",
+        "slot": "hand",
+        "file": "/assets/parts/hand/Hand_006.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 128,
+        "faces": 96,
+        "bounds": {
+          "size": [
+            0.1793,
+            0.0734,
+            0.0931
+          ],
+          "center": [
+            -0.0172,
+            -0.0187,
+            0.0005
+          ]
+        },
+        "displayName": "Hand.006",
+        "thumbnail": "/assets/thumbnails/hand/Hand_006.png",
+        "tags": [
+          "hand",
+          "sleek",
+          "noir"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "hand/Hand_04",
+        "name": "Hand_04",
+        "slot": "hand",
+        "file": "/assets/parts/hand/Hand_04.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 166,
+        "faces": 134,
+        "bounds": {
+          "size": [
+            0.0843,
+            0.1471,
+            0.0335
+          ],
+          "center": [
+            -0.0023,
+            0.0148,
+            0.0016
+          ]
+        },
+        "displayName": "Hand 04",
+        "thumbnail": "/assets/thumbnails/hand/Hand_04.png",
+        "tags": [
+          "hand",
+          "armored",
+          "heavy"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "hand/Hand_04_001",
+        "name": "Hand_04.001",
+        "slot": "hand",
+        "file": "/assets/parts/hand/Hand_04_001.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 300,
+        "faces": 288,
+        "bounds": {
+          "size": [
+            0.0962,
+            0.179,
+            0.1298
+          ],
+          "center": [
+            -0.0097,
+            0.0123,
+            0.0049
+          ]
+        },
+        "displayName": "Hand 04.001",
+        "thumbnail": "/assets/thumbnails/hand/Hand_04_001.png",
+        "tags": [
+          "hand",
+          "starter",
+          "clean",
+          "base",
+          "armored",
+          "heavy"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "hand/Hand_05",
+        "name": "Hand_05",
+        "slot": "hand",
+        "file": "/assets/parts/hand/Hand_05.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 52,
+        "faces": 48,
+        "bounds": {
+          "size": [
+            0.0688,
+            0.1864,
+            0.0743
+          ],
+          "center": [
+            -0.0035,
+            -0.0038,
+            -0.003
+          ]
+        },
+        "displayName": "Hand 05",
+        "thumbnail": "/assets/thumbnails/hand/Hand_05.png",
+        "tags": [
+          "hand",
+          "bulky",
+          "titan"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "hand/Hand_06",
+        "name": "Hand_06",
+        "slot": "hand",
+        "file": "/assets/parts/hand/Hand_06.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 122,
+        "faces": 122,
+        "bounds": {
+          "size": [
+            0.1695,
+            0.0621,
+            0.074
+          ],
+          "center": [
+            -0.011,
+            -0.0095,
+            0.0007
+          ]
+        },
+        "displayName": "Hand 06",
+        "thumbnail": "/assets/thumbnails/hand/Hand_06.png",
+        "tags": [
+          "hand",
+          "sleek",
+          "noir"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    ],
+    "upperLeg": [
+      {
+        "id": "upperLeg/Leg_01",
+        "name": "Leg_01",
+        "slot": "upperLeg",
+        "file": "/assets/parts/upperLeg/Leg_01.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 54,
+        "faces": 50,
+        "bounds": {
+          "size": [
+            0.1263,
+            0.815,
+            0.1824
+          ],
+          "center": [
+            0.0062,
+            0.033,
+            -0.0062
+          ]
+        },
+        "displayName": "Leg 01",
+        "thumbnail": "/assets/thumbnails/upperLeg/Leg_01.png",
+        "tags": [
+          "upperLeg",
+          "starter",
+          "clean",
+          "base"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "coversSlots": [
+          "lowerLeg"
+        ],
+        "skinMode": "auto"
+      },
+      {
+        "id": "upperLeg/UpperLeg_001",
+        "name": "UpperLeg.001",
+        "slot": "upperLeg",
+        "file": "/assets/parts/upperLeg/UpperLeg_001.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 16,
+        "faces": 14,
+        "bounds": {
+          "size": [
+            0.147,
+            0.4304,
+            0.1885
+          ],
+          "center": [
+            0.0099,
+            -0.0381,
+            -0.0099
+          ]
+        },
+        "displayName": "UpperLeg.001",
+        "thumbnail": "/assets/thumbnails/upperLeg/UpperLeg_001.png",
+        "tags": [
+          "upperLeg",
+          "starter",
+          "clean",
+          "base"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "upperLeg/UpperLeg_01",
+        "name": "UpperLeg_01",
+        "slot": "upperLeg",
+        "file": "/assets/parts/upperLeg/UpperLeg_01.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 12,
+        "faces": 10,
+        "bounds": {
+          "size": [
+            0.1338,
+            0.3149,
+            0.1739
+          ],
+          "center": [
+            0.0122,
+            -0.0068,
+            0.0038
+          ]
+        },
+        "displayName": "UpperLeg 01",
+        "thumbnail": "/assets/thumbnails/upperLeg/UpperLeg_01.png",
+        "tags": [
+          "upperLeg",
+          "starter",
+          "clean",
+          "base"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "coversSlots": [
+          "lowerLeg"
+        ],
+        "skinMode": "auto"
+      },
+      {
+        "id": "upperLeg/UpperLeg_02",
+        "name": "UpperLeg_02",
+        "slot": "upperLeg",
+        "file": "/assets/parts/upperLeg/UpperLeg_02.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 34,
+        "faces": 32,
+        "bounds": {
+          "size": [
+            0.1125,
+            0.3864,
+            0.1506
+          ],
+          "center": [
+            -0.0036,
+            -0.0452,
+            -0.012
+          ]
+        },
+        "displayName": "UpperLeg 02",
+        "thumbnail": "/assets/thumbnails/upperLeg/UpperLeg_02.png",
+        "tags": [
+          "upperLeg",
+          "stylized",
+          "medium"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "upperLeg/UpperLeg_04",
+        "name": "UpperLeg_04",
+        "slot": "upperLeg",
+        "file": "/assets/parts/upperLeg/UpperLeg_04.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 58,
+        "faces": 64,
+        "bounds": {
+          "size": [
+            0.1722,
+            0.5247,
+            0.195
+          ],
+          "center": [
+            -0.0012,
+            -0.0162,
+            -0.0045
+          ]
+        },
+        "displayName": "UpperLeg 04",
+        "thumbnail": "/assets/thumbnails/upperLeg/UpperLeg_04.png",
+        "tags": [
+          "upperLeg",
+          "armored",
+          "heavy"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "upperLeg/UpperLeg_05",
+        "name": "UpperLeg_05",
+        "slot": "upperLeg",
+        "file": "/assets/parts/upperLeg/UpperLeg_05.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 48,
+        "faces": 43,
+        "bounds": {
+          "size": [
+            0.1666,
+            0.544,
+            0.2087
+          ],
+          "center": [
+            0.0128,
+            -0.0036,
+            0.0005
+          ]
+        },
+        "displayName": "UpperLeg 05",
+        "thumbnail": "/assets/thumbnails/upperLeg/UpperLeg_05.png",
+        "tags": [
+          "upperLeg",
+          "bulky",
+          "titan"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "upperLeg/UpperLeg_06",
+        "name": "UpperLeg_06",
+        "slot": "upperLeg",
+        "file": "/assets/parts/upperLeg/UpperLeg_06.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 48,
+        "faces": 44,
+        "bounds": {
+          "size": [
+            0.1575,
+            0.5297,
+            0.1778
+          ],
+          "center": [
+            0.0097,
+            0.0087,
+            0.0044
+          ]
+        },
+        "displayName": "UpperLeg 06",
+        "thumbnail": "/assets/thumbnails/upperLeg/UpperLeg_06.png",
+        "tags": [
+          "upperLeg",
+          "sleek",
+          "noir"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    ],
+    "lowerLeg": [
+      {
+        "id": "lowerLeg/LowerLeg_001",
+        "name": "LowerLeg.001",
+        "slot": "lowerLeg",
+        "file": "/assets/parts/lowerLeg/LowerLeg_001.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 16,
+        "faces": 14,
+        "bounds": {
+          "size": [
+            0.0963,
+            0.4453,
+            0.1248
+          ],
+          "center": [
+            -0.0014,
+            -0.0418,
+            -0.0027
+          ]
+        },
+        "displayName": "LowerLeg.001",
+        "thumbnail": "/assets/thumbnails/lowerLeg/LowerLeg_001.png",
+        "tags": [
+          "lowerLeg",
+          "starter",
+          "clean",
+          "base"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "lowerLeg/LowerLeg_01",
+        "name": "LowerLeg_01",
+        "slot": "lowerLeg",
+        "file": "/assets/parts/lowerLeg/LowerLeg_01.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 16,
+        "faces": 14,
+        "bounds": {
+          "size": [
+            0.1056,
+            0.3924,
+            0.1289
+          ],
+          "center": [
+            0.0086,
+            0.0202,
+            -0.0043
+          ]
+        },
+        "displayName": "LowerLeg 01",
+        "thumbnail": "/assets/thumbnails/lowerLeg/LowerLeg_01.png",
+        "tags": [
+          "lowerLeg",
+          "starter",
+          "clean",
+          "base"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "lowerLeg/LowerLeg_02",
+        "name": "LowerLeg_02",
+        "slot": "lowerLeg",
+        "file": "/assets/parts/lowerLeg/LowerLeg_02.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 34,
+        "faces": 32,
+        "bounds": {
+          "size": [
+            0.3271,
+            0.2962,
+            0.0842
+          ],
+          "center": [
+            0.0376,
+            -0.0332,
+            -0.0016
+          ]
+        },
+        "displayName": "LowerLeg 02",
+        "thumbnail": "/assets/thumbnails/lowerLeg/LowerLeg_02.png",
+        "tags": [
+          "lowerLeg",
+          "stylized",
+          "medium"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "lowerLeg/LowerLeg_04",
+        "name": "LowerLeg_04",
+        "slot": "lowerLeg",
+        "file": "/assets/parts/lowerLeg/LowerLeg_04.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 74,
+        "faces": 80,
+        "bounds": {
+          "size": [
+            0.1142,
+            0.5681,
+            0.1616
+          ],
+          "center": [
+            -0.0043,
+            0.0336,
+            0.0094
+          ]
+        },
+        "displayName": "LowerLeg 04",
+        "thumbnail": "/assets/thumbnails/lowerLeg/LowerLeg_04.png",
+        "tags": [
+          "lowerLeg",
+          "armored",
+          "heavy"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "lowerLeg/LowerLeg_05",
+        "name": "LowerLeg_05",
+        "slot": "lowerLeg",
+        "file": "/assets/parts/lowerLeg/LowerLeg_05.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 36,
+        "faces": 30,
+        "bounds": {
+          "size": [
+            0.103,
+            0.409,
+            0.1259
+          ],
+          "center": [
+            0.0107,
+            0.0098,
+            -0.0059
+          ]
+        },
+        "displayName": "LowerLeg 05",
+        "thumbnail": "/assets/thumbnails/lowerLeg/LowerLeg_05.png",
+        "tags": [
+          "lowerLeg",
+          "bulky",
+          "titan"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "lowerLeg/LowerLeg_06",
+        "name": "LowerLeg_06",
+        "slot": "lowerLeg",
+        "file": "/assets/parts/lowerLeg/LowerLeg_06.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 36,
+        "faces": 32,
+        "bounds": {
+          "size": [
+            0.0991,
+            0.3793,
+            0.1025
+          ],
+          "center": [
+            0.0086,
+            0.0106,
+            -0.0021
+          ]
+        },
+        "displayName": "LowerLeg 06",
+        "thumbnail": "/assets/thumbnails/lowerLeg/LowerLeg_06.png",
+        "tags": [
+          "lowerLeg",
+          "sleek",
+          "noir"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    ],
+    "upperArm": [
+      {
+        "id": "upperArm/UpperArm_001",
+        "name": "UpperArm.001",
+        "slot": "upperArm",
+        "file": "/assets/parts/upperArm/UpperArm_001.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 16,
+        "faces": 14,
+        "bounds": {
+          "size": [
+            0.0921,
+            0.2625,
+            0.0775
+          ],
+          "center": [
+            0.0044,
+            -0.0223,
+            0
+          ]
+        },
+        "displayName": "UpperArm.001",
+        "thumbnail": "/assets/thumbnails/upperArm/UpperArm_001.png",
+        "tags": [
+          "upperArm",
+          "starter",
+          "clean",
+          "base"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "upperArm/UpperArm_01",
+        "name": "UpperArm_01",
+        "slot": "upperArm",
+        "file": "/assets/parts/upperArm/UpperArm_01.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 12,
+        "faces": 10,
+        "bounds": {
+          "size": [
+            0.2847,
+            0.0955,
+            0.065
+          ],
+          "center": [
+            0.0254,
+            0.0023,
+            -0.0009
+          ]
+        },
+        "displayName": "UpperArm 01",
+        "thumbnail": "/assets/thumbnails/upperArm/UpperArm_01.png",
+        "tags": [
+          "upperArm",
+          "starter",
+          "clean",
+          "base"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "upperArm/UpperArm_02",
+        "name": "UpperArm_02",
+        "slot": "upperArm",
+        "file": "/assets/parts/upperArm/UpperArm_02.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 34,
+        "faces": 32,
+        "bounds": {
+          "size": [
+            0.2377,
+            0.2566,
+            0.0692
+          ],
+          "center": [
+            0.0257,
+            -0.0291,
+            -0.0018
+          ]
+        },
+        "displayName": "UpperArm 02",
+        "thumbnail": "/assets/thumbnails/upperArm/UpperArm_02.png",
+        "tags": [
+          "upperArm",
+          "stylized",
+          "medium"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "upperArm/UpperArm_04",
+        "name": "UpperArm_04",
+        "slot": "upperArm",
+        "file": "/assets/parts/upperArm/UpperArm_04.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 92,
+        "faces": 88,
+        "bounds": {
+          "size": [
+            0.1728,
+            0.3115,
+            0.1061
+          ],
+          "center": [
+            -0.0048,
+            -0.0032,
+            0.0051
+          ]
+        },
+        "displayName": "UpperArm 04",
+        "thumbnail": "/assets/thumbnails/upperArm/UpperArm_04.png",
+        "tags": [
+          "upperArm",
+          "armored",
+          "heavy"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "upperArm/UpperArm_05",
+        "name": "UpperArm_05",
+        "slot": "upperArm",
+        "file": "/assets/parts/upperArm/UpperArm_05.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 42,
+        "faces": 36,
+        "bounds": {
+          "size": [
+            0.0872,
+            0.3483,
+            0.1056
+          ],
+          "center": [
+            0.0038,
+            -0.005,
+            0
+          ]
+        },
+        "displayName": "UpperArm 05",
+        "thumbnail": "/assets/thumbnails/upperArm/UpperArm_05.png",
+        "tags": [
+          "upperArm",
+          "bulky",
+          "titan"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "upperArm/UpperArm_06",
+        "name": "UpperArm_06",
+        "slot": "upperArm",
+        "file": "/assets/parts/upperArm/UpperArm_06.glb",
+        "source": "Limbs_Hands_Feet.blend",
+        "verts": 36,
+        "faces": 31,
+        "bounds": {
+          "size": [
+            0.3085,
+            0.0896,
+            0.1035
+          ],
+          "center": [
+            -0.0124,
+            -0.002,
+            0.0172
+          ]
+        },
+        "displayName": "UpperArm 06",
+        "thumbnail": "/assets/thumbnails/upperArm/UpperArm_06.png",
+        "tags": [
+          "upperArm",
+          "sleek",
+          "noir"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    ],
+    "hair": [
+      {
+        "id": "hair/Hair",
+        "name": "Hair",
+        "slot": "hair",
+        "file": "/assets/parts/hair/Hair.glb",
+        "source": "Hair_Styles.blend",
+        "verts": 70,
+        "faces": 50,
+        "bounds": {
+          "size": [
+            0.1773,
+            0.2365,
+            0.2046
+          ],
+          "center": [
+            0.0002,
+            -0.0261,
+            -0.0069
+          ]
+        },
+        "displayName": "Hair",
+        "thumbnail": "/assets/thumbnails/hair/Hair.png",
+        "tags": [
+          "hair",
+          "silhouette"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "hair/Hair_01",
+        "name": "Hair_01",
+        "slot": "hair",
+        "file": "/assets/parts/hair/Hair_01.glb",
+        "source": "Hair_Styles.blend",
+        "verts": 314,
+        "faces": 298,
+        "bounds": {
+          "size": [
+            0.3667,
+            0.617,
+            0.2879
+          ],
+          "center": [
+            -0.0001,
+            -0.1204,
+            -0.0185
+          ]
+        },
+        "displayName": "Hair 01",
+        "thumbnail": "/assets/thumbnails/hair/Hair_01.png",
+        "tags": [
+          "hair",
+          "starter",
+          "clean",
+          "base",
+          "silhouette"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "hair/Hair_02",
+        "name": "Hair_02",
+        "slot": "hair",
+        "file": "/assets/parts/hair/Hair_02.glb",
+        "source": "Hair_Styles.blend",
+        "verts": 236,
+        "faces": 242,
+        "bounds": {
+          "size": [
+            0.2088,
+            0.4299,
+            0.3746
+          ],
+          "center": [
+            -0.0016,
+            -0.0883,
+            -0.0111
+          ]
+        },
+        "displayName": "Hair 02",
+        "thumbnail": "/assets/thumbnails/hair/Hair_02.png",
+        "tags": [
+          "hair",
+          "stylized",
+          "medium",
+          "silhouette"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "hair/Hair_04",
+        "name": "Hair_04",
+        "slot": "hair",
+        "file": "/assets/parts/hair/Hair_04.glb",
+        "source": "Hair_Styles.blend",
+        "verts": 118,
+        "faces": 112,
+        "bounds": {
+          "size": [
+            0.2644,
+            0.3195,
+            0.2852
+          ],
+          "center": [
+            -0.0077,
+            -0.0329,
+            -0.005
+          ]
+        },
+        "displayName": "Hair 04",
+        "thumbnail": "/assets/thumbnails/hair/Hair_04.png",
+        "tags": [
+          "hair",
+          "armored",
+          "heavy",
+          "silhouette"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "hair/Hair_05",
+        "name": "Hair_05",
+        "slot": "hair",
+        "file": "/assets/parts/hair/Hair_05.glb",
+        "source": "Hair_Styles.blend",
+        "verts": 91,
+        "faces": 90,
+        "bounds": {
+          "size": [
+            0.2363,
+            0.2631,
+            0.2519
+          ],
+          "center": [
+            0,
+            -0.0065,
+            -0.0165
+          ]
+        },
+        "displayName": "Hair 05",
+        "thumbnail": "/assets/thumbnails/hair/Hair_05.png",
+        "tags": [
+          "hair",
+          "bulky",
+          "titan",
+          "silhouette"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      },
+      {
+        "id": "hair/Hair_06",
+        "name": "Hair_06",
+        "slot": "hair",
+        "file": "/assets/parts/hair/Hair_06.glb",
+        "source": "Hair_Styles.blend",
+        "verts": 65,
+        "faces": 46,
+        "bounds": {
+          "size": [
+            0.2097,
+            0.2684,
+            0.222
+          ],
+          "center": [
+            -0.0001,
+            -0.0107,
+            -0.0052
+          ]
+        },
+        "displayName": "Hair 06",
+        "thumbnail": "/assets/thumbnails/hair/Hair_06.png",
+        "tags": [
+          "hair",
+          "sleek",
+          "noir",
+          "silhouette"
+        ],
+        "defaultTransform": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    ]
+  },
+  "totalParts": 75
+}

@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+
+# Build & TypeScript incremental cache
+dist/
+*.tsbuildinfo
+
+# Logs & local environment
+*.log
+.env
+.env.*
+
+# Editor & OS metadata
+.DS_Store
+Thumbs.db
+
+# Local code-graph index caches
+graphify-out/
+src/graphify-out/

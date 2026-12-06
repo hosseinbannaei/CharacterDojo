@@ -1,0 +1,10 @@
+node_modules/
+dist/
+build/
+.git/
+public/assets/
+*.glb
+*.fbx
+*.blend
+*.png
+*.jpg

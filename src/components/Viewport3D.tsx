@@ -1,0 +1,444 @@
+import React, { useEffect, useRef } from 'react';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { Camera, Sun, Bone, RotateCcw } from 'lucide-react';
+import {
+  createCanonicalRig,
+  applyProportions,
+  syncRigRestProportions,
+  type CanonicalRig,
+} from '../engine/rig/canonicalRig';
+import { buildCapsuleSkinnedPart, shouldUseAutoSkin } from '../engine/rig/autoSkinner';
+import { loadCachedGlb } from '../engine/parts/glbLoaderCache';
+import {
+  createStylizedMaterialBundle,
+  applyStylizedMaterialToObject,
+  createBackdropTexture,
+  VIEWPORT_LIGHTING_PRESETS,
+  type StylizedMaterialBundle,
+  type ViewportLightingMode,
+} from '../engine/shaders/noirToonMaterial';
+import { evaluateProceduralMotion, resetRigToRest } from '../engine/motion/proceduralMotion';
+import { createFaceMaskController, type FaceMaskController } from '../engine/face/svgFaceMask';
+import { WEAPON_PRESETS } from '../engine/parts/proceduralWeapons';
+import { getCoveredSlotOwners, useCharacterStore, type CameraPreset, type PartEntry } from '../store/useCharacterStore';
+
+interface Viewport3DProps {
+  onRigReady?: (rig: CanonicalRig) => void;
+}
+
+const CAMERA_PRESETS: Record<CameraPreset, { pos: [number, number, number]; target: [number, number, number] }> = {
+  isometric: { pos: [2.8, 3.3, 2.8], target: [0, 0.95, 0] },
+  third_person: { pos: [0.45, 1.75, -2.5], target: [0, 1.15, 0.4] },
+  front: { pos: [0, 1.25, 2.55], target: [0, 1.05, 0] },
+};
+
+export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const rigRef = useRef<CanonicalRig | null>(null);
+  const matBundleRef = useRef<StylizedMaterialBundle | null>(null);
+  const faceMaskRef = useRef<FaceMaskController | null>(null);
+  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const controlsRef = useRef<OrbitControls | null>(null);
+  const sceneRef = useRef<THREE.Scene | null>(null);
+
+  const appMode = useCharacterStore((s) => s.appMode);
+  const assetPoseMode = useCharacterStore((s) => s.assetPoseMode);
+  const project = useCharacterStore((s) => s.project);
+  const manifest = useCharacterStore((s) => s.manifest);
+  const silhouetteParts = useCharacterStore((s) => s.silhouetteParts);
+  const cameraPreset = useCharacterStore((s) => s.cameraPreset);
+  const lightingMode = useCharacterStore((s) => s.lightingMode);
+  const showSkeleton = useCharacterStore((s) => s.showSkeleton);
+
+  const setCameraPreset = useCharacterStore((s) => s.setCameraPreset);
+  const setLightingMode = useCharacterStore((s) => s.setLightingMode);
+  const setShowSkeleton = useCharacterStore((s) => s.setShowSkeleton);
+  const silhouetteMode = lightingMode === 'silhouette';
+
+  // Initialize Three.js Scene
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#0c0d12');
+    sceneRef.current = scene;
+
+    const camera = new THREE.PerspectiveCamera(40, container.clientWidth / container.clientHeight, 0.1, 100);
+    camera.position.set(...CAMERA_PRESETS.isometric.pos);
+    cameraRef.current = camera;
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.target.set(...CAMERA_PRESETS.isometric.target);
+    controls.update();
+    controlsRef.current = controls;
+
+    // Ground Grid + MOBA Selection Ring
+    const grid = new THREE.GridHelper(8, 16, 0x27272a, 0x18181b);
+    scene.add(grid);
+
+    const ringGeo = new THREE.RingGeometry(0.46, 0.52, 32);
+    ringGeo.rotateX(-Math.PI / 2);
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.45 });
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.position.y = 0.004;
+    scene.add(ring);
+
+    // Shadow-catching floor
+    const floor = new THREE.Mesh(
+      new THREE.CircleGeometry(3.5, 32),
+      new THREE.ShadowMaterial({ opacity: 0.35 }),
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.5);
+    dirLight.position.set(3, 6, 4);
+    dirLight.castShadow = true;
+    scene.add(dirLight);
+
+    // Canonical 19-bone rig
+    const rig = createCanonicalRig();
+    scene.add(rig.rootGroup);
+    rigRef.current = rig;
+    onRigReady?.(rig);
+
+    // Material bundle
+    const matBundle = createStylizedMaterialBundle(useCharacterStore.getState().project.material);
+    matBundleRef.current = matBundle;
+
+    // 2D SVG Face Mask
+    const faceMask = createFaceMaskController();
+    rig.sockets.faceMask.add(faceMask.mesh);
+    faceMaskRef.current = faceMask;
+
+    const clock = new THREE.Clock();
+    let rafId = 0;
+
+    const animate = () => {
+      rafId = requestAnimationFrame(animate);
+      const t = clock.getElapsedTime();
+      const state = useCharacterStore.getState();
+
+      syncRigRestProportions(rig, state.project.proportions);
+      if (state.appMode === 'assets' && state.assetPoseMode === 'a_pose') {
+        resetRigToRest(rig);
+      } else {
+        evaluateProceduralMotion(rig, state.project.motion, t);
+      }
+      applyProportions(rig, state.project.proportions);
+      rig.helper.visible = state.showSkeleton || state.appMode === 'assets';
+      controls.update();
+      renderer.render(scene, camera);
+    };
+    animate();
+
+    const onResize = () => {
+      if (!container) return;
+      camera.aspect = container.clientWidth / container.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(container.clientWidth, container.clientHeight);
+    };
+    window.addEventListener('resize', onResize);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', onResize);
+      controls.dispose();
+      matBundle.dispose();
+      faceMask.dispose();
+      renderer.dispose();
+      if (renderer.domElement.parentNode === container) {
+        container.removeChild(renderer.domElement);
+      }
+    };
+  }, [onRigReady]);
+
+  // Camera preset transitions
+  useEffect(() => {
+    const cam = cameraRef.current;
+    const ctrl = controlsRef.current;
+    if (!cam || !ctrl) return;
+    const p = CAMERA_PRESETS[cameraPreset];
+    cam.position.set(...p.pos);
+    ctrl.target.set(...p.target);
+    ctrl.update();
+  }, [cameraPreset]);
+
+  // Lighting backdrop & shader uniforms
+  useEffect(() => {
+    const scene = sceneRef.current;
+    if (scene) {
+      const prevBg = scene.background;
+      if (prevBg instanceof THREE.Texture) {
+        prevBg.dispose();
+      }
+      scene.background = createBackdropTexture(lightingMode);
+    }
+    matBundleRef.current?.update(project.material, lightingMode);
+  }, [lightingMode, project.material]);
+
+  // Update Face Mask
+  useEffect(() => {
+    faceMaskRef.current?.update(project.faceMask);
+  }, [project.faceMask]);
+
+  // Sync Modular Parts or Silhouette-Reconstructed Parts onto Rig Sockets
+  useEffect(() => {
+    const rig = rigRef.current;
+    const matBundle = matBundleRef.current;
+    if (!rig || !matBundle) return;
+
+    let cancelled = false;
+
+    const clearSocket = (socketName: string) => {
+      const sock = rig.sockets[socketName];
+      if (!sock) return;
+      for (let i = sock.children.length - 1; i >= 0; i--) {
+        const child = sock.children[i];
+        if (child.name === 'svg_face_mask') continue;
+        sock.remove(child);
+      }
+    };
+
+    const clearAllEquipped = () => {
+      const allSockets = Object.keys(rig.sockets).filter((k) => k !== 'faceMask');
+      for (const s of allSockets) clearSocket(s);
+      while (rig.skinnedRoot.children.length > 0) {
+        rig.skinnedRoot.remove(rig.skinnedRoot.children[0]);
+      }
+    };
+
+    const syncParts = async () => {
+      if (project.buildMode === 'silhouette' && silhouetteParts) {
+        clearAllEquipped();
+        const map: Array<[string, THREE.BufferGeometry, string]> = [
+          ['head', silhouetteParts.head, 'head'],
+          ['torso', silhouetteParts.torso, 'torso'],
+          ['pelvis', silhouetteParts.pelvis, 'pelvis'],
+          ['upperArm.L', silhouetteParts.upperArmL, 'upperArm'],
+          ['upperArm.R', silhouetteParts.upperArmR, 'upperArm'],
+          ['upperLeg.L', silhouetteParts.upperLegL, 'upperLeg'],
+          ['upperLeg.R', silhouetteParts.upperLegR, 'upperLeg'],
+        ];
+        for (const [sockName, geo, slot] of map) {
+          const mesh = new THREE.Mesh(geo);
+          mesh.name = `sil_${sockName}`;
+          applyStylizedMaterialToObject(mesh, slot, matBundle, project.material, silhouetteMode);
+          rig.sockets[sockName]?.add(mesh);
+        }
+      } else if (manifest) {
+        const pairedSlots: Record<string, string[]> = {
+          head: ['head'],
+          neck: ['neck'],
+          torso: ['torso'],
+          pelvis: ['pelvis'],
+          hair: ['hair'],
+          accessory: ['accessory'],
+          upperArm: ['upperArm.L', 'upperArm.R'],
+          lowerArm: ['lowerArm.L', 'lowerArm.R'],
+          hand: ['hand.L', 'hand.R'],
+          upperLeg: ['upperLeg.L', 'upperLeg.R'],
+          lowerLeg: ['lowerLeg.L', 'lowerLeg.R'],
+          foot: ['foot.L', 'foot.R'],
+        };
+
+        const coveredSlots = getCoveredSlotOwners(project.parts, manifest);
+        const loadedList: Array<{
+          slot: string;
+          targetSockets: string[];
+          entry: PartEntry;
+          scene: THREE.Group;
+        }> = [];
+
+        for (const [slot, targetSockets] of Object.entries(pairedSlots)) {
+          if (coveredSlots[slot]) continue;
+          const partId = project.parts[slot];
+          if (!partId) continue;
+          const entry = manifest.slots[slot]?.find((e) => e.id === partId);
+          if (!entry) continue;
+          try {
+            const scene = await loadCachedGlb(entry.file);
+            if (cancelled) return;
+            loadedList.push({ slot, targetSockets, entry, scene });
+          } catch (err) {
+            console.warn('Failed to load part', entry.file, err);
+          }
+        }
+
+        if (cancelled) return;
+        clearAllEquipped();
+
+        // Snapshot proportioned rest bind pose cleanly before binding SkinnedMeshes
+        resetRigToRest(rig);
+        applyProportions(rig, project.proportions);
+        rig.rootGroup.updateMatrixWorld(true);
+        rig.skeleton.calculateInverses();
+        const skinnedBindMatrix = rig.skinnedRoot.matrixWorld.clone();
+
+        for (const { slot, targetSockets, entry, scene } of loadedList) {
+          const useAutoSkin = shouldUseAutoSkin(slot, entry);
+          for (const sockName of targetSockets) {
+            if (useAutoSkin) {
+              const side: 'L' | 'R' | 'C' = sockName.endsWith('.R')
+                ? 'R'
+                : sockName.endsWith('.L')
+                  ? 'L'
+                  : 'C';
+              const skinnedGroup = buildCapsuleSkinnedPart(
+                scene,
+                slot,
+                side,
+                entry,
+                rig,
+                project.proportions,
+                matBundle,
+                project.material,
+                silhouetteMode,
+                skinnedBindMatrix,
+              );
+              rig.skinnedRoot.add(skinnedGroup);
+            } else {
+              const inst = scene.clone(true);
+              inst.name = `${slot}_${sockName}`;
+              if (entry.defaultTransform) {
+                const { position, rotation, scale } = entry.defaultTransform;
+                inst.position.set(position[0], position[1], position[2]);
+                inst.rotation.set(
+                  THREE.MathUtils.degToRad(rotation[0]),
+                  THREE.MathUtils.degToRad(rotation[1]),
+                  THREE.MathUtils.degToRad(rotation[2]),
+                );
+                inst.scale.set(scale[0], scale[1], scale[2]);
+              }
+              applyStylizedMaterialToObject(inst, slot, matBundle, project.material, silhouetteMode);
+              rig.sockets[sockName]?.add(inst);
+            }
+          }
+        }
+      } else {
+        clearAllEquipped();
+      }
+
+      // Attach Procedural Weapon
+      const weaponId = project.parts.weapon;
+      if (weaponId && weaponId !== 'weapon/none') {
+        const preset = WEAPON_PRESETS.find((w) => w.id === weaponId);
+        if (preset) {
+          const geo = preset.createGeometry();
+          const mesh = new THREE.Mesh(geo);
+          mesh.name = 'weapon_mesh';
+          applyStylizedMaterialToObject(mesh, 'weapon', matBundle, project.material, silhouetteMode);
+          rig.sockets['weapon.R']?.add(mesh);
+        }
+      }
+    };
+
+    syncParts();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    project.buildMode,
+    project.parts,
+    project.proportions,
+    project.material,
+    manifest,
+    silhouetteParts,
+    silhouetteMode,
+  ]);
+
+  return (
+    <div className="relative h-full w-full overflow-hidden bg-zinc-950">
+      <div ref={containerRef} className="h-full w-full" />
+
+      {/* Minimal Top-Right Viewport Controls */}
+      <div className="absolute top-4 right-4 flex items-center gap-2 rounded-xl border border-zinc-800/80 bg-zinc-900/85 p-1.5 backdrop-blur-md">
+        <div className="flex items-center gap-1 border-r border-zinc-800 pr-2">
+          <Camera className="ml-1 h-3.5 w-3.5 text-zinc-400" />
+          {(
+            [
+              ['isometric', 'MOBA'],
+              ['third_person', 'WoW'],
+              ['front', 'Front'],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              onClick={() => setCameraPreset(id)}
+              className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                cameraPreset === id
+                  ? 'bg-amber-500 text-zinc-950'
+                  : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-1 border-r border-zinc-800 pr-2">
+          <Sun className="ml-1 h-3.5 w-3.5 text-zinc-400" />
+          {(Object.keys(VIEWPORT_LIGHTING_PRESETS) as ViewportLightingMode[]).map((mode) => (
+            <button
+              key={mode}
+              onClick={() => setLightingMode(mode)}
+              className={`rounded-lg px-2 py-1 text-xs font-medium transition ${
+                lightingMode === mode
+                  ? mode === 'silhouette'
+                    ? 'bg-zinc-100 text-zinc-950'
+                    : 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-500/40'
+                  : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'
+              }`}
+            >
+              {VIEWPORT_LIGHTING_PRESETS[mode].label}
+            </button>
+          ))}
+        </div>
+
+        <button
+          onClick={() => setShowSkeleton(!showSkeleton)}
+          title="Show Canonical 19-Bone Skeleton"
+          className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+            showSkeleton
+              ? 'bg-sky-500/20 text-sky-300 ring-1 ring-sky-500/40'
+              : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'
+          }`}
+        >
+          <Bone className="h-3.5 w-3.5" />
+          Rig
+        </button>
+
+        <button
+          onClick={() => setCameraPreset(cameraPreset)}
+          title="Reset Camera"
+          className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+        >
+          <RotateCcw className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      {/* Bottom-Left Subtle Status Badge */}
+      <div className="pointer-events-none absolute bottom-4 left-4 flex items-center gap-3 rounded-lg border border-zinc-800/60 bg-zinc-900/70 px-3 py-1.5 text-xs text-zinc-400 backdrop-blur-sm">
+        <span className="font-semibold text-zinc-200">{project.name}</span>
+        <span>•</span>
+        <span>Skeleton: 19 bones (0 face / 0 finger)</span>
+        <span>•</span>
+        <span className="capitalize text-amber-400">
+          {appMode === 'assets' && assetPoseMode === 'a_pose' ? 'A-Pose' : project.motion.activeState}
+        </span>
+      </div>
+    </div>
+  );
+};

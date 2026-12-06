@@ -1,0 +1,427 @@
+import * as THREE from 'three';
+import type { MaterialStyleConfig } from '../schema/characterSchema';
+
+export const MATERIAL_PRESETS: Record<MaterialStyleConfig['preset'], Partial<MaterialStyleConfig>> = {
+  noir_ps1: {
+    primaryColor: '#262b36',
+    secondaryColor: '#434c5e',
+    accentColor: '#38bdf8',
+    rimColor: '#93c5fd',
+    rimIntensity: 0.85,
+    outlineColor: '#050507',
+    outlineWidth: 0.015,
+    toonBands: 3,
+    flatShading: true,
+    ps1Snap: 0.18,
+  },
+  dota_grim: {
+    primaryColor: '#342b29',
+    secondaryColor: '#6b5344',
+    accentColor: '#f59e0b',
+    rimColor: '#fcd34d',
+    rimIntensity: 0.7,
+    outlineColor: '#090707',
+    outlineWidth: 0.012,
+    toonBands: 3,
+    flatShading: false,
+    ps1Snap: 0.0,
+  },
+  arcane_rim: {
+    primaryColor: '#1e1b2e',
+    secondaryColor: '#3b3355',
+    accentColor: '#c084fc',
+    rimColor: '#e879f9',
+    rimIntensity: 1.35,
+    outlineColor: '#07040d',
+    outlineWidth: 0.014,
+    toonBands: 3,
+    flatShading: true,
+    ps1Snap: 0.08,
+  },
+  cel_sharp: {
+    primaryColor: '#3f4756',
+    secondaryColor: '#94a3b8',
+    accentColor: '#fb7185',
+    rimColor: '#ffffff',
+    rimIntensity: 0.55,
+    outlineColor: '#000000',
+    outlineWidth: 0.018,
+    toonBands: 2,
+    flatShading: true,
+    ps1Snap: 0.0,
+  },
+  bronze_knight: {
+    primaryColor: '#292524',
+    secondaryColor: '#926c44',
+    accentColor: '#34d399',
+    rimColor: '#fdba74',
+    rimIntensity: 0.9,
+    outlineColor: '#0c0a09',
+    outlineWidth: 0.014,
+    toonBands: 4,
+    flatShading: false,
+    ps1Snap: 0.05,
+  },
+};
+
+export type ViewportLightingMode = 'dusk_arena' | 'sunlit_field' | 'dungeon_torch' | 'arcane_mist' | 'silhouette';
+
+export interface LightingPresetConfig {
+  label: string;
+  skyTop: string;
+  skyHorizon: string;
+  groundColor: string;
+  keyDir: [number, number, number];
+  keyColor: string;
+  keyIntensity: number;
+  hemiSky: string;
+  hemiGround: string;
+  hemiIntensity: number;
+  rimBoost: number;
+}
+
+export const VIEWPORT_LIGHTING_PRESETS: Record<ViewportLightingMode, LightingPresetConfig> = {
+  dusk_arena: {
+    label: 'Dusk Arena',
+    skyTop: '#1e293b',
+    skyHorizon: '#475569',
+    groundColor: '#27272a',
+    keyDir: [0.55, 0.78, 0.65],
+    keyColor: '#ffe4c4',
+    keyIntensity: 1.25,
+    hemiSky: '#93c5fd',
+    hemiGround: '#3f3f46',
+    hemiIntensity: 0.55,
+    rimBoost: 1.15,
+  },
+  sunlit_field: {
+    label: 'Daylight',
+    skyTop: '#38bdf8',
+    skyHorizon: '#bae6fd',
+    groundColor: '#3f4a3c',
+    keyDir: [0.45, 0.9, 0.45],
+    keyColor: '#fffbeb',
+    keyIntensity: 1.45,
+    hemiSky: '#e0f2fe',
+    hemiGround: '#57534e',
+    hemiIntensity: 0.72,
+    rimBoost: 0.85,
+  },
+  dungeon_torch: {
+    label: 'Torchlight',
+    skyTop: '#1c1917',
+    skyHorizon: '#44332a',
+    groundColor: '#1c1917',
+    keyDir: [-0.75, 0.55, 0.5],
+    keyColor: '#fdba74',
+    keyIntensity: 1.35,
+    hemiSky: '#64748b',
+    hemiGround: '#431407',
+    hemiIntensity: 0.45,
+    rimBoost: 1.25,
+  },
+  arcane_mist: {
+    label: 'Moonlit',
+    skyTop: '#1e1b4b',
+    skyHorizon: '#4c1d95',
+    groundColor: '#1e293b',
+    keyDir: [-0.4, 0.85, 0.55],
+    keyColor: '#c7d2fe',
+    keyIntensity: 1.25,
+    hemiSky: '#a5b4fc',
+    hemiGround: '#312e81',
+    hemiIntensity: 0.58,
+    rimBoost: 1.4,
+  },
+  silhouette: {
+    label: 'Silhouette',
+    skyTop: '#e4e4e7',
+    skyHorizon: '#f4f4f5',
+    groundColor: '#d4d4d8',
+    keyDir: [0.55, 0.85, 0.45],
+    keyColor: '#ffffff',
+    keyIntensity: 1.0,
+    hemiSky: '#ffffff',
+    hemiGround: '#ffffff',
+    hemiIntensity: 0.5,
+    rimBoost: 0.0,
+  },
+};
+
+/**
+ * Generates an equirectangular-style gradient sky & horizon backdrop texture
+ * so characters are evaluated against realistic game lighting & horizon contrast.
+ */
+export function createBackdropTexture(mode: ViewportLightingMode): THREE.CanvasTexture {
+  const p = VIEWPORT_LIGHTING_PRESETS[mode];
+  const canvas = document.createElement('canvas');
+  canvas.width = 4;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  const grad = ctx.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0.0, p.skyTop);
+  grad.addColorStop(0.52, p.skyHorizon);
+  grad.addColorStop(0.58, p.groundColor);
+  grad.addColorStop(1.0, p.groundColor);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 4, 256);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export interface StylizedMaterialBundle {
+  primary: THREE.ShaderMaterial;
+  secondary: THREE.ShaderMaterial;
+  accent: THREE.ShaderMaterial;
+  outline: THREE.ShaderMaterial;
+  silhouette: THREE.MeshBasicMaterial;
+  update: (cfg: MaterialStyleConfig, lightingMode?: ViewportLightingMode) => void;
+  dispose: () => void;
+}
+
+const VERT_SHADER = /* glsl */ `
+  #include <skinning_pars_vertex>
+  uniform float uPs1Snap;
+  varying vec3 vNormalWorld;
+  varying vec3 vViewDir;
+
+  void main() {
+    #include <skinbase_vertex>
+    vec3 transformed = vec3(position);
+    vec3 objectNormal = vec3(normal);
+    #include <skinnormal_vertex>
+    #include <skinning_vertex>
+
+    vec4 mvPos = modelViewMatrix * vec4(transformed, 1.0);
+    vec4 clipPos = projectionMatrix * mvPos;
+
+    if (uPs1Snap > 0.001) {
+      float grid = mix(240.0, 58.0, clamp(uPs1Snap, 0.0, 1.0));
+      clipPos.xyz = clipPos.xyz / clipPos.w;
+      clipPos.xy = floor(clipPos.xy * grid) / grid;
+      clipPos.xyz *= clipPos.w;
+    }
+
+    vec4 worldPos = modelMatrix * vec4(transformed, 1.0);
+    vNormalWorld = normalize(mat3(modelMatrix) * objectNormal);
+    vViewDir = normalize(cameraPosition - worldPos.xyz);
+
+    gl_Position = clipPos;
+  }
+`;
+
+const OUTLINE_VERT_SHADER = /* glsl */ `
+  #include <skinning_pars_vertex>
+  uniform float uOutlineWidth;
+  uniform float uPs1Snap;
+
+  void main() {
+    #include <skinbase_vertex>
+    vec3 transformed = vec3(position);
+    vec3 objectNormal = vec3(normal);
+    #include <skinnormal_vertex>
+    transformed += normalize(objectNormal) * uOutlineWidth;
+    #include <skinning_vertex>
+
+    vec4 clipPos = projectionMatrix * modelViewMatrix * vec4(transformed, 1.0);
+    if (uPs1Snap > 0.001) {
+      float grid = mix(240.0, 58.0, clamp(uPs1Snap, 0.0, 1.0));
+      clipPos.xyz = clipPos.xyz / clipPos.w;
+      clipPos.xy = floor(clipPos.xy * grid) / grid;
+      clipPos.xyz *= clipPos.w;
+    }
+    gl_Position = clipPos;
+  }
+`;
+
+const OUTLINE_FRAG_SHADER = /* glsl */ `
+  uniform vec3 uOutlineColor;
+  void main() {
+    gl_FragColor = vec4(uOutlineColor, 1.0);
+  }
+`;
+
+const FRAG_SHADER = /* glsl */ `
+  uniform vec3 uBaseColor;
+  uniform vec3 uRimColor;
+  uniform float uRimIntensity;
+  uniform float uToonBands;
+  uniform float uEmissive;
+  uniform vec3 uLightDir;
+  uniform vec3 uKeyColor;
+  uniform float uKeyIntensity;
+  uniform vec3 uHemiSky;
+  uniform vec3 uHemiGround;
+  uniform float uHemiIntensity;
+  uniform float uRimBoost;
+
+  varying vec3 vNormalWorld;
+  varying vec3 vViewDir;
+
+  void main() {
+    vec3 N = normalize(vNormalWorld) * (gl_FrontFacing ? 1.0 : -1.0);
+    vec3 V = normalize(vViewDir);
+    vec3 L = normalize(uLightDir);
+
+    // Stepped toon directional key light
+    float ndotl = dot(N, L) * 0.5 + 0.5;
+    float bands = max(2.0, uToonBands);
+    float stepped = floor(ndotl * bands) / (bands - 0.5);
+    stepped = clamp(stepped, 0.12, 1.0);
+
+    // Hemisphere sky-to-ground bounce (separates dark models from background)
+    float hemiFactor = N.y * 0.5 + 0.5;
+    vec3 hemiLight = mix(uHemiGround, uHemiSky, hemiFactor) * uHemiIntensity;
+
+    vec3 keyLight = uKeyColor * (stepped * uKeyIntensity);
+    vec3 litColor = uBaseColor * (keyLight + hemiLight);
+
+    // Fresnel rim light (Wrench Noir Layer Weight equivalent)
+    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.6);
+    float rimStep = smoothstep(0.30, 0.55, fresnel);
+    vec3 rim = uRimColor * rimStep * uRimIntensity * uRimBoost;
+
+    vec3 finalColor = litColor + rim + (uBaseColor * uEmissive);
+    gl_FragColor = vec4(finalColor, 1.0);
+  }
+`;
+
+function makeToonShader(baseHex: string, cfg: MaterialStyleConfig, emissive = 0.0): THREE.ShaderMaterial {
+  const p = VIEWPORT_LIGHTING_PRESETS.dusk_arena;
+  return new THREE.ShaderMaterial({
+    side: THREE.DoubleSide,
+    vertexShader: VERT_SHADER,
+    fragmentShader: FRAG_SHADER,
+    uniforms: {
+      uBaseColor: { value: new THREE.Color(baseHex) },
+      uRimColor: { value: new THREE.Color(cfg.rimColor) },
+      uRimIntensity: { value: cfg.rimIntensity },
+      uToonBands: { value: cfg.toonBands },
+      uEmissive: { value: emissive },
+      uPs1Snap: { value: cfg.ps1Snap },
+      uLightDir: { value: new THREE.Vector3(...p.keyDir).normalize() },
+      uKeyColor: { value: new THREE.Color(p.keyColor) },
+      uKeyIntensity: { value: p.keyIntensity },
+      uHemiSky: { value: new THREE.Color(p.hemiSky) },
+      uHemiGround: { value: new THREE.Color(p.hemiGround) },
+      uHemiIntensity: { value: p.hemiIntensity },
+      uRimBoost: { value: p.rimBoost },
+    },
+  });
+}
+
+export function createStylizedMaterialBundle(cfg: MaterialStyleConfig): StylizedMaterialBundle {
+  const primary = makeToonShader(cfg.primaryColor, cfg, 0.0);
+  const secondary = makeToonShader(cfg.secondaryColor, cfg, 0.0);
+  const accent = makeToonShader(cfg.accentColor, cfg, 0.35);
+
+  const outline = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    vertexShader: OUTLINE_VERT_SHADER,
+    fragmentShader: OUTLINE_FRAG_SHADER,
+    uniforms: {
+      uOutlineColor: { value: new THREE.Color(cfg.outlineColor) },
+      uOutlineWidth: { value: cfg.outlineWidth * 0.45 },
+      uPs1Snap: { value: cfg.ps1Snap },
+    },
+  });
+
+  const silhouette = new THREE.MeshBasicMaterial({
+    color: new THREE.Color('#09090b'),
+    side: THREE.DoubleSide,
+  });
+
+  const update = (next: MaterialStyleConfig, lightingMode: ViewportLightingMode = 'dusk_arena') => {
+    const preset = VIEWPORT_LIGHTING_PRESETS[lightingMode];
+    const apply = (mat: THREE.ShaderMaterial, hex: string) => {
+      mat.uniforms.uBaseColor.value.set(hex);
+      mat.uniforms.uRimColor.value.set(next.rimColor);
+      mat.uniforms.uRimIntensity.value = next.rimIntensity;
+      mat.uniforms.uToonBands.value = next.toonBands;
+      mat.uniforms.uPs1Snap.value = next.ps1Snap;
+      mat.uniforms.uLightDir.value.set(...preset.keyDir).normalize();
+      mat.uniforms.uKeyColor.value.set(preset.keyColor);
+      mat.uniforms.uKeyIntensity.value = preset.keyIntensity;
+      mat.uniforms.uHemiSky.value.set(preset.hemiSky);
+      mat.uniforms.uHemiGround.value.set(preset.hemiGround);
+      mat.uniforms.uHemiIntensity.value = preset.hemiIntensity;
+      mat.uniforms.uRimBoost.value = preset.rimBoost;
+    };
+    apply(primary, next.primaryColor);
+    apply(secondary, next.secondaryColor);
+    apply(accent, next.accentColor);
+    outline.uniforms.uOutlineColor.value.set(next.outlineColor);
+    outline.uniforms.uOutlineWidth.value = next.outlineWidth * 0.45;
+    outline.uniforms.uPs1Snap.value = next.ps1Snap;
+  };
+
+  const dispose = () => {
+    primary.dispose();
+    secondary.dispose();
+    accent.dispose();
+    outline.dispose();
+    silhouette.dispose();
+  };
+
+  return { primary, secondary, accent, outline, silhouette, update, dispose };
+}
+
+/**
+ * Applies stylized material + optional inverted-hull outline child mesh to a loaded mesh.
+ */
+export function applyStylizedMaterialToObject(
+  obj: THREE.Object3D,
+  slot: string,
+  bundle: StylizedMaterialBundle,
+  cfg: MaterialStyleConfig,
+  silhouetteMode: boolean,
+): void {
+  const isSecondary = slot === 'torso' || slot === 'pelvis' || slot === 'hair' || slot === 'accessory';
+  const isAccent = slot === 'weapon';
+  const targetMat = silhouetteMode
+    ? bundle.silhouette
+    : isAccent
+      ? bundle.accent
+      : isSecondary
+        ? bundle.secondary
+        : bundle.primary;
+
+  obj.traverse((child) => {
+    if (!(child instanceof THREE.Mesh)) return;
+    if (child.userData.isOutline) {
+      child.visible = !silhouetteMode && cfg.outlineWidth > 0.0005;
+      return;
+    }
+
+    if (cfg.flatShading && !child.userData.flatConverted && child.geometry) {
+      // Ensure crisp PS1/low-poly facets
+      const nonIndexed = child.geometry.toNonIndexed();
+      nonIndexed.computeVertexNormals();
+      child.geometry.dispose();
+      child.geometry = nonIndexed;
+      child.userData.flatConverted = true;
+    }
+
+    child.material = targetMat;
+    child.castShadow = true;
+    child.receiveShadow = true;
+
+    // Create inverted-hull outline sibling if not present
+    if (!child.userData.hasOutline && child.geometry) {
+      let outlineMesh: THREE.Mesh;
+      if (child instanceof THREE.SkinnedMesh && child.skeleton) {
+        const skOutline = new THREE.SkinnedMesh(child.geometry, bundle.outline);
+        skOutline.bind(child.skeleton, child.bindMatrix);
+        outlineMesh = skOutline;
+      } else {
+        outlineMesh = new THREE.Mesh(child.geometry, bundle.outline);
+      }
+      outlineMesh.userData.isOutline = true;
+      outlineMesh.visible = !silhouetteMode && cfg.outlineWidth > 0.0005;
+      child.add(outlineMesh);
+      child.userData.hasOutline = true;
+    }
+  });
+}

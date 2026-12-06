@@ -1,0 +1,165 @@
+import { z } from 'zod';
+
+export const CANONICAL_BONES = [
+  'root',
+  'hips',
+  'spine',
+  'chest',
+  'neck',
+  'head',
+  'shoulder.L',
+  'upperArm.L',
+  'lowerArm.L',
+  'hand.L',
+  'shoulder.R',
+  'upperArm.R',
+  'lowerArm.R',
+  'hand.R',
+  'upperLeg.L',
+  'lowerLeg.L',
+  'foot.L',
+  'upperLeg.R',
+  'lowerLeg.R',
+  'foot.R',
+] as const;
+
+export type CanonicalBoneName = (typeof CANONICAL_BONES)[number];
+
+export const PART_SLOTS = [
+  'head',
+  'neck',
+  'torso',
+  'pelvis',
+  'upperArm',
+  'lowerArm',
+  'hand',
+  'upperLeg',
+  'lowerLeg',
+  'foot',
+  'hair',
+  'accessory',
+  'weapon',
+] as const;
+
+export type PartSlot = (typeof PART_SLOTS)[number];
+
+export const ProportionsSchema = z.object({
+  height: z.number().min(0.75).max(1.4).default(1.0),
+  bulk: z.number().min(0.65).max(1.6).default(1.0),
+  shoulderWidth: z.number().min(0.75).max(1.5).default(1.0),
+  headScale: z.number().min(0.7).max(1.5).default(1.0),
+  weaponScale: z.number().min(0.6).max(1.8).default(1.0),
+  torsoLength: z.number().min(0.7).max(1.45).default(1.0),
+  armLength: z.number().min(0.7).max(1.5).default(1.0),
+  legLength: z.number().min(0.7).max(1.5).default(1.0),
+  hipWidth: z.number().min(0.75).max(1.5).default(1.0),
+  torsoBulk: z.number().min(0.65).max(1.7).default(1.0),
+  armThickness: z.number().min(0.55).max(1.8).default(1.0),
+  legThickness: z.number().min(0.55).max(1.8).default(1.0),
+  handScale: z.number().min(0.7).max(1.6).default(1.0),
+  footScale: z.number().min(0.7).max(1.6).default(1.0),
+});
+export type ProportionsConfig = z.infer<typeof ProportionsSchema>;
+
+export const FaceMaskSchema = z.object({
+  presetId: z.string().default('glowing_eyes'),
+  customSvg: z.string().default(''),
+  color: z.string().default('#e2f1ff'),
+  emissiveIntensity: z.number().min(0).max(3).default(1.4),
+  scale: z.number().min(0.4).max(1.8).default(1.0),
+  offsetY: z.number().min(-0.3).max(0.3).default(0.02),
+  tilt: z.number().min(-25).max(25).default(0),
+});
+export type FaceMaskConfig = z.infer<typeof FaceMaskSchema>;
+
+export const MaterialStyleSchema = z.object({
+  preset: z.enum(['noir_ps1', 'dota_grim', 'arcane_rim', 'cel_sharp', 'bronze_knight']).default('noir_ps1'),
+  primaryColor: z.string().default('#2b303b'),
+  secondaryColor: z.string().default('#495264'),
+  accentColor: z.string().default('#38bdf8'),
+  rimColor: z.string().default('#93c5fd'),
+  rimIntensity: z.number().min(0).max(2).default(0.75),
+  outlineColor: z.string().default('#09090b'),
+  outlineWidth: z.number().min(0).max(0.05).default(0.014),
+  toonBands: z.number().int().min(2).max(5).default(3),
+  flatShading: z.boolean().default(true),
+  ps1Snap: z.number().min(0).max(1).default(0.15),
+});
+export type MaterialStyleConfig = z.infer<typeof MaterialStyleSchema>;
+
+export const MotionStateSchema = z.enum(['idle', 'walk', 'run', 'melee', 'cast', 'ranged']);
+export type MotionState = z.infer<typeof MotionStateSchema>;
+
+export const ProceduralMotionSchema = z.object({
+  activeState: MotionStateSchema.default('idle'),
+  quantizeHz: z.number().min(0).max(60).default(24),
+  idle: z.object({
+    breathing: z.number().min(0).max(2).default(1.0),
+    sway: z.number().min(0).max(2).default(0.8),
+    stanceWidth: z.number().min(0.6).max(1.5).default(1.0),
+    armRelax: z.number().min(0).max(1.5).default(0.8),
+  }).default({}),
+  walk: z.object({
+    speed: z.number().min(0.4).max(2.0).default(1.0),
+    stride: z.number().min(0.4).max(1.8).default(1.0),
+    bounce: z.number().min(0).max(2.0).default(1.0),
+    armSwing: z.number().min(0).max(2.0).default(1.0),
+    lean: z.number().min(-0.4).max(0.5).default(0.08),
+  }).default({}),
+  run: z.object({
+    speed: z.number().min(0.5).max(2.2).default(1.15),
+    stride: z.number().min(0.5).max(1.8).default(1.2),
+    forwardLean: z.number().min(0).max(0.6).default(0.24),
+    armPump: z.number().min(0).max(2.0).default(1.2),
+    armsBack: z.boolean().default(false),
+  }).default({}),
+  attack: z.object({
+    speed: z.number().min(0.4).max(2.2).default(1.1),
+    windup: z.number().min(0.1).max(0.6).default(0.28),
+    power: z.number().min(0.4).max(1.8).default(1.1),
+    torsoTwist: z.number().min(0).max(1.8).default(1.0),
+  }).default({}),
+});
+export type ProceduralMotionConfig = z.infer<typeof ProceduralMotionSchema>;
+
+export const AbilitySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  type: z.enum(['active', 'passive', 'toggle']),
+  motionTrigger: MotionStateSchema.default('cast'),
+  cooldown: z.number().min(0).default(6),
+  manaCost: z.number().min(0).default(50),
+  range: z.number().min(0).default(6),
+});
+
+export const BehaviorConfigSchema = z.object({
+  archetype: z.enum(['assassin', 'juggernaut', 'mage', 'ranger', 'support']).default('assassin'),
+  cameraProfile: z.enum(['isometric_moba', 'third_person_tab']).default('isometric_moba'),
+  moveSpeed: z.number().min(1).max(15).default(5.2),
+  turnRate: z.number().min(1).max(20).default(10.0),
+  attackRange: z.number().min(0.5).max(20).default(2.0),
+  attackRate: z.number().min(0.2).max(5).default(1.2),
+  hitboxRadius: z.number().min(0.2).max(3).default(0.55),
+  castPoint: z.number().min(0.05).max(1.5).default(0.25),
+  abilities: z.array(AbilitySchema).default([
+    { id: 'q_strike', name: 'Shadow Strike', type: 'active', motionTrigger: 'melee', cooldown: 5, manaCost: 40, range: 2.5 },
+    { id: 'w_blink', name: 'Phase Step', type: 'active', motionTrigger: 'cast', cooldown: 10, manaCost: 60, range: 7.0 },
+  ]),
+  customTags: z.array(z.string()).default(['melee', 'agile', 'noir']),
+});
+export type BehaviorConfig = z.infer<typeof BehaviorConfigSchema>;
+
+export const CharacterProjectV1Schema = z.object({
+  version: z.literal(1).default(1),
+  id: z.string().default('char_001'),
+  name: z.string().default('Shadow Warden'),
+  skeleton: z.literal('canonical_19_v1').default('canonical_19_v1'),
+  buildMode: z.enum(['modular', 'silhouette']).default('modular'),
+  parts: z.record(z.string(), z.string().nullable()).default({}),
+  proportions: ProportionsSchema.default({}),
+  faceMask: FaceMaskSchema.default({}),
+  material: MaterialStyleSchema.default({}),
+  motion: ProceduralMotionSchema.default({}),
+  behavior: BehaviorConfigSchema.default({}),
+});
+export type CharacterProjectV1 = z.infer<typeof CharacterProjectV1Schema>;
