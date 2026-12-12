@@ -214,13 +214,19 @@ const VERT_SHADER = /* glsl */ `
 
 const OUTLINE_VERT_SHADER = /* glsl */ `
   #include <skinning_pars_vertex>
+  attribute vec3 _outlineNormal;
   uniform float uOutlineWidth;
   uniform float uPs1Snap;
 
   void main() {
     #include <skinbase_vertex>
     vec3 transformed = vec3(position);
+    // Welded, all-angle outline normals prevent cracked inverted hulls on
+    // flat-shaded low-poly parts. Fall back to geometric normals when absent.
     vec3 objectNormal = vec3(normal);
+    if (dot(_outlineNormal, _outlineNormal) > 0.0001) {
+      objectNormal = _outlineNormal;
+    }
     #include <skinnormal_vertex>
     transformed += normalize(objectNormal) * uOutlineWidth;
     #include <skinning_vertex>
@@ -395,8 +401,10 @@ export function applyStylizedMaterialToObject(
       return;
     }
 
-    if (cfg.flatShading && !child.userData.flatConverted && child.geometry) {
-      // Ensure crisp PS1/low-poly facets
+    if (cfg.flatShading && !child.geometry.getAttribute('_outlineNormal') && !child.userData.flatConverted && child.geometry) {
+      // Ensure crisp PS1/low-poly facets for assets that ship only smooth
+      // normals. Generated PartKit meshes already bake crease normals and the
+      // welded `_outlineNormal` attribute, so they must not be recomputed.
       const nonIndexed = child.geometry.toNonIndexed();
       nonIndexed.computeVertexNormals();
       child.geometry.dispose();

@@ -232,13 +232,21 @@ export function buildCapsuleSkinnedPart(
     const count = posAttr.count;
     const v = new THREE.Vector3();
 
-    // Swap triangle winding when mirrored across X so front-facing & lighting match .L
+    // Swap triangle winding when mirrored across X so front-facing & lighting match .L.
+    // Every per-vertex attribute must follow the same corner permutation, otherwise
+    // baked crease normals and outline normals end up on the wrong vertices.
     if (mirrorX) {
+      const attrs = Object.values(geo.attributes) as THREE.BufferAttribute[];
       for (let i = 0; i + 2 < count; i += 3) {
-        const ax = posAttr.getX(i + 1), ay = posAttr.getY(i + 1), az = posAttr.getZ(i + 1);
-        const bx = posAttr.getX(i + 2), by = posAttr.getY(i + 2), bz = posAttr.getZ(i + 2);
-        posAttr.setXYZ(i + 1, bx, by, bz);
-        posAttr.setXYZ(i + 2, ax, ay, az);
+        for (const attr of attrs) {
+          const size = attr.itemSize;
+          const arr = attr.array as Float32Array | Uint16Array | Uint32Array;
+          const tmp = new Float32Array(size);
+          for (let k = 0; k < size; k++) tmp[k] = arr[(i + 1) * size + k];
+          for (let k = 0; k < size; k++) arr[(i + 1) * size + k] = arr[(i + 2) * size + k];
+          for (let k = 0; k < size; k++) arr[(i + 2) * size + k] = tmp[k];
+          attr.needsUpdate = true;
+        }
       }
     }
 
@@ -305,7 +313,26 @@ export function buildCapsuleSkinnedPart(
     }
 
     posAttr.needsUpdate = true;
-    geo.computeVertexNormals();
+
+    const outlineAttr = geo.getAttribute('_outlineNormal') as THREE.BufferAttribute | undefined;
+    if (outlineAttr) {
+      // PartKit meshes carry baked crease normals + welded outline normals.
+      // Preserve them by transforming with the inverse-transpose (normal)
+      // matrix instead of recomputing flat normals, which would crack the hull.
+      const normalMat = new THREE.Matrix3().getNormalMatrix(fullToRootMat);
+      const n = new THREE.Vector3();
+      for (const name of ['normal', '_outlineNormal']) {
+        const attr = geo.getAttribute(name) as THREE.BufferAttribute | undefined;
+        if (!attr) continue;
+        for (let i = 0; i < attr.count; i++) {
+          n.fromBufferAttribute(attr, i).applyMatrix3(normalMat).normalize();
+          attr.setXYZ(i, n.x, n.y, n.z);
+        }
+        attr.needsUpdate = true;
+      }
+    } else {
+      geo.computeVertexNormals();
+    }
     geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4));
     geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4));
 
