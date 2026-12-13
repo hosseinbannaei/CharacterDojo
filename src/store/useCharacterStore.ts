@@ -186,6 +186,8 @@ interface CharacterStore {
   showSkeleton: boolean;
   manifest: PartsManifest | null;
   silhouetteParts: ReconstructedParts | null;
+  transitionSource: CharacterProjectV1 | null;
+  transitionProgress: number;
 
   setAppMode: (mode: AppMode) => void;
   setAssetPoseMode: (mode: AssetPoseMode) => void;
@@ -203,7 +205,11 @@ interface CharacterStore {
   saveManifest: () => Promise<boolean>;
 
   setPart: (slot: string, partId: string | null) => void;
-  setBuildMode: (mode: 'modular' | 'silhouette') => void;
+  setBuildMode: (mode: CharacterProjectV1['buildMode']) => void;
+  updateProceduralBody: (patch: Partial<CharacterProjectV1['proceduralBody']>) => void;
+  loadProject: (project: CharacterProjectV1) => void;
+  setTransitionSource: (project: CharacterProjectV1 | null) => void;
+  setTransitionProgress: (progress: number) => void;
   updateProportions: (patch: Partial<ProportionsConfig>) => void;
   updateFaceMask: (patch: Partial<FaceMaskConfig>) => void;
   updateMaterial: (patch: Partial<MaterialStyleConfig>) => void;
@@ -215,6 +221,7 @@ interface CharacterStore {
 }
 
 const DEFAULT_PROJECT = CharacterProjectV1Schema.parse({
+  buildMode: 'procedural',
   parts: {
     weapon: 'weapon/greatsword',
   },
@@ -232,6 +239,8 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
   showSkeleton: false,
   manifest: null,
   silhouetteParts: null,
+  transitionSource: null,
+  transitionProgress: 1,
 
   setAppMode: (appMode) => set({ appMode }),
   setAssetPoseMode: (assetPoseMode) => set({ assetPoseMode }),
@@ -258,7 +267,7 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
     }
     set({ selectedAssetId });
   },
-  setStep: (activeStep) => set({ activeStep }),
+  setStep: (activeStep) => set({ activeStep, transitionProgress: 1 }),
   setCameraPreset: (cameraPreset) => set({ cameraPreset }),
   setLightingMode: (lightingMode) => set({ lightingMode }),
   setShowSkeleton: (showSkeleton) => set({ showSkeleton }),
@@ -414,6 +423,17 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
     set((s) => ({
       project: { ...s.project, buildMode },
     })),
+
+  updateProceduralBody: (patch) =>
+    set((s) => ({
+      project: { ...s.project, proceduralBody: { ...s.project.proceduralBody, ...patch } },
+    })),
+
+  loadProject: (project) => set({ project, silhouetteParts: null, transitionSource: null, transitionProgress: 1 }),
+  setTransitionSource: (transitionSource) => set({ transitionSource, transitionProgress: 1 }),
+  setTransitionProgress: (transitionProgress) => set({
+    transitionProgress: Math.max(0, Math.min(1, transitionProgress)),
+  }),
 
   updateProportions: (patch) =>
     set((s) => ({

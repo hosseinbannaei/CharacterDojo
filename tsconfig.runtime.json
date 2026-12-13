@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "allowImportingTsExtensions": false,
+    "outDir": "dist-runtime",
+    "rootDir": "src"
+  },
+  "include": ["src/engine/procedural/runtime.ts"]
+}

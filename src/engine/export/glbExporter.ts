@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { CharacterProjectV1 } from '../schema/characterSchema';
+import { makeCharacterDocument } from '../procedural/document';
 
 function triggerDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
@@ -15,7 +16,7 @@ function triggerDownload(blob: Blob, filename: string): void {
 }
 
 export function exportCharacterJson(project: CharacterProjectV1): void {
-  const json = JSON.stringify(project, null, 2);
+  const json = JSON.stringify(makeCharacterDocument(project));
   const blob = new Blob([json], { type: 'application/json' });
   triggerDownload(blob, `${project.id || 'character'}.character.json`);
 }
@@ -38,6 +39,7 @@ export async function exportCharacterGlb(
   const accentCol = new THREE.Color(project.material.accentColor);
 
   exportRoot.traverse((obj) => {
+    if (obj.userData.nativeOnly) obj.visible = false;
     if (obj instanceof THREE.SkeletonHelper) {
       obj.visible = false;
     }

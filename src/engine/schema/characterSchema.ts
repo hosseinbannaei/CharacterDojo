@@ -149,12 +149,34 @@ export const BehaviorConfigSchema = z.object({
 });
 export type BehaviorConfig = z.infer<typeof BehaviorConfigSchema>;
 
+export const BuildModeSchema = z.enum(['modular', 'silhouette', 'procedural']);
+export const ProceduralCorrectionSchema = z.object({
+  version: z.literal(1),
+  baseId: z.string().regex(/^[0-9a-f]{8}$/),
+  offsets: z.array(z.number().finite().min(-2).max(2)).max(240_000),
+});
+export type ProceduralCorrection = z.infer<typeof ProceduralCorrectionSchema>;
+
+export const ProceduralBodySchema = z.object({
+  version: z.literal(1).default(1),
+  topology: z.enum(['segmented', 'continuous']).default('segmented'),
+  detail: z.enum(['isometric', 'smooth', 'closeup']).default('isometric'),
+  profile: z.enum(['neutral', 'vanguard', 'specter']).default('specter'),
+  face: z.enum(['eyes', 'visor', 'blank']).default('eyes'),
+  hair: z.enum(['none', 'crest', 'swept']).default('none'),
+  cape: z.boolean().default(false),
+  armor: z.boolean().default(false),
+  correction: ProceduralCorrectionSchema.optional(),
+});
+export type ProceduralBody = z.infer<typeof ProceduralBodySchema>;
+
 export const CharacterProjectV1Schema = z.object({
   version: z.literal(1).default(1),
   id: z.string().default('char_001'),
   name: z.string().default('Shadow Warden'),
   skeleton: z.literal('canonical_19_v1').default('canonical_19_v1'),
-  buildMode: z.enum(['modular', 'silhouette']).default('modular'),
+  buildMode: BuildModeSchema.default('modular'),
+  proceduralBody: ProceduralBodySchema.default({}),
   parts: z.record(z.string(), z.string().nullable()).default({}),
   proportions: ProportionsSchema.default({}),
   faceMask: FaceMaskSchema.default({}),

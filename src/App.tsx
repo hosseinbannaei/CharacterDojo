@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   Wrench,
   Sparkles,
+  Play,
 } from 'lucide-react';
 import type { CanonicalRig } from './engine/rig/canonicalRig';
 import { useCharacterStore, type WizardStep } from './store/useCharacterStore';
@@ -19,6 +20,37 @@ import { Step2FaceMask } from './components/steps/Step2FaceMask';
 import { Step3ShaderStyle } from './components/steps/Step3ShaderStyle';
 import { Step4Motion } from './components/steps/Step4Motion';
 import { Step5BehaviorExport } from './components/steps/Step5BehaviorExport';
+import { GameButton, GameUIProvider, THEMES, useThemeStore, type ThemeTokens } from 'wrench-gui';
+
+const Playtest = React.lazy(() => import('./components/Playtest').then(({ Playtest }) => ({ default: Playtest })));
+
+const DOJO_THEME: ThemeTokens = {
+  ...THEMES['field-instruments'],
+  id: 'character-dojo',
+  name: 'Character Dojo',
+  inspiration: 'Workshop steel, warm resin, and pale cyan focus',
+  description: 'A distinct character workshop palette with clear amber commit actions.',
+  colors: {
+    ...THEMES['field-instruments'].colors,
+    bg: '#11151a',
+    surface: '#1a2026',
+    surfaceElevated: '#252d34',
+    border: '#414c54',
+    accent: '#f0a64b',
+    accentSecondary: '#5dbdb3',
+    onAccent: '#171a1e',
+    text: '#ede8dd',
+    muted: '#aeb8b8',
+    danger: '#dc7369',
+    glow: '#f0a64b',
+  },
+  scene3d: {
+    primaryColor: '#f0a64b',
+    wireframeColor: '#5dbdb3',
+    rimColor: '#f0a64b',
+    fogColor: '#11151a',
+  },
+};
 
 const WIZARD_STEPS: Array<{ step: WizardStep; title: string; subtitle: string; icon: React.ReactNode }> = [
   { step: 1, title: 'Body & Loadout', subtitle: 'Gear slots or 2D-to-3D', icon: <User className="h-4 w-4" /> },
@@ -28,25 +60,35 @@ const WIZARD_STEPS: Array<{ step: WizardStep; title: string; subtitle: string; i
   { step: 5, title: 'Behavior & Export', subtitle: 'Game JSON + GLB export', icon: <FileCode2 className="h-4 w-4" /> },
 ];
 
-export function App() {
+function AppWorkspace() {
   const appMode = useCharacterStore((s) => s.appMode);
   const setAppMode = useCharacterStore((s) => s.setAppMode);
   const activeStep = useCharacterStore((s) => s.activeStep);
   const setStep = useCharacterStore((s) => s.setStep);
   const setManifest = useCharacterStore((s) => s.setManifest);
+  const project = useCharacterStore((s) => s.project);
+  const buildMode = project.buildMode;
   const [rig, setRig] = useState<CanonicalRig | null>(null);
+  const [playtesting, setPlaytesting] = useState(false);
 
   useEffect(() => {
+    if (appMode !== 'assets' && buildMode !== 'modular') return;
     fetch(`/assets/parts/manifest.json?t=${Date.now()}`)
       .then((r) => r.json())
       .then((data) => setManifest(data))
       .catch((err) => console.warn('Could not load parts manifest:', err));
-  }, [setManifest]);
+  }, [appMode, buildMode, setManifest]);
 
   const currentMeta = WIZARD_STEPS.find((w) => w.step === activeStep)!;
 
+  if (playtesting) return (
+    <React.Suspense fallback={<div role="status" className="grid h-screen place-items-center">Preparing the arena…</div>}>
+      <Playtest project={project} onExit={() => setPlaytesting(false)} />
+    </React.Suspense>
+  );
+
   return (
-    <div className="flex h-screen w-screen flex-col bg-zinc-950 text-zinc-100">
+    <div className="dojo-app-frame flex h-screen w-screen flex-col text-zinc-100">
       {/* Game-Like Top Navigation Bar */}
       <header className="flex h-12 shrink-0 items-center justify-between border-b border-zinc-800/90 bg-zinc-950 px-4">
         <div className="flex items-center gap-3">
@@ -61,66 +103,71 @@ export function App() {
         </div>
 
         {/* Mode Switcher: Character Forge vs Asset Manager */}
-        <div className="flex items-center gap-1 rounded-xl border border-zinc-800 bg-zinc-900/90 p-1">
-          <button
-            onClick={() => setAppMode('forge')}
-            className={`flex items-center gap-1.5 rounded-lg px-3.5 py-1 text-xs font-semibold transition ${
-              appMode === 'forge'
-                ? 'bg-amber-500 text-zinc-950 shadow-sm'
-                : 'text-zinc-400 hover:text-zinc-200'
-            }`}
+        <div className="dojo-mode-switch flex items-center gap-1 rounded-lg border p-1">
+          <GameButton
+            id="dojo-mode-forge"
+            ariaLabel="Character Forge mode"
+            ariaPressed={appMode === 'forge'}
+            onActivate={() => setAppMode('forge')}
+            active={appMode === 'forge'}
+            icon={<User className="h-3.5 w-3.5" />}
+            variant={appMode === 'forge' ? 'primary' : 'ghost'}
+            className="min-h-9 px-3 py-1"
           >
-            <User className="h-3.5 w-3.5" />
             Character Forge
-          </button>
-          <button
-            onClick={() => setAppMode('assets')}
-            className={`flex items-center gap-1.5 rounded-lg px-3.5 py-1 text-xs font-semibold transition ${
-              appMode === 'assets'
-                ? 'bg-amber-500 text-zinc-950 shadow-sm'
-                : 'text-zinc-400 hover:text-zinc-200'
-            }`}
+          </GameButton>
+          <GameButton
+            id="dojo-mode-assets"
+            ariaLabel="Asset Manager mode"
+            ariaPressed={appMode === 'assets'}
+            onActivate={() => setAppMode('assets')}
+            active={appMode === 'assets'}
+            icon={<Wrench className="h-3.5 w-3.5" />}
+            variant={appMode === 'assets' ? 'primary' : 'ghost'}
+            className="min-h-9 px-3 py-1"
           >
-            <Wrench className="h-3.5 w-3.5" />
             Asset Manager
-          </button>
+          </GameButton>
         </div>
 
-        <div className="hidden items-center gap-2 font-mono text-[11px] text-zinc-500 sm:flex">
-          <span className="rounded bg-zinc-900 px-2 py-0.5 text-zinc-400">19-Bone Canonical Rig</span>
+        <div className="flex items-center gap-2">
+          {appMode === 'forge' && buildMode === 'procedural' && <GameButton id="dojo-playtest"
+            icon={<Play className="h-3.5 w-3.5" />} onActivate={() => setPlaytesting(true)}
+            variant="default" className="min-h-9 px-3 py-1">
+            Playtest
+          </GameButton>}
         </div>
       </header>
 
       {/* Main Content */}
       {appMode === 'assets' ? (
-        <div className="min-h-0 flex-1">
+        <div className="dojo-workspace min-h-0 flex-1">
           <AssetManagerView />
         </div>
       ) : (
-        <div className="flex min-h-0 flex-1">
+        <div className="dojo-workspace flex min-h-0 flex-1">
           {/* Left Focused Wizard Panel */}
-          <aside className="flex h-full w-[395px] shrink-0 flex-col border-r border-zinc-800/80 bg-zinc-950">
+          <aside className="dojo-step-panel flex h-full w-[395px] shrink-0 flex-col border-r bg-zinc-950">
             {/* Clean Stepper Rail */}
-            <div className="grid grid-cols-5 gap-1 border-b border-zinc-800/80 bg-zinc-900/40 px-3 py-2">
+            <div className="dojo-step-rail grid grid-cols-5 gap-1 border-b px-3 py-2">
               {WIZARD_STEPS.map((s) => {
                 const active = s.step === activeStep;
                 const done = s.step < activeStep;
                 return (
-                  <button
+                  <GameButton
                     key={s.step}
-                    onClick={() => setStep(s.step)}
+                    id={`dojo-step-${s.step}`}
+                    onActivate={() => setStep(s.step)}
                     title={`${s.step}. ${s.title}`}
-                    className={`flex flex-col items-center gap-1 rounded-lg py-2 text-[10px] font-medium transition ${
-                      active
-                        ? 'bg-amber-500 text-zinc-950 shadow-sm'
-                        : done
-                          ? 'bg-zinc-800/80 text-zinc-200 hover:bg-zinc-800'
-                          : 'text-zinc-500 hover:bg-zinc-900 hover:text-zinc-300'
-                    }`}
+                    ariaLabel={`${s.step}. ${s.title}: ${s.subtitle}`}
+                    ariaCurrent={active ? 'step' : undefined}
+                    active={active}
+                    variant={active ? 'primary' : 'default'}
+                    icon={s.icon}
+                    className={`w-full flex-col items-center justify-center gap-1 py-2 text-[10px] ${done ? 'opacity-90' : ''}`}
                   >
-                    {s.icon}
-                    <span className="max-w-full truncate px-1">{s.step}</span>
-                  </button>
+                    {s.step}
+                  </GameButton>
                 );
               })}
             </div>
@@ -147,32 +194,60 @@ export function App() {
 
             {/* Wizard Footer Navigation */}
             <div className="flex items-center justify-between border-t border-zinc-800/80 px-5 py-3">
-              <button
+              <GameButton
+                id="dojo-step-back"
                 disabled={activeStep === 1}
-                onClick={() => setStep((activeStep - 1) as WizardStep)}
-                className="flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium text-zinc-300 transition hover:bg-zinc-900 disabled:opacity-30"
+                onActivate={() => setStep((activeStep - 1) as WizardStep)}
+                variant="ghost"
+                icon={<ChevronLeft className="h-4 w-4" />}
+                className="min-h-10 px-3 py-1.5 text-xs"
               >
-                <ChevronLeft className="h-4 w-4" />
                 Back
-              </button>
+              </GameButton>
 
               {activeStep < 5 && (
-                <button
-                  onClick={() => setStep((activeStep + 1) as WizardStep)}
-                  className="flex items-center gap-1 rounded-lg bg-amber-500 px-4 py-1.5 text-xs font-semibold text-zinc-950 transition hover:bg-amber-400"
+                <GameButton
+                  id="dojo-step-next"
+                  onActivate={() => setStep((activeStep + 1) as WizardStep)}
+                  variant="primary"
+                  className="min-h-10 px-4 py-1.5 text-xs"
                 >
                   Next: {WIZARD_STEPS[activeStep].title}
                   <ChevronRight className="h-4 w-4" />
-                </button>
+                </GameButton>
               )}
             </div>
           </aside>
 
           {/* Right 3D Viewport */}
-          <main className="h-full flex-1">
+          <main className="dojo-world h-full flex-1">
             <Viewport3D onRigReady={setRig} />
           </main>
         </div>
+      )}
+    </div>
+  );
+}
+
+export function App() {
+  const [themeTarget, setThemeTarget] = useState<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const themes = useThemeStore.getState();
+    themes.registerTheme(DOJO_THEME);
+    themes.setTheme(DOJO_THEME.id);
+  }, []);
+
+  return (
+    <div ref={setThemeTarget} className="dojo-root h-full w-full">
+      {themeTarget && (
+        <GameUIProvider
+          enableCustomCursor={false}
+          enableGlobalShortcuts={false}
+          enableGamepad={false}
+          themeTarget={themeTarget}
+        >
+          <AppWorkspace />
+        </GameUIProvider>
       )}
     </div>
   );

@@ -1,5 +1,52 @@
 @import "tailwindcss";
 
+.dojo-root {
+  --wg-color-canvas: #11151a;
+  --wg-color-panel: #1a2026;
+  --wg-color-raised: #252d34;
+  --wg-color-line: #414c54;
+  --wg-color-text: #ede8dd;
+  --wg-color-muted: #aeb8b8;
+  --wg-color-accent: #f0a64b;
+  --wg-color-focus: #9de5ec;
+  --wg-color-success: #77c69a;
+  --wg-color-warning: #efbd65;
+  --wg-color-danger: #dc7369;
+  --wg-space-1: 4px;
+  --wg-space-2: 8px;
+  --wg-space-3: 12px;
+  --wg-space-4: 16px;
+  --wg-space-6: 24px;
+  --wg-control-height: 44px;
+  --wg-motion-duration: 180ms;
+  min-height: 100%;
+  color: var(--wg-color-text);
+  background: var(--wg-color-canvas);
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+.dojo-app-frame { color: var(--wg-color-text); background: var(--wg-color-canvas); }
+.dojo-workspace { background: var(--wg-color-canvas); }
+.dojo-step-panel { border-color: var(--wg-color-line); background: var(--wg-color-canvas); }
+.dojo-world { min-width: 0; }
+.dojo-mode-switch { border-color: var(--wg-color-line); background: var(--wg-color-panel); }
+.dojo-mode-switch [aria-pressed="true"] { color: var(--wg-color-canvas); background: var(--wg-color-accent); }
+.dojo-mode-switch [aria-pressed="false"] { color: var(--wg-color-muted); }
+.dojo-step-rail { border-color: var(--wg-color-line); background: var(--wg-color-panel); }
+.dojo-step-rail [aria-current="step"] { outline: 2px solid var(--wg-color-focus); outline-offset: 2px; }
+.dojo-root :focus-visible { outline: 2px solid var(--wg-color-focus); outline-offset: 2px; }
+
+@media (max-width: 760px) {
+  .dojo-app-frame { min-height: 100dvh; height: auto !important; width: 100%; min-width: 0; }
+  .dojo-workspace { flex-direction: column; }
+  .dojo-step-panel { height: auto; width: 100%; min-height: 60dvh; flex: none; border-right: 0; border-bottom: 1px solid var(--wg-color-line); }
+  .dojo-world { height: min(68dvh, 560px); min-height: 360px; flex: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dojo-root *, .dojo-root *::before, .dojo-root *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
 @layer base {
   html, body, #root {
     height: 100%;

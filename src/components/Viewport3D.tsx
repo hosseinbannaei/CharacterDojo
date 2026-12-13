@@ -21,6 +21,8 @@ import {
 import { evaluateProceduralMotion, resetRigToRest } from '../engine/motion/proceduralMotion';
 import { createFaceMaskController, type FaceMaskController } from '../engine/face/svgFaceMask';
 import { WEAPON_PRESETS } from '../engine/parts/proceduralWeapons';
+import { assembleProceduralCharacter } from '../engine/procedural/assemble';
+import { setProceduralCoverage } from '../engine/procedural/transition';
 import { getCoveredSlotOwners, useCharacterStore, type CameraPreset, type PartEntry } from '../store/useCharacterStore';
 
 interface Viewport3DProps {
@@ -41,6 +43,11 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
+  const proceduralRef = useRef<ReturnType<typeof assembleProceduralCharacter> | null>(null);
+  const transitionRef = useRef<{
+    rig: CanonicalRig;
+    actor: ReturnType<typeof assembleProceduralCharacter>;
+  } | null>(null);
 
   const appMode = useCharacterStore((s) => s.appMode);
   const assetPoseMode = useCharacterStore((s) => s.assetPoseMode);
@@ -49,6 +56,8 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
   const silhouetteParts = useCharacterStore((s) => s.silhouetteParts);
   const cameraPreset = useCharacterStore((s) => s.cameraPreset);
   const lightingMode = useCharacterStore((s) => s.lightingMode);
+  const transitionSource = useCharacterStore((s) => s.transitionSource);
+  const transitionProgress = useCharacterStore((s) => s.transitionProgress);
   const showSkeleton = useCharacterStore((s) => s.showSkeleton);
 
   const setCameraPreset = useCharacterStore((s) => s.setCameraPreset);
@@ -119,12 +128,9 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
     matBundleRef.current = matBundle;
 
     // 2D SVG Face Mask
-    const faceMask = createFaceMaskController();
-    rig.sockets.faceMask.add(faceMask.mesh);
-    faceMaskRef.current = faceMask;
-
     const clock = new THREE.Clock();
     let rafId = 0;
+    let previousTime = 0;
 
     const animate = () => {
       rafId = requestAnimationFrame(animate);
@@ -138,6 +144,13 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
         evaluateProceduralMotion(rig, state.project.motion, t);
       }
       applyProportions(rig, state.project.proportions);
+      proceduralRef.current?.update(Math.min(t - previousTime, 0.05));
+      const transition = transitionRef.current;
+      if (transition?.rig.rootGroup.visible) {
+        evaluateProceduralMotion(transition.rig, state.project.motion, t);
+        transition.actor.update(Math.min(t - previousTime, 0.05));
+      }
+      previousTime = t;
       rig.helper.visible = state.showSkeleton || state.appMode === 'assets';
       controls.update();
       renderer.render(scene, camera);
@@ -157,7 +170,16 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
       window.removeEventListener('resize', onResize);
       controls.dispose();
       matBundle.dispose();
-      faceMask.dispose();
+      faceMaskRef.current?.dispose();
+      faceMaskRef.current = null;
+      ringGeo.dispose();
+      ringMat.dispose();
+      floor.geometry.dispose();
+      floor.material.dispose();
+      grid.geometry.dispose();
+      grid.material.dispose();
+      sceneRef.current = null;
+      rigRef.current = null;
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
@@ -191,8 +213,20 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
 
   // Update Face Mask
   useEffect(() => {
-    faceMaskRef.current?.update(project.faceMask);
-  }, [project.faceMask]);
+    const rig = rigRef.current;
+    if (!rig || project.buildMode === 'procedural') return;
+    const faceMask = createFaceMaskController();
+    rig.sockets.faceMask.add(faceMask.mesh);
+    faceMask.update(project.faceMask);
+    faceMaskRef.current = faceMask;
+    return () => {
+      faceMask.mesh.removeFromParent();
+      if (faceMaskRef.current === faceMask) {
+        faceMask.dispose();
+        faceMaskRef.current = null;
+      }
+    };
+  }, [project.buildMode, project.faceMask, onRigReady]);
 
   // Sync Modular Parts or Silhouette-Reconstructed Parts onto Rig Sockets
   useEffect(() => {
@@ -221,7 +255,12 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
     };
 
     const syncParts = async () => {
-      if (project.buildMode === 'silhouette' && silhouetteParts) {
+      if (project.buildMode === 'procedural') {
+        clearAllEquipped();
+        proceduralRef.current = assembleProceduralCharacter(rig, project, matBundle, silhouetteMode);
+        setProceduralCoverage(rig.rootGroup, useCharacterStore.getState().transitionProgress);
+        return;
+      } else if (project.buildMode === 'silhouette' && silhouetteParts) {
         clearAllEquipped();
         const map: Array<[string, THREE.BufferGeometry, string]> = [
           ['head', silhouetteParts.head, 'head'],
@@ -348,16 +387,57 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
     syncParts();
     return () => {
       cancelled = true;
+      proceduralRef.current?.dispose();
+      proceduralRef.current = null;
     };
   }, [
     project.buildMode,
     project.parts,
     project.proportions,
+    project.proceduralBody,
+    project.faceMask,
     project.material,
     manifest,
     silhouetteParts,
     silhouetteMode,
   ]);
+
+  useEffect(() => {
+    const scene = sceneRef.current;
+    if (!scene || !transitionSource || project.buildMode !== 'procedural') return;
+    const bundle = createStylizedMaterialBundle(transitionSource.material);
+    bundle.update(transitionSource.material, lightingMode);
+    const rig = createCanonicalRig();
+    rig.helper.visible = false;
+    scene.add(rig.rootGroup);
+    const actor = assembleProceduralCharacter(rig, transitionSource, bundle, silhouetteMode);
+    transitionRef.current = { rig, actor };
+    const progress = useCharacterStore.getState().transitionProgress;
+    rig.rootGroup.visible = progress < 1;
+    setProceduralCoverage(rig.rootGroup, 1 - progress, true);
+    return () => {
+      transitionRef.current = null;
+      actor.dispose();
+      rig.rootGroup.removeFromParent();
+      rig.helper.dispose();
+      rig.skeleton.dispose();
+      bundle.dispose();
+    };
+  }, [transitionSource, project.buildMode, lightingMode, silhouetteMode]);
+
+  useEffect(() => {
+    const source = transitionRef.current;
+    const target = rigRef.current;
+    if (!target || !source) return;
+    target.skinnedRoot.visible = transitionProgress > 0;
+    source.rig.rootGroup.visible = transitionProgress < 1;
+    setProceduralCoverage(target.rootGroup, transitionProgress);
+    setProceduralCoverage(source.rig.rootGroup, 1 - transitionProgress, true);
+    return () => {
+      target.skinnedRoot.visible = true;
+      setProceduralCoverage(target.rootGroup, 1);
+    };
+  }, [transitionSource, transitionProgress, project.buildMode, lightingMode]);
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-zinc-950">
@@ -369,8 +449,8 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
           <Camera className="ml-1 h-3.5 w-3.5 text-zinc-400" />
           {(
             [
-              ['isometric', 'MOBA'],
-              ['third_person', 'WoW'],
+              ['isometric', 'Isometric'],
+              ['third_person', 'Follow'],
               ['front', 'Front'],
             ] as const
           ).map(([id, label]) => (

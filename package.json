@@ -3,9 +3,17 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./runtime": {
+      "types": "./dist-runtime/engine/procedural/runtime.d.ts",
+      "import": "./dist-runtime/runtime.js"
+    }
+  },
+  "files": ["dist-runtime"],
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:runtime": "vite build --mode runtime && tsc -p tsconfig.runtime.json",
     "preview": "vite preview",
     "test": "vitest run",
     "export-parts": "powershell -Command \"& 'C:\\Program Files\\Blender Foundation\\Blender 5.2\\blender.exe' -b --python scripts/export_blender_parts.py\""
@@ -15,6 +23,7 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "three": "^0.170.0",
+    "wrench-gui": "file:../WrenchGUI",
     "zod": "^3.24.1",
     "zustand": "^5.0.2"
   },

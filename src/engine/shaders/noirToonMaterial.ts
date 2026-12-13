@@ -422,6 +422,7 @@ export function applyStylizedMaterialToObject(
       if (child instanceof THREE.SkinnedMesh && child.skeleton) {
         const skOutline = new THREE.SkinnedMesh(child.geometry, bundle.outline);
         skOutline.bind(child.skeleton, child.bindMatrix);
+        skOutline.frustumCulled = child.frustumCulled;
         outlineMesh = skOutline;
       } else {
         outlineMesh = new THREE.Mesh(child.geometry, bundle.outline);

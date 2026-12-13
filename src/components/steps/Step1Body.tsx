@@ -7,6 +7,8 @@ import {
 } from '../../engine/silhouette/silhouetteTo3D';
 import { ARCHETYPE_PRESETS, getCoveredSlotOwners, useCharacterStore } from '../../store/useCharacterStore';
 import { PartPickerModal } from '../PartPickerModal';
+import { ReferenceFitPanel } from '../ReferenceFitPanel';
+import { ModelWrapPanel } from '../ModelWrapPanel';
 
 const BODY_SLOT_BOXES = [
   { id: 'head', label: 'Head' },
@@ -27,6 +29,12 @@ export const Step1Body: React.FC = () => {
   const project = useCharacterStore((s) => s.project);
   const manifest = useCharacterStore((s) => s.manifest);
   const setBuildMode = useCharacterStore((s) => s.setBuildMode);
+  const setPart = useCharacterStore((s) => s.setPart);
+  const updateProceduralBody = useCharacterStore((s) => s.updateProceduralBody);
+  const transitionSource = useCharacterStore((s) => s.transitionSource);
+  const transitionProgress = useCharacterStore((s) => s.transitionProgress);
+  const setTransitionSource = useCharacterStore((s) => s.setTransitionSource);
+  const setTransitionProgress = useCharacterStore((s) => s.setTransitionProgress);
   const setSilhouetteParts = useCharacterStore((s) => s.setSilhouetteParts);
   const updateProportions = useCharacterStore((s) => s.updateProportions);
   const applyArchetype = useCharacterStore((s) => s.applyArchetype);
@@ -36,6 +44,7 @@ export const Step1Body: React.FC = () => {
   const [imgSrc, setImgSrc] = useState<string | null>(null);
   const [cropRect, setCropRect] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [dragStart, setDragStart] = useState<{ x: number; y: number } | null>(null);
+  const [generatedReference, setGeneratedReference] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const loadedImgRef = useRef<HTMLImageElement | null>(null);
 
@@ -119,8 +128,18 @@ export const Step1Body: React.FC = () => {
   return (
     <div className="space-y-5">
       {/* Mode Switcher */}
-      <div className="grid grid-cols-2 gap-2 rounded-xl bg-zinc-900 p-1">
+      <div className="grid grid-cols-3 gap-2 rounded-xl bg-zinc-900 p-1" aria-label="Body source">
         <button
+          type="button"
+          aria-pressed={project.buildMode === 'procedural'}
+          onClick={() => setBuildMode('procedural')}
+          className="flex items-center justify-center gap-2 rounded-lg py-2 text-xs font-semibold text-zinc-300 aria-pressed:bg-zinc-800 aria-pressed:text-amber-400"
+        >
+          <Sparkles className="h-3.5 w-3.5" />
+          Procedural
+        </button>
+        <button
+          aria-pressed={project.buildMode === 'modular'}
           onClick={() => setBuildMode('modular')}
           className={`flex items-center justify-center gap-2 rounded-lg py-2 text-xs font-semibold transition ${
             project.buildMode === 'modular'
@@ -132,6 +151,7 @@ export const Step1Body: React.FC = () => {
           Gear Loadout
         </button>
         <button
+          aria-pressed={project.buildMode === 'silhouette'}
           onClick={() => setBuildMode('silhouette')}
           className={`flex items-center justify-center gap-2 rounded-lg py-2 text-xs font-semibold transition ${
             project.buildMode === 'silhouette'
@@ -172,7 +192,68 @@ export const Step1Body: React.FC = () => {
         </div>
       </div>
 
-      {project.buildMode === 'modular' ? (
+      {project.buildMode === 'procedural' ? (
+        <fieldset className="grid grid-cols-2 gap-3 rounded-lg border border-zinc-800 p-3">
+          <legend className="px-1 text-xs font-semibold text-amber-300">Generation</legend>
+          <label className="space-y-1 text-xs text-zinc-300">
+            <span>Body construction</span>
+            <select value={project.proceduralBody.topology}
+              onChange={(event) => updateProceduralBody({ topology: event.currentTarget.value === 'continuous' ? 'continuous' : 'segmented' })}
+              className="block w-full rounded border border-zinc-700 bg-zinc-900 p-2">
+              <option value="segmented">Segmented</option>
+              <option value="continuous">Continuous</option>
+            </select>
+          </label>
+          <label className="space-y-1 text-xs text-zinc-300">
+            <span>Surface detail</span>
+            <select value={project.proceduralBody.detail}
+              onChange={(event) => updateProceduralBody({ detail: event.currentTarget.value as typeof project.proceduralBody.detail })}
+              className="block w-full rounded border border-zinc-700 bg-zinc-900 p-2">
+              <option value="isometric">Isometric</option>
+              <option value="smooth">Smooth stylized</option>
+              <option value="closeup">Close-up</option>
+            </select>
+          </label>
+          <label className="space-y-1 text-xs text-zinc-300">
+            <span>Silhouette</span>
+            <select value={project.proceduralBody.profile}
+              onChange={(event) => updateProceduralBody({ profile: event.currentTarget.value as typeof project.proceduralBody.profile })}
+              className="block w-full rounded border border-zinc-700 bg-zinc-900 p-2">
+              <option value="neutral">Balanced</option>
+              <option value="vanguard">Vanguard</option>
+              <option value="specter">Specter</option>
+            </select>
+          </label>
+          <label className="space-y-1 text-xs text-zinc-300">
+            <span>Hair</span>
+            <select value={project.proceduralBody.hair}
+              onChange={(event) => updateProceduralBody({ hair: event.currentTarget.value as typeof project.proceduralBody.hair })}
+              className="block w-full rounded border border-zinc-700 bg-zinc-900 p-2">
+              <option value="none">None</option>
+              <option value="crest">Crest</option>
+              <option value="swept">Swept</option>
+            </select>
+          </label>
+          <label className="flex items-center gap-2 text-xs text-zinc-300">
+            <input type="checkbox" checked={project.proceduralBody.cape}
+              onChange={(event) => updateProceduralBody({ cape: event.currentTarget.checked })} />
+            Flowing cape
+          </label>
+          <label className="flex items-center gap-2 text-xs text-zinc-300">
+            <input type="checkbox" checked={project.proceduralBody.armor}
+              onChange={(event) => updateProceduralBody({ armor: event.currentTarget.checked })} />
+            Fitted armor
+          </label>
+          <label className="space-y-1 text-xs text-zinc-300">
+            <span>Held prop</span>
+            <select value={project.parts.weapon ?? 'weapon/none'}
+              onChange={(event) => setPart('weapon', event.currentTarget.value)}
+              className="block w-full rounded border border-zinc-700 bg-zinc-900 p-2">
+              {WEAPON_PRESETS.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+            </select>
+          </label>
+        </fieldset>
+      ) : project.buildMode === 'modular' ? (
         <div>
           <span className="mb-2 block text-xs font-semibold uppercase tracking-wider text-zinc-400">
             Equipment & Body Slots
@@ -274,6 +355,41 @@ export const Step1Body: React.FC = () => {
           )}
         </div>
       )}
+
+      {project.buildMode === 'procedural' && (
+        <details className="rounded-lg border border-zinc-800 p-3 text-xs text-zinc-300">
+          <summary className="cursor-pointer text-sm font-semibold">Preview a transformation</summary>
+          <p className="my-2">Capture a starting form, then edit the generation, proportions, or appearance.</p>
+          <div className="flex gap-2">
+            <button type="button" className="rounded bg-zinc-800 px-3 py-2"
+              onClick={() => setTransitionSource(project)}>
+              Capture starting form
+            </button>
+            {transitionSource && <button type="button" className="rounded px-3 py-2"
+              onClick={() => setTransitionSource(null)}>Clear</button>}
+          </div>
+          {transitionSource && <label className="mt-3 flex items-center gap-3">
+            <span>Start → Current</span>
+            <input type="range" min="0" max="1" step="0.02" value={transitionProgress}
+              onChange={(event) => setTransitionProgress(event.currentTarget.valueAsNumber)} />
+            <output>{Math.round(transitionProgress * 100)}%</output>
+          </label>}
+        </details>
+      )}
+
+      <details className="rounded-lg border border-zinc-800 p-3">
+        <summary className="cursor-pointer text-sm font-semibold text-zinc-200">Fit from reference images</summary>
+        <label className="mb-3 mt-2 flex items-center gap-2 text-xs text-zinc-300">
+          <input type="checkbox" checked={generatedReference}
+            onChange={(event) => setGeneratedReference(event.currentTarget.checked)} />
+          AI-generated reference
+        </label>
+        <ReferenceFitPanel sourceKind={generatedReference ? 'generated-image' : 'image'} />
+      </details>
+      <details className="rounded-lg border border-zinc-800 p-3">
+        <summary className="cursor-pointer text-sm font-semibold text-zinc-200">Wrap from a reference mesh</summary>
+        <ModelWrapPanel />
+      </details>
 
       {/* Rig Proportions vs Silhouette Thickness */}
       <div className="space-y-3 border-t border-zinc-800/80 pt-3">

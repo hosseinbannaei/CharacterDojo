@@ -4,6 +4,9 @@ import { useCharacterStore } from '../../store/useCharacterStore';
 
 export const Step2FaceMask: React.FC = () => {
   const faceMask = useCharacterStore((s) => s.project.faceMask);
+  const buildMode = useCharacterStore((s) => s.project.buildMode);
+  const face = useCharacterStore((s) => s.project.proceduralBody.face);
+  const updateProceduralBody = useCharacterStore((s) => s.updateProceduralBody);
   const updateFaceMask = useCharacterStore((s) => s.updateFaceMask);
   const setCameraPreset = useCharacterStore((s) => s.setCameraPreset);
 
@@ -11,7 +14,7 @@ export const Step2FaceMask: React.FC = () => {
     <div className="space-y-5">
       <div className="flex items-center justify-between">
         <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-          2D SVG Face Symbols
+          {buildMode === 'procedural' ? 'Projected vector face' : '2D SVG Face Symbols'}
         </span>
         <button
           onClick={() => setCameraPreset('front')}
@@ -21,7 +24,17 @@ export const Step2FaceMask: React.FC = () => {
         </button>
       </div>
 
-      <div className="grid grid-cols-2 gap-2">
+      {buildMode === 'procedural' ? (
+        <div className="grid grid-cols-3 gap-2">
+          {(['eyes', 'visor', 'blank'] as const).map((preset) => (
+            <button key={preset} aria-pressed={face === preset}
+              onClick={() => updateProceduralBody({ face: preset })}
+              className="rounded-lg border border-zinc-700 p-2 text-xs capitalize text-zinc-300 aria-pressed:border-amber-400 aria-pressed:text-amber-300">
+              {preset === 'blank' ? 'Faceless' : preset}
+            </button>
+          ))}
+        </div>
+      ) : <div className="grid grid-cols-2 gap-2">
         {FACE_MASK_PRESETS.map((preset) => {
           const active = faceMask.presetId === preset.id && !faceMask.customSvg.trim();
           return (
@@ -42,7 +55,7 @@ export const Step2FaceMask: React.FC = () => {
             </button>
           );
         })}
-      </div>
+      </div>}
 
       <div className="space-y-3 border-t border-zinc-800/80 pt-3">
         <div className="flex items-center justify-between">
@@ -81,7 +94,7 @@ export const Step2FaceMask: React.FC = () => {
         ))}
       </div>
 
-      <div className="border-t border-zinc-800/80 pt-3">
+      {buildMode !== 'procedural' && <div className="border-t border-zinc-800/80 pt-3">
         <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-zinc-400">
           Custom SVG Override (Optional)
         </label>
@@ -92,7 +105,7 @@ export const Step2FaceMask: React.FC = () => {
           onChange={(e) => updateFaceMask({ customSvg: e.target.value })}
           className="w-full rounded-lg border border-zinc-800 bg-zinc-950 p-2 font-mono text-[11px] text-zinc-300 placeholder:text-zinc-600 focus:border-amber-500 focus:outline-none"
         />
-      </div>
+      </div>}
     </div>
   );
 };

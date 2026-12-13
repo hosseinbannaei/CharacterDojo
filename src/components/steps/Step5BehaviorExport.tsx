@@ -3,6 +3,7 @@ import { Download, FileJson, Box, CheckCircle2 } from 'lucide-react';
 import type { CanonicalRig } from '../../engine/rig/canonicalRig';
 import { exportCharacterGlb, exportCharacterJson } from '../../engine/export/glbExporter';
 import type { BehaviorConfig } from '../../engine/schema/characterSchema';
+import { readCharacterDocument } from '../../engine/procedural/document';
 import { useCharacterStore } from '../../store/useCharacterStore';
 
 interface Step5Props {
@@ -13,14 +14,19 @@ export const Step5BehaviorExport: React.FC<Step5Props> = ({ rig }) => {
   const project = useCharacterStore((s) => s.project);
   const setProjectName = useCharacterStore((s) => s.setProjectName);
   const updateBehavior = useCharacterStore((s) => s.updateBehavior);
+  const loadProject = useCharacterStore((s) => s.loadProject);
+  const [importError, setImportError] = useState<string | null>(null);
   const [exportStatus, setExportStatus] = useState<string | null>(null);
 
   const handleExportGlb = async () => {
     if (!rig) return;
     setExportStatus('Exporting GLB...');
-    await exportCharacterGlb(rig.rootGroup, project);
-    setExportStatus('Exported .glb!');
-    setTimeout(() => setExportStatus(null), 2500);
+    try {
+      await exportCharacterGlb(rig.rootGroup, project);
+      setExportStatus('Exported .glb');
+    } catch {
+      setExportStatus('Could not export GLB. The character project can still be saved as JSON.');
+    }
   };
 
   const handleExportJson = () => {
@@ -31,6 +37,27 @@ export const Step5BehaviorExport: React.FC<Step5Props> = ({ rig }) => {
 
   return (
     <div className="space-y-4">
+      <div className="space-y-1">
+        <label className="block text-xs text-zinc-300">
+          Open character JSON
+          <input type="file" accept=".json,application/json"
+            className="mt-1 block w-full text-xs text-zinc-400"
+            onChange={async (event) => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = '';
+              if (!file) return;
+              try {
+                if (file.size > 10_000_000) throw new Error('Select a character file under 10 MB.');
+                const data: unknown = JSON.parse(await file.text());
+                loadProject(readCharacterDocument(data).project);
+                setImportError(null);
+              } catch (error) {
+                setImportError(error instanceof Error ? error.message : 'The character could not be opened.');
+              }
+            }} />
+        </label>
+        {importError && <p role="alert" className="text-xs text-red-300">{importError}</p>}
+      </div>
       {/* Identity */}
       <div className="grid grid-cols-2 gap-2.5">
         <div>

@@ -37,7 +37,14 @@ function manifestPersistencePlugin(): Plugin {
   };
 }
 
-export default defineConfig({
+export default defineConfig(({ mode }) => mode === 'runtime' ? {
+  publicDir: false,
+  build: {
+    outDir: 'dist-runtime',
+    lib: { entry: 'src/engine/procedural/runtime.ts', formats: ['es'], fileName: () => 'runtime.js' },
+    rollupOptions: { external: ['three', 'zod'] },
+  },
+} : {
   plugins: [react(), tailwindcss(), manifestPersistencePlugin()],
   server: {
     port: 5173,
