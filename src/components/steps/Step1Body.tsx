@@ -8,6 +8,9 @@ import {
 import { ARCHETYPE_PRESETS, getCoveredSlotOwners, useCharacterStore } from '../../store/useCharacterStore';
 import { PartPickerModal } from '../PartPickerModal';
 import { ReferenceFitPanel } from '../ReferenceFitPanel';
+import { ReferenceStylePanel } from '../ReferenceStylePanel';
+import { HairGroomPanel } from '../HairGroomPanel';
+import { BodyAuthoringPanel } from '../BodyAuthoringPanel';
 import { ModelWrapPanel } from '../ModelWrapPanel';
 
 const BODY_SLOT_BOXES = [
@@ -164,6 +167,10 @@ export const Step1Body: React.FC = () => {
         </button>
       </div>
 
+      <ReferenceStylePanel />
+      {project.buildMode === 'procedural' && <BodyAuthoringPanel />}
+      {project.buildMode === 'procedural' && <HairGroomPanel />}
+
       {/* Quick Archetype Presets */}
       <div>
         <div className="mb-2 flex items-center justify-between">
@@ -222,18 +229,26 @@ export const Step1Body: React.FC = () => {
               <option value="neutral">Balanced</option>
               <option value="vanguard">Vanguard</option>
               <option value="specter">Specter</option>
+              <option value="hourglass">Hourglass</option>
             </select>
           </label>
-          <label className="space-y-1 text-xs text-zinc-300">
-            <span>Hair</span>
-            <select value={project.proceduralBody.hair}
-              onChange={(event) => updateProceduralBody({ hair: event.currentTarget.value as typeof project.proceduralBody.hair })}
-              className="block w-full rounded border border-zinc-700 bg-zinc-900 p-2">
-              <option value="none">None</option>
-              <option value="crest">Crest</option>
-              <option value="swept">Swept</option>
-            </select>
+          <label className="flex items-center gap-2 text-xs text-zinc-300">
+            <input type="checkbox" checked={Boolean(project.proceduralBody.costume)}
+              onChange={(e) => updateProceduralBody({ costume: e.currentTarget.checked
+                ? { ruff: 1, skirt: 1, diamonds: 5, contrastGlove: true } : undefined })} />
+            Ruffled costume
           </label>
+          {project.proceduralBody.costume && (['ruff', 'skirt', 'diamonds'] as const).map((field) => (
+            <label key={field} className="space-y-1 text-xs capitalize text-zinc-300">{field}
+              <input className="block w-full" type="range" min={field === 'diamonds' ? 2 : 0}
+                max={field === 'diamonds' ? 12 : 1.5} step={field === 'diamonds' ? 1 : 0.05}
+                value={project.proceduralBody.costume?.[field]}
+                onChange={(e) => {
+                  const costume = project.proceduralBody.costume;
+                  if (costume) updateProceduralBody({ costume: { ...costume, [field]: e.currentTarget.valueAsNumber } });
+                }} />
+            </label>
+          ))}
           <label className="flex items-center gap-2 text-xs text-zinc-300">
             <input type="checkbox" checked={project.proceduralBody.cape}
               onChange={(event) => updateProceduralBody({ cape: event.currentTarget.checked })} />

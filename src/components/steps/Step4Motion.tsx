@@ -9,6 +9,7 @@ const STATES: Array<{ id: MotionState; label: string }> = [
   { id: 'melee', label: 'Melee' },
   { id: 'cast', label: 'Cast' },
   { id: 'ranged', label: 'Ranged' },
+  { id: 'twitch', label: 'Twitch' },
 ];
 
 const HZ_OPTIONS = [

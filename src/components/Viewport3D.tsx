@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Camera, Sun, Bone, RotateCcw } from 'lucide-react';
@@ -6,6 +6,7 @@ import {
   createCanonicalRig,
   applyProportions,
   syncRigRestProportions,
+  computeBoneRestWorldPositions,
   type CanonicalRig,
 } from '../engine/rig/canonicalRig';
 import { buildCapsuleSkinnedPart, shouldUseAutoSkin } from '../engine/rig/autoSkinner';
@@ -29,10 +30,10 @@ interface Viewport3DProps {
   onRigReady?: (rig: CanonicalRig) => void;
 }
 
-const CAMERA_PRESETS: Record<CameraPreset, { pos: [number, number, number]; target: [number, number, number] }> = {
+const CAMERA_PRESETS: Record<Exclude<CameraPreset, 'hair'>, { pos: [number, number, number]; target: [number, number, number] }> = {
   isometric: { pos: [2.8, 3.3, 2.8], target: [0, 0.95, 0] },
   third_person: { pos: [0.45, 1.75, -2.5], target: [0, 1.15, 0.4] },
-  front: { pos: [0, 1.25, 2.55], target: [0, 1.05, 0] },
+  front: { pos: [0, 1.25, 3.2], target: [0, 1.08, 0] },
 };
 
 export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
@@ -116,6 +117,12 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
     dirLight.position.set(3, 6, 4);
     dirLight.castShadow = true;
     scene.add(dirLight);
+    const groomFill = new THREE.HemisphereLight('#f6ebff', '#222033', 1.4);
+    const groomRim = new THREE.DirectionalLight('#b9c9ff', 2.25);
+    groomRim.position.set(-2.4, 3.2, -3.5);
+    const groomSoftbox = new THREE.DirectionalLight('#fff4e7', 2.05);
+    groomSoftbox.position.set(-.9, 2.9, 3.2);
+    scene.add(groomFill, groomRim, groomSoftbox);
 
     // Canonical 19-bone rig
     const rig = createCanonicalRig();
@@ -136,9 +143,10 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
       rafId = requestAnimationFrame(animate);
       const t = clock.getElapsedTime();
       const state = useCharacterStore.getState();
+      const grooming = state.cameraPreset === 'hair';
 
       syncRigRestProportions(rig, state.project.proportions);
-      if (state.appMode === 'assets' && state.assetPoseMode === 'a_pose') {
+      if (grooming || (state.appMode === 'assets' && state.assetPoseMode === 'a_pose')) {
         resetRigToRest(rig);
       } else {
         evaluateProceduralMotion(rig, state.project.motion, t);
@@ -152,6 +160,8 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
       }
       previousTime = t;
       rig.helper.visible = state.showSkeleton || state.appMode === 'assets';
+      groomFill.visible = groomRim.visible = groomSoftbox.visible = grooming;
+      ring.visible = grid.visible = floor.visible = !grooming;
       controls.update();
       renderer.render(scene, camera);
     };
@@ -165,13 +175,47 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
     };
     window.addEventListener('resize', onResize);
 
+    const dollPicker = new THREE.Raycaster();
+    let clickStart: { x: number; y: number } | undefined;
+    const markDollClick = (event: PointerEvent) => {
+      clickStart = event.button === 0 ? { x: event.clientX, y: event.clientY } : undefined;
+    };
+    const pickDollArm = (event: PointerEvent) => {
+      const start = clickStart;
+      clickStart = undefined;
+      const state = useCharacterStore.getState();
+      if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 5 ||
+          state.appMode !== 'forge' || state.project.buildMode !== 'procedural' ||
+          !state.project.proceduralBody.guideRecipe?.dollArms) return;
+      const candidates = (['L', 'R'] as const).flatMap((side) =>
+        ['socket.', 'arm.'].flatMap((prefix) => {
+          const node = rig.rootGroup.getObjectByName(prefix + side);
+          return node ? [node] : [];
+        }),
+      );
+      const rect = renderer.domElement.getBoundingClientRect();
+      dollPicker.setFromCamera(new THREE.Vector2(
+        ((event.clientX - rect.left) / rect.width) * 2 - 1,
+        1 - ((event.clientY - rect.top) / rect.height) * 2,
+      ), camera);
+      let hit: THREE.Object3D | undefined = dollPicker.intersectObjects(candidates, true)[0]?.object;
+      while (hit && !candidates.includes(hit)) hit = hit.parent ?? undefined;
+      if (hit) state.selectDollArm(hit.name.endsWith('.L') ? 'L' : 'R');
+    };
+    renderer.domElement.addEventListener('pointerdown', markDollClick);
+    renderer.domElement.addEventListener('pointerup', pickDollArm);
+
     return () => {
       cancelAnimationFrame(rafId);
       window.removeEventListener('resize', onResize);
+      renderer.domElement.removeEventListener('pointerdown', markDollClick);
+      renderer.domElement.removeEventListener('pointerup', pickDollArm);
       controls.dispose();
       matBundle.dispose();
       faceMaskRef.current?.dispose();
       faceMaskRef.current = null;
+      proceduralRef.current?.dispose();
+      proceduralRef.current = null;
       ringGeo.dispose();
       ringMat.dispose();
       floor.geometry.dispose();
@@ -188,15 +232,23 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
   }, [onRigReady]);
 
   // Camera preset transitions
-  useEffect(() => {
+  const resetCamera = useCallback(() => {
     const cam = cameraRef.current;
     const ctrl = controlsRef.current;
     if (!cam || !ctrl) return;
-    const p = CAMERA_PRESETS[cameraPreset];
-    cam.position.set(...p.pos);
-    ctrl.target.set(...p.target);
+    if (cameraPreset === 'hair') {
+      const proportions = useCharacterStore.getState().project.proportions;
+      const headY = computeBoneRestWorldPositions(proportions).head.y * proportions.height;
+      cam.position.set(.36, headY + .08, 1.53);
+      ctrl.target.set(0, headY - .045, 0);
+    } else {
+      const p = CAMERA_PRESETS[cameraPreset];
+      cam.position.set(...p.pos);
+      ctrl.target.set(...p.target);
+    }
     ctrl.update();
   }, [cameraPreset]);
+  useEffect(() => { resetCamera(); }, [resetCamera]);
 
   // Lighting backdrop & shader uniforms
   useEffect(() => {
@@ -206,10 +258,10 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
       if (prevBg instanceof THREE.Texture) {
         prevBg.dispose();
       }
-      scene.background = createBackdropTexture(lightingMode);
+      scene.background = cameraPreset === 'hair' ? new THREE.Color('#39343f') : createBackdropTexture(lightingMode);
     }
     matBundleRef.current?.update(project.material, lightingMode);
-  }, [lightingMode, project.material]);
+  }, [lightingMode, project.material, cameraPreset]);
 
   // Update Face Mask
   useEffect(() => {
@@ -256,11 +308,15 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
 
     const syncParts = async () => {
       if (project.buildMode === 'procedural') {
+        proceduralRef.current?.dispose();
+        proceduralRef.current = null;
         clearAllEquipped();
         proceduralRef.current = assembleProceduralCharacter(rig, project, matBundle, silhouetteMode);
         setProceduralCoverage(rig.rootGroup, useCharacterStore.getState().transitionProgress);
         return;
       } else if (project.buildMode === 'silhouette' && silhouetteParts) {
+        proceduralRef.current?.dispose();
+        proceduralRef.current = null;
         clearAllEquipped();
         const map: Array<[string, THREE.BufferGeometry, string]> = [
           ['head', silhouetteParts.head, 'head'],
@@ -452,6 +508,7 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
               ['isometric', 'Isometric'],
               ['third_person', 'Follow'],
               ['front', 'Front'],
+              ['hair', 'Hair'],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -501,7 +558,7 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
         </button>
 
         <button
-          onClick={() => setCameraPreset(cameraPreset)}
+          onClick={resetCamera}
           title="Reset Camera"
           className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
         >

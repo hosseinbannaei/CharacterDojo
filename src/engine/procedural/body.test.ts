@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { compileHairRecipe } from '../hair/compiler';
+import { emptyHairRecipe, newHairGuide } from '../hair/recipe';
 import { CharacterProjectV1Schema, ProceduralBodySchema, ProportionsSchema } from '../schema/characterSchema';
 import { compileProceduralBody } from './body';
 import { createProceduralFace } from './face';
+import { createProceduralActor, makeCharacterDocument } from './runtime';
 
 describe('procedural character', () => {
   it('regenerates a complete segmented body and vector face from JSON alone', () => {
@@ -24,6 +28,31 @@ describe('procedural character', () => {
     expect(face.group.children).toHaveLength(2);
     face.dispose();
     for (const { geometry } of [...first, ...second]) geometry.dispose();
+  });
+
+  it('rebuilds authored hair from the character document and moves only its free sections', () => {
+    const recipe = { ...emptyHairRecipe(), guides: [newHairGuide('sweep')] };
+    const project = CharacterProjectV1Schema.parse({
+      buildMode: 'procedural',
+      proceduralBody: { hair: 'authored', hairRecipe: recipe, face: 'blank' },
+    });
+    const saved = JSON.parse(JSON.stringify(makeCharacterDocument(project)));
+    const actor = createProceduralActor(saved);
+    try {
+      const hair = actor.rig.bones.head.getObjectByName('procedural_authored_hair')!;
+      expect(hair).toBeDefined();
+      const mesh = hair.children[0] as THREE.Mesh;
+      const positions = mesh.geometry.getAttribute('position');
+      const rest = compileHairRecipe(recipe, 'low');
+      expect(positions.array).toEqual(rest.position);
+      actor.update(1 / 60);
+      actor.object.rotation.y += 0.45;
+      actor.update(1 / 60);
+      expect(positions.getX(rest.bindings[0].start)).toBe(rest.position[rest.bindings[0].start * 3]);
+      expect(positions.array).not.toEqual(rest.position);
+    } finally {
+      actor.dispose();
+    }
   });
 
   it('meshes continuous mode as a connected closed surface with normalized weights', () => {

@@ -7,6 +7,15 @@ import { readCharacterDocument } from './document';
 
 export { makeCharacterDocument, readCharacterDocument, ProceduralCharacterDocumentSchema } from './document';
 export type { ProceduralCharacterDocument } from './document';
+export {
+  DOLL_VARIANT_PRESETS,
+  DollVariantPresetSchema,
+  DollVariantOverridesSchema,
+  DollHairOverridesSchema,
+  createDollProject,
+  createDollVariantProject,
+} from './dollProject';
+export type { DollVariantPreset, DollVariantOverrides, CreateDollProjectOptions } from './dollProject';
 
 /** Consume a native character document in a Three scene without React, loaders, or DOM. */
 export function createProceduralActor(data: unknown, lighting?: ViewportLightingMode) {
@@ -26,6 +35,9 @@ export function createProceduralActor(data: unknown, lighting?: ViewportLighting
       elapsed += delta;
       evaluateProceduralMotion(rig, { ...project.motion, activeState: motion }, elapsed);
       actor.update(delta);
+    },
+    restartMotion() {
+      elapsed = 0;
     },
     dispose() {
       rig.rootGroup.removeFromParent();

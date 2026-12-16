@@ -46,6 +46,16 @@ export default defineConfig(({ mode }) => mode === 'runtime' ? {
   },
 } : {
   plugins: [react(), tailwindcss(), manifestPersistencePlugin()],
+  build: {
+    rollupOptions: {
+      input: {
+        editor: path.resolve(__dirname, 'index.html'),
+        hairPreview: path.resolve(__dirname, 'hair-preview.html'),
+        bodyPreview: path.resolve(__dirname, 'body-preview.html'),
+        headPreview: path.resolve(__dirname, 'head-preview.html'),
+      },
+    },
+  },
   server: {
     port: 5173,
   },

@@ -14,6 +14,8 @@ export const Playtest: React.FC<PlaytestProps> = ({ project, onExit }) => {
   const pauseRef = useRef(false);
   const movement = useRef({ x: 0, z: 0, forward: false, back: false, left: false, right: false });
 
+  const isDoll = Boolean(project.proceduralBody.guideRecipe?.dollArms);
+
   useEffect(() => { pauseRef.current = paused; }, [paused]);
 
   useEffect(() => {
@@ -86,6 +88,10 @@ export const Playtest: React.FC<PlaytestProps> = ({ project, onExit }) => {
     const rig = character.rig;
     scene.add(character.object);
 
+    const dollAction = project.motion.activeState === 'melee' || project.motion.activeState === 'cast' ||
+      project.motion.activeState === 'ranged' || project.motion.activeState === 'twitch'
+      ? project.motion.activeState : 'ranged';
+    let actionTime = 0;
     const keys = movement.current;
     const setKey = (event: KeyboardEvent, down: boolean) => {
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes((event.target as HTMLElement | null)?.tagName ?? '')) return;
@@ -94,6 +100,10 @@ export const Playtest: React.FC<PlaytestProps> = ({ project, onExit }) => {
       else if (['s', 'arrowdown'].includes(keyName)) keys.back = down;
       else if (['a', 'arrowleft'].includes(keyName)) keys.left = down;
       else if (['d', 'arrowright'].includes(keyName)) keys.right = down;
+      else if (keyName === 'f' && isDoll && down && !event.repeat) {
+        actionTime = 1 / project.motion.attack.speed;
+        character.restartMotion();
+      }
       else if (keyName === 'escape' && down && !event.repeat) setPaused(value => !value);
       else return;
       event.preventDefault();
@@ -137,7 +147,9 @@ export const Playtest: React.FC<PlaytestProps> = ({ project, onExit }) => {
           const difference = angle - rig.rootGroup.rotation.y;
           rig.rootGroup.rotation.y += Math.atan2(Math.sin(difference), Math.cos(difference)) * (1 - Math.exp(-10 * dt));
         }
-        character.update(dt, moving ? 'walk' : 'idle');
+        const motion = actionTime > 0 ? dollAction : moving ? 'walk' : 'idle';
+        character.update(dt, motion);
+        actionTime = Math.max(0, actionTime - dt);
       }
       const target = rig.rootGroup.position;
       ring.position.x = target.x;
@@ -155,12 +167,12 @@ export const Playtest: React.FC<PlaytestProps> = ({ project, onExit }) => {
       for (const { geometry, material } of resources) { geometry.dispose(); if (Array.isArray(material)) material.forEach(m => m.dispose()); else material.dispose(); }
       renderer.dispose(); renderer.domElement.remove();
     };
-  }, [project]);
+  }, [isDoll, project]);
 
   return (
     <GameShell className="fixed inset-0 z-50" worldLabel="Playable character scene"
       status={paused ? 'Paused' : project.name}
-      prompts="WASD, arrows or left stick · Esc / Start pauses"
+      prompts={isDoll ? 'WASD, arrows or left stick · F plays the Doll action · Esc / Start pauses' : 'WASD, arrows or left stick · Esc / Start pauses'}
       objective={<div className="flex w-full items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <button type="button" onClick={onExit} aria-label="Exit playtest" className="rounded-lg p-2 text-zinc-300 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400"><ArrowLeft size={18}/></button>

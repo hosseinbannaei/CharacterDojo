@@ -2,16 +2,19 @@ import React, { useMemo, useState } from 'react';
 import { fitReferenceViews, type ReferenceFitProposal, type ReferenceView, type ReferenceViewKind } from '../engine/reference';
 import { learnProportionPrior, type AuthorizedProportionExample, type LearnedPriorResult } from '../engine/reference/learnPrior';
 import { extractSilhouetteSlices } from '../engine/silhouette/silhouetteTo3D';
+import { estimateVioletAccent } from '../engine/reference/violetAccent';
 import { useCharacterStore } from '../store/useCharacterStore';
 
-type ViewAsset = { view: ReferenceView; preview: string; fileName: string };
+type ViewAsset = { view: ReferenceView; preview: string; fileName: string; file: File; accent?: string; crop: { left: number; top: number; right: number; bottom: number } };
 type Props = { className?: string; sourceKind?: 'image' | 'generated-image' };
 
 const MAX_PIXELS = 30_000_000;
 const MAX_SIDE = 1400;
 const STATIONS = [0.91, 0.78, 0.66, 0.49, 0.28];
 
-function analyzeImage(file: File, kind: ReferenceViewKind): Promise<ViewAsset> {
+type CropPct = { left: number; top: number; right: number; bottom: number };
+const WHOLE: CropPct = { left: 0, top: 0, right: 100, bottom: 100 };
+function analyzeImage(file: File, kind: ReferenceViewKind, crop: CropPct = WHOLE): Promise<ViewAsset> {
   if (!file.type.startsWith('image/')) return Promise.reject(new Error('Choose a supported image file.'));
   const url = URL.createObjectURL(file);
   return new Promise((resolve, reject) => {
@@ -22,12 +25,18 @@ function analyzeImage(file: File, kind: ReferenceViewKind): Promise<ViewAsset> {
           throw new Error('Image is empty or too large (maximum 30 megapixels).');
         }
         const scale = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+        const fullWidth = Math.max(1, Math.round(img.naturalWidth * scale));
+        const fullHeight = Math.max(1, Math.round(img.naturalHeight * scale));
+        const cropLeft = Math.floor(fullWidth * crop.left / 100);
+        const cropRight = Math.floor(fullWidth * crop.right / 100);
+        const cropTop = Math.floor(fullHeight * crop.top / 100);
+        const cropBottom = Math.floor(fullHeight * crop.bottom / 100);
         const canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
-        canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        canvas.width = Math.max(1, cropRight - cropLeft);
+        canvas.height = Math.max(1, cropBottom - cropTop);
         const ctx = canvas.getContext('2d', { willReadFrequently: true });
         if (!ctx) throw new Error('Could not create an image analysis canvas.');
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, cropLeft / scale, cropTop / scale, canvas.width / scale, canvas.height / scale, 0, 0, canvas.width, canvas.height);
         const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
         const rgba = pixels.data;
         const luma = (i: number) => (rgba[i] + rgba[i + 1] + rgba[i + 2]) / 3;
@@ -84,7 +93,9 @@ function analyzeImage(file: File, kind: ReferenceViewKind): Promise<ViewAsset> {
           bodyBox: box,
           widths,
         };
-        resolve({ view, preview: isolated.toDataURL('image/png'), fileName: file.name });
+        resolve({ view, preview: isolated.toDataURL('image/png'), fileName: file.name, file,
+          accent: estimateVioletAccent(pixels, mask),
+          crop: { left: cropLeft, top: cropTop, right: cropRight, bottom: cropBottom } });
       } catch (error) {
         reject(error instanceof Error ? error : new Error('Could not read this image.'));
       } finally {
@@ -104,6 +115,8 @@ const FIELD_LABELS: Record<string, string> = {
 export const ReferenceFitPanel: React.FC<Props> = ({ className = '', sourceKind = 'image' }) => {
   const updateProportions = useCharacterStore((s) => s.updateProportions);
   const setBuildMode = useCharacterStore((s) => s.setBuildMode);
+  const updateMaterial = useCharacterStore((s) => s.updateMaterial);
+  const updateFaceMask = useCharacterStore((s) => s.updateFaceMask);
   const [front, setFront] = useState<ViewAsset | null>(null);
   const [side, setSide] = useState<ViewAsset | null>(null);
   const [proposal, setProposal] = useState<ReferenceFitProposal | null>(null);
@@ -111,13 +124,20 @@ export const ReferenceFitPanel: React.FC<Props> = ({ className = '', sourceKind 
   const [error, setError] = useState<string | null>(null);
   const [learned, setLearned] = useState<LearnedPriorResult | null>(null);
   const [includeInferred, setIncludeInferred] = useState(false);
+  const [acceptedFields, setAcceptedFields] = useState<string[]>([]);
+  const [columns, setColumns] = useState<Record<'front' | 'side', number | null>>({ front: null, side: null });
+  const [cropPct, setCropPct] = useState<Record<'front' | 'side', CropPct>>({ front: WHOLE, side: WHOLE });
   const views = useMemo(() => [front?.view, side?.view].filter((v): v is ReferenceView => !!v), [front, side]);
 
-  const load = async (file: File | undefined, kind: 'front' | 'side') => {
+  const load = async (file: File | undefined, kind: 'front' | 'side', selectedCrop = cropPct[kind]) => {
     if (!file) return;
     setBusy(true); setError(null); setProposal(null);
     try {
-      const asset = await analyzeImage(file, kind);
+      if (!(selectedCrop.left >= 0 && selectedCrop.left < selectedCrop.right && selectedCrop.right <= 100
+        && selectedCrop.top >= 0 && selectedCrop.top < selectedCrop.bottom && selectedCrop.bottom <= 100)) {
+        throw new Error('Crop bounds must be ordered percentages between 0 and 100.');
+      }
+      const asset = await analyzeImage(file, kind, selectedCrop);
       if (kind === 'front') setFront(asset); else setSide(asset);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not analyze the selected image.');
@@ -127,7 +147,11 @@ export const ReferenceFitPanel: React.FC<Props> = ({ className = '', sourceKind 
   const review = () => {
     try {
       setError(null);
-      setProposal(fitReferenceViews(views, { sourceKind, prior: learned?.prior }));
+      const next = fitReferenceViews(views, { sourceKind, prior: learned?.prior });
+      setAcceptedFields(Object.entries(next.fields)
+        .filter(([, field]) => field && !field.inferred && field.confidence >= 0.65)
+        .map(([key]) => key));
+      setProposal(next);
     }
     catch (e) { setError(e instanceof Error ? e.message : 'Could not prepare a fit proposal.'); }
   };
@@ -135,10 +159,10 @@ export const ReferenceFitPanel: React.FC<Props> = ({ className = '', sourceKind 
   const apply = () => {
     if (!proposal) return;
     const accepted = Object.fromEntries(Object.entries(proposal.fields)
-      .filter(([key, field]) => field && (!field.inferred || (includeInferred
+      .filter(([key, field]) => field && acceptedFields.includes(key) && (!field.inferred || (includeInferred
         && (learned?.holdoutEvaluation[key as keyof LearnedPriorResult['holdoutEvaluation']]?.improvement ?? 0) > 0)))
       .map(([key, field]) => [key, field!.value]));
-    if (!Object.keys(accepted).length) { setError('No measured fields are available to apply.'); return; }
+    if (!Object.keys(accepted).length) { setError('Select the fields you want to apply.'); return; }
     updateProportions(accepted);
     setBuildMode('procedural');
     setError(null);
@@ -153,12 +177,43 @@ export const ReferenceFitPanel: React.FC<Props> = ({ className = '', sourceKind 
         <img src={asset.preview} alt={`${label} isolated silhouette preview`} className="h-32 w-20 rounded border border-white/10 bg-[linear-gradient(45deg,#20242b_25%,transparent_25%,transparent_75%,#20242b_75%),linear-gradient(45deg,#20242b_25%,transparent_25%,transparent_75%,#20242b_75%)] bg-[length:12px_12px] bg-[position:0_0,6px_6px] object-contain" />
         <div className="min-w-0 text-xs text-slate-400"><p className="truncate font-medium text-slate-200">{asset.fileName}</p><p className="mt-1">Isolated silhouette preview</p><button type="button" onClick={() => { setter(null); setProposal(null); }} className="mt-2 text-amber-300 hover:text-amber-200">Remove view</button></div>
       </div> : <p className="text-[11px] text-slate-500">Optional. Plain background and neutral pose improve the estimate.</p>}
+      {asset && <div className="mt-3 border-t border-white/10 pt-2">
+        <label className="block text-[11px] text-slate-400">Crop preset
+          <select value={columns[kind] === null ? 'custom' : columns[kind]} disabled={busy} onChange={(event) => {
+            const preset = event.currentTarget.value;
+            const value = preset === 'custom' || preset === 'all' ? null : Number(preset);
+            const crop = preset === 'all' ? WHOLE : preset === 'custom' ? cropPct[kind] : { ...WHOLE, left: value! * 25, right: (value! + 1) * 25 };
+            setColumns((current) => ({ ...current, [kind]: value }));
+            setCropPct((current) => ({ ...current, [kind]: crop }));
+          }} className="ml-2 rounded bg-slate-800 px-2 py-1 text-slate-200">
+            <option value="custom">Custom bounds</option><option value="all">Whole image</option>{[0, 1, 2, 3].map((column) => <option key={column} value={column}>Equal column {column + 1}</option>)}
+          </select>
+        </label>
+        <div className="mt-2 grid grid-cols-2 gap-2 text-[11px] text-slate-400">
+          {(['left', 'right', 'top', 'bottom'] as const).map((edge) => <label key={edge}>{edge} (%)
+            <input type="number" min="0" max="100" step="0.1" value={cropPct[kind][edge]} disabled={busy}
+              onChange={(event) => { const value = Number(event.currentTarget.value); setColumns((current) => ({ ...current, [kind]: null })); setCropPct((current) => ({ ...current, [kind]: { ...current[kind], [edge]: value } })); }}
+              className="ml-2 w-20 rounded bg-slate-800 px-2 py-1 text-slate-100" />
+          </label>)}
+        </div>
+        <button type="button" disabled={busy} onClick={() => void load(asset.file, kind)} className="mt-2 rounded bg-slate-700 px-2 py-1 text-[11px] text-white disabled:opacity-40">Apply crop</button>
+        <p className="mt-1 text-[10px] text-slate-500">Applied source crop: x {asset.crop.left}–{asset.crop.right}, y {asset.crop.top}–{asset.crop.bottom} px (analysis resolution).</p>
+      </div>}
     </div>
   );
 
   return <section className={`rounded-xl border border-white/10 bg-slate-900/60 p-4 ${className}`} aria-label="Reference fit authoring">
     <div className="mb-3"><h3 className="text-sm font-bold text-white">Reference fit</h3><p className="mt-1 text-xs text-slate-400">Local image analysis proposes numeric proportions. Review each estimate before applying; no image is uploaded.</p></div>
     <div className="grid gap-3 md:grid-cols-2">{viewCard('Front', front, 'front', setFront)}{viewCard('Side', side, 'side', setSide)}</div>
+    {front?.accent && <button type="button" className="mt-2 flex items-center gap-2 rounded border border-zinc-700 px-2 py-1 text-xs text-zinc-200"
+      onClick={() => {
+        if (!front.accent) return;
+        updateMaterial({ accentColor: front.accent });
+        updateFaceMask({ color: front.accent });
+      }}>
+      <span aria-hidden="true" className="h-3 w-3 rounded-full border border-white/50" style={{ background: front.accent }} />
+      Apply suggested violet accent
+    </button>}
     <details className="mt-3 rounded border border-white/10 p-2 text-xs text-slate-300">
       <summary>Learn a prior from authorized examples</summary>
       <label className="mt-2 block">
@@ -198,8 +253,27 @@ export const ReferenceFitPanel: React.FC<Props> = ({ className = '', sourceKind 
     <div className="mt-3 flex items-center gap-2"><button type="button" disabled={!front || busy} onClick={review} className="rounded-md bg-amber-400 px-3 py-2 text-xs font-bold text-slate-950 disabled:cursor-not-allowed disabled:opacity-40">{busy ? 'Analyzing…' : 'Review fit'}</button>{proposal && <button type="button" onClick={apply} className="rounded-md border border-emerald-400/50 bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-200">Apply reviewed fit</button>}</div>
     {error && <p role="alert" className="mt-3 rounded border border-red-400/30 bg-red-950/30 p-2 text-xs text-red-200">{error}</p>}
     {proposal && <div className="mt-4 space-y-3">
-      <div className="rounded-lg border border-amber-300/20 bg-amber-300/5 p-3"><p className="text-xs font-semibold text-amber-100">Proposal review</p><p className="mt-1 text-[11px] text-slate-400">Review silhouette estimates and inferred fields separately. {learned ? 'The learned prior fills unobserved fields.' : 'Unobserved fields show neutral defaults.'}</p>
-        <div className="mt-3 grid gap-1.5 sm:grid-cols-2">{Object.entries(proposal.fields).map(([key, field]) => field && <div key={key} className="flex items-center justify-between gap-2 rounded bg-black/20 px-2 py-1.5 text-xs"><span className="text-slate-300">{FIELD_LABELS[key] ?? key}</span><span className={field.inferred ? 'text-slate-500' : 'font-mono text-emerald-200'}>{field.value.toFixed(2)}× · {field.inferred ? 'inferred' : `${Math.round(field.confidence * 100)}% confidence`}</span></div>)}</div>
+      <div className="rounded-lg border border-amber-300/20 bg-amber-300/5 p-3">
+        <p className="text-xs font-semibold text-amber-100">Proposal review</p>
+        <p className="mt-1 text-[11px] text-slate-400">Select individual estimates. Hair, skirts, and tilted poses can inflate silhouette widths. Low-confidence estimates start unchecked.</p>
+        <div className="mt-3 grid gap-1.5">
+          {Object.entries(proposal.fields).map(([key, field]) => field && <label key={key}
+            className="flex items-center justify-between gap-2 rounded bg-black/20 px-2 py-1.5 text-xs">
+            <span className="flex items-center gap-2 text-slate-300">
+              <input type="checkbox" checked={acceptedFields.includes(key)}
+                disabled={field.inferred && !(includeInferred
+                  && (learned?.holdoutEvaluation[key as keyof LearnedPriorResult['holdoutEvaluation']]?.improvement ?? 0) > 0)}
+                onChange={(event) => {
+                  const checked = event.currentTarget.checked;
+                  setAcceptedFields((current) => checked ? [...current, key] : current.filter((fieldKey) => fieldKey !== key));
+                }} />
+              {FIELD_LABELS[key] ?? key}
+            </span>
+            <span className={field.inferred ? 'text-slate-500' : 'font-mono text-emerald-200'}>
+              {field.value.toFixed(2)}× · {field.inferred ? 'inferred' : `${Math.round(field.confidence * 100)}% confidence`}
+            </span>
+          </label>)}
+        </div>
       </div>
       {proposal.warnings.length > 0 && <ul className="list-disc space-y-1 pl-5 text-[11px] text-amber-200/80">{proposal.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>}
     </div>}

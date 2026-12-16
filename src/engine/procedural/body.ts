@@ -1,4 +1,9 @@
 import * as THREE from 'three';
+import { compileBodyGuideRecipe, type CompiledBodyMotif } from '../body/compiler';
+import type { BodyRegionId } from '../body/frames';
+import type { BodyMaterialRole } from '../body/kernel';
+import { fitAnimeHeadToBounds } from '../head/headMesh';
+import { fitScalpHeadGeometry, type ScalpFrame } from '../hair/scalpGeometry';
 import { computeBoneRestWorldPositions, type CanonicalRig } from '../rig/canonicalRig';
 import {
   CANONICAL_BONES, ProceduralCorrectionSchema, type CanonicalBoneName, type ProceduralBody, type ProportionsConfig,
@@ -21,9 +26,10 @@ interface Region {
 }
 
 const PROFILES = {
-  neutral: { trunk: 1, limbs: 1, head: 1 },
-  vanguard: { trunk: 1.18, limbs: 1.13, head: 0.94 },
-  specter: { trunk: 0.94, limbs: 0.89, head: 1.06 },
+  neutral: { trunk: 1, limbs: 1, head: 1, waist: 1, hips: 1 },
+  vanguard: { trunk: 1.18, limbs: 1.13, head: 0.94, waist: 1, hips: 1 },
+  specter: { trunk: 0.94, limbs: 0.89, head: 1.06, waist: 1, hips: 1 },
+  hourglass: { trunk: .98, limbs: .91, head: 1.07, waist: .74, hips: 1.17 },
 };
 
 const DETAIL = {
@@ -57,9 +63,9 @@ function defineRegions(body: ProceduralBody, p: ProportionsConfig): Region[] {
   }
 
   add('hips', 'pelvis', offset('hips', 0, -0.035, 0), offset('hips', 0, 0.055, 0),
-    0.132 * torso * p.hipWidth, 0.155 * torso * p.hipWidth, 0.68);
+    0.132 * torso * p.hipWidth * shape.hips, 0.155 * torso * p.hipWidth * shape.hips, 0.68);
   add('spine', 'torso', offset('hips', 0, 0.06, 0), pose.chest,
-    0.125 * torso, 0.172 * torso, 0.62);
+    0.125 * torso * shape.waist, 0.172 * torso, 0.62);
   add('chest', 'torso', pose.chest, offset('neck', 0, -0.048, 0),
     0.172 * torso, 0.135 * torso * p.shoulderWidth, 0.65);
   add('neck', 'neck', offset('neck', 0, -0.055, 0), offset('head', 0, 0.007, 0),
@@ -149,7 +155,9 @@ function segmentedGeometry(region: Region, body: ProceduralBody): THREE.BufferGe
 }
 
 function prepareNormals(geometry: THREE.BufferGeometry) {
-  geometry.setAttribute('_outlineNormal', geometry.getAttribute('normal').clone());
+  if (!geometry.getAttribute('_outlineNormal')) {
+    geometry.setAttribute('_outlineNormal', geometry.getAttribute('normal').clone());
+  }
   const xyz = geometry.getAttribute('position');
   if (!geometry.getAttribute('uv')) {
     const uv = new Float32Array(xyz.count * 2);
@@ -195,6 +203,13 @@ function continuousGeometry(regions: Region[], body: ProceduralBody): THREE.Buff
 export interface ProceduralBodyMesh {
   slot: string;
   geometry: THREE.BufferGeometry;
+  scalpFrame?: ScalpFrame;
+  regionId?: BodyRegionId;
+  layerId?: string;
+  pieceId?: string;
+  materialRole?: BodyMaterialRole;
+  hasInteriorGroup?: boolean;
+  motif?: CompiledBodyMotif;
 }
 
 export function proceduralBaseId(geometry: THREE.BufferGeometry): string {
@@ -229,9 +244,78 @@ export function makeProceduralCorrection(base: THREE.BufferGeometry, wrappedPosi
 export function compileProceduralBody(body: ProceduralBody, proportions: ProportionsConfig): ProceduralBodyMesh[] {
   const regions = defineRegions(body, proportions);
   const continuous = body.topology === 'continuous';
-  const outputs = continuous
-    ? [{ slot: 'body', geometry: continuousGeometry(regions, body), regions }]
-    : regions.map((region) => ({ slot: region.slot, geometry: segmentedGeometry(region, body), regions: [region] }));
+  type OutputEntry = {
+    slot: string;
+    geometry: THREE.BufferGeometry;
+    bone?: CanonicalBoneName;
+    regionId?: BodyRegionId;
+    layerId?: string;
+    pieceId?: string;
+    materialRole?: BodyMaterialRole;
+    hasInteriorGroup?: boolean;
+    motif?: CompiledBodyMotif;
+  };
+  let outputs: OutputEntry[];
+  if (!continuous && body.guideRecipe) {
+    const compiledGuide = compileBodyGuideRecipe(body.guideRecipe, proportions, body.profile);
+    const coveredRegions = new Set<BodyRegionId>(Object.keys(body.guideRecipe.regions) as BodyRegionId[]);
+    const mapRegionToGuideId = (r: Region): BodyRegionId => {
+      if (r.bone === 'hips') return 'pelvis';
+      if (r.bone === 'spine') return 'waist';
+      if (r.bone === 'chest') return 'chest';
+      if (r.bone === 'neck') return 'neck';
+      if (r.bone === 'head') return 'head';
+      return r.bone as BodyRegionId;
+    };
+    const fallbackOutputs: OutputEntry[] = regions
+      .filter((region) => !coveredRegions.has(mapRegionToGuideId(region)))
+      .map((region) => ({
+        slot: region.slot,
+        geometry: segmentedGeometry(region, body),
+        bone: region.bone,
+        regionId: mapRegionToGuideId(region),
+        layerId: 'base',
+        pieceId: mapRegionToGuideId(region),
+        materialRole: 'base',
+      }));
+    outputs = [
+      ...fallbackOutputs,
+      ...compiledGuide.map((part) => ({
+        slot: part.slot,
+        geometry: part.geometry,
+        bone: part.bone,
+        regionId: part.regionId,
+        layerId: part.layerId,
+        pieceId: part.pieceId,
+        materialRole: part.materialRole,
+        hasInteriorGroup: part.hasInteriorGroup,
+        motif: part.motif,
+      })),
+    ];
+  } else {
+    outputs = continuous
+      ? [{ slot: 'body', geometry: continuousGeometry(regions, body) }]
+      : regions.map((region) => ({
+          slot: region.slot,
+          geometry: segmentedGeometry(region, body),
+          bone: region.bone,
+        }));
+  }
+  const head = outputs.find(({ slot }) => slot === 'head');
+  let scalpFrame: ScalpFrame | undefined;
+  if (head && !continuous && body.headRecipe) {
+    const fitted = fitAnimeHeadToBounds(head.geometry, body.headRecipe);
+    head.geometry.dispose();
+    head.geometry = fitted.geometry;
+    scalpFrame = fitted.frame;
+    prepareNormals(head.geometry);
+  } else if (head && body.hair === 'authored' && body.hairRecipe) {
+    const fitted = fitScalpHeadGeometry(head.geometry);
+    head.geometry.dispose();
+    head.geometry = fitted.geometry;
+    scalpFrame = fitted.frame;
+    prepareNormals(head.geometry);
+  }
 
   for (const output of outputs) {
     const { geometry } = output;
@@ -255,7 +339,7 @@ export function compileProceduralBody(body: ProceduralBody, proportions: Proport
     const scores = new Float64Array(CANONICAL_BONES.length);
     for (let i = 0; i < positions.count; i++) {
       if (!continuous) {
-        indices[i * 4] = CANONICAL_BONES.indexOf(output.regions[0].bone);
+        indices[i * 4] = CANONICAL_BONES.indexOf(output.bone!);
         weights[i * 4] = 1;
         continue;
       }
@@ -278,7 +362,17 @@ export function compileProceduralBody(body: ProceduralBody, proportions: Proport
     geometry.setAttribute('skinIndex', new THREE.BufferAttribute(indices, 4));
     geometry.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4));
   }
-  return outputs.map(({ slot, geometry }) => ({ slot, geometry }));
+  return outputs.map(({ slot, geometry, regionId, layerId, pieceId, materialRole, hasInteriorGroup, motif }) => ({
+    slot,
+    geometry,
+    scalpFrame: slot === 'head' ? scalpFrame : undefined,
+    regionId,
+    layerId,
+    pieceId,
+    materialRole,
+    hasInteriorGroup,
+    motif,
+  }));
 }
 
 export function bindProceduralBody(output: ProceduralBodyMesh, rig: CanonicalRig): THREE.SkinnedMesh {

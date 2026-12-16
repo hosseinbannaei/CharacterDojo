@@ -26,7 +26,7 @@ export const Step2FaceMask: React.FC = () => {
 
       {buildMode === 'procedural' ? (
         <div className="grid grid-cols-3 gap-2">
-          {(['eyes', 'visor', 'blank'] as const).map((preset) => (
+          {(['eyes', 'visor', 'grin', 'blank'] as const).map((preset) => (
             <button key={preset} aria-pressed={face === preset}
               onClick={() => updateProceduralBody({ face: preset })}
               className="rounded-lg border border-zinc-700 p-2 text-xs capitalize text-zinc-300 aria-pressed:border-amber-400 aria-pressed:text-amber-300">

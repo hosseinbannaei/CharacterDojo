@@ -61,7 +61,7 @@ export function getCoveredSlotOwners(
 export type AppMode = 'forge' | 'assets';
 export type AssetPoseMode = 'a_pose' | 'idle';
 export type WizardStep = 1 | 2 | 3 | 4 | 5;
-export type CameraPreset = 'isometric' | 'third_person' | 'front';
+export type CameraPreset = 'isometric' | 'third_person' | 'front' | 'hair';
 
 export interface ArchetypePreset {
   id: string;
@@ -179,6 +179,7 @@ interface CharacterStore {
   appMode: AppMode;
   assetPoseMode: AssetPoseMode;
   selectedAssetId: string | null;
+  selectedDollArm: 'L' | 'R' | null;
   manifestDirty: boolean;
   activeStep: WizardStep;
   cameraPreset: CameraPreset;
@@ -192,6 +193,7 @@ interface CharacterStore {
   setAppMode: (mode: AppMode) => void;
   setAssetPoseMode: (mode: AssetPoseMode) => void;
   setSelectedAsset: (partId: string | null) => void;
+  selectDollArm: (side: 'L' | 'R' | null) => void;
   setStep: (step: WizardStep) => void;
   setCameraPreset: (preset: CameraPreset) => void;
   setLightingMode: (mode: ViewportLightingMode) => void;
@@ -232,6 +234,7 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
   appMode: 'forge',
   assetPoseMode: 'a_pose',
   selectedAssetId: null,
+  selectedDollArm: null,
   manifestDirty: false,
   activeStep: 1,
   cameraPreset: 'isometric',
@@ -267,6 +270,7 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
     }
     set({ selectedAssetId });
   },
+  selectDollArm: (selectedDollArm) => set({ selectedDollArm, activeStep: 1 }),
   setStep: (activeStep) => set({ activeStep, transitionProgress: 1 }),
   setCameraPreset: (cameraPreset) => set({ cameraPreset }),
   setLightingMode: (lightingMode) => set({ lightingMode }),
@@ -429,7 +433,7 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
       project: { ...s.project, proceduralBody: { ...s.project.proceduralBody, ...patch } },
     })),
 
-  loadProject: (project) => set({ project, silhouetteParts: null, transitionSource: null, transitionProgress: 1 }),
+  loadProject: (project) => set({ project, selectedDollArm: null, silhouetteParts: null, transitionSource: null, transitionProgress: 1 }),
   setTransitionSource: (transitionSource) => set({ transitionSource, transitionProgress: 1 }),
   setTransitionProgress: (transitionProgress) => set({
     transitionProgress: Math.max(0, Math.min(1, transitionProgress)),

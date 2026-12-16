@@ -184,13 +184,37 @@ export interface StylizedMaterialBundle {
 const VERT_SHADER = /* glsl */ `
   #include <skinning_pars_vertex>
   uniform float uPs1Snap;
+  #ifdef WRENCH_HAIR_STUDY
+    attribute vec3 hairTint;
+    varying vec3 vHairTint;
+    varying vec2 vHairUV;
+  #endif
+  #ifdef WRENCH_BODY_MOTIF
+    varying vec2 vBodyUV;
+  #endif
+  #ifdef WRENCH_TENTACLE_WAVE
+    uniform float uWaveTime;
+  #endif
   varying vec3 vNormalWorld;
   varying vec3 vViewDir;
 
   void main() {
+    #ifdef WRENCH_HAIR_STUDY
+      vHairTint = hairTint;
+      vHairUV = uv;
+    #endif
+    #ifdef WRENCH_BODY_MOTIF
+      vBodyUV = uv;
+    #endif
     #include <skinbase_vertex>
     vec3 transformed = vec3(position);
     vec3 objectNormal = vec3(normal);
+    #ifdef WRENCH_TENTACLE_WAVE
+      float wavePhase = uv.y * 5.0 - uWaveTime * 3.2;
+      float waveAmp = uv.y * uv.y * 0.032;
+      transformed.x += sin(wavePhase) * waveAmp;
+      transformed.z += cos(wavePhase * 0.85) * waveAmp * 0.65;
+    #endif
     #include <skinnormal_vertex>
     #include <skinning_vertex>
 
@@ -250,9 +274,23 @@ const OUTLINE_FRAG_SHADER = /* glsl */ `
 `;
 
 const FRAG_SHADER = /* glsl */ `
+  #ifdef WRENCH_HAIR_STUDY
+    varying vec3 vHairTint;
+    varying vec2 vHairUV;
+  #endif
+  #ifdef WRENCH_BODY_MOTIF
+    varying vec2 vBodyUV;
+    uniform float uMotifMode;
+    uniform vec3 uMotifColorA;
+    uniform vec3 uMotifColorB;
+    uniform float uMotifScale;
+  #endif
   uniform vec3 uBaseColor;
   uniform vec3 uRimColor;
   uniform float uRimIntensity;
+  #ifdef WRENCH_HAIR_STUDY
+    uniform float uRimStrength;
+  #endif
   uniform float uToonBands;
   uniform float uEmissive;
   uniform vec3 uLightDir;
@@ -282,7 +320,25 @@ const FRAG_SHADER = /* glsl */ `
     vec3 hemiLight = mix(uHemiGround, uHemiSky, hemiFactor) * uHemiIntensity;
 
     vec3 keyLight = uKeyColor * (stepped * uKeyIntensity);
-    vec3 litColor = uBaseColor * (keyLight + hemiLight);
+    vec3 baseAlbedo = uBaseColor;
+    #ifdef WRENCH_BODY_MOTIF
+      if (uMotifMode < 0.5) {
+        baseAlbedo = uMotifColorA;
+      } else if (uMotifMode < 1.5) {
+        vec2 p = vBodyUV * uMotifScale;
+        vec2 f = abs(fract(p) - 0.5);
+        float d = f.x + f.y;
+        float aa = max(fwidth(d), 0.01);
+        float mask = smoothstep(0.5 - aa, 0.5 + aa, d);
+        baseAlbedo = mix(uMotifColorA, uMotifColorB, mask);
+      } else {
+        float s = abs(fract(vBodyUV.y * uMotifScale) - 0.5);
+        float aa = max(fwidth(vBodyUV.y * uMotifScale), 0.01);
+        float mask = smoothstep(0.25 - aa, 0.25 + aa, s);
+        baseAlbedo = mix(uMotifColorA, uMotifColorB, mask);
+      }
+    #endif
+    vec3 litColor = baseAlbedo * (keyLight + hemiLight);
 
     // Fresnel rim light (Wrench Noir Layer Weight equivalent)
     float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.6);
@@ -290,7 +346,30 @@ const FRAG_SHADER = /* glsl */ `
     vec3 rim = uRimColor * rimStep * uRimIntensity * uRimBoost;
 
     vec3 finalColor = litColor + rim + (uBaseColor * uEmissive);
+    #ifdef WRENCH_HAIR_STUDY
+      float u = fract(vHairUV.x);
+      float t = vHairUV.y;
+      float aa = max(fwidth(vHairUV.x), .005);
+      float line = 1.0 - smoothstep(.012, .025 + aa, abs(u - .34 - .06*sin(t*5.0)));
+      line *= 1.0 - smoothstep(.025, .10, aa);
+      float band = 1.0 - smoothstep(.055, .135 + fwidth(t), abs(t - .36 - .10*cos(u*5.0)));
+      float edge = smoothstep(.0,.13,u) * (1.0-smoothstep(.87,1.0,u));
+      #ifdef WRENCH_BOB_STUDY
+        float sideFlow = smoothstep(.34,.68,t);
+        line *= sideFlow;
+        edge = mix(1.0,edge,sideFlow);
+        band = mix(1.0-smoothstep(.08,.23,abs(t-.39)),band,sideFlow);
+      #endif
+      vec3 paint = vHairTint * (0.88 + .20*edge + .35*line*edge + 1.25*band*edge);
+      float narrowRim = smoothstep(0.50, 0.65, fresnel);
+      vec3 dollShade = litColor * paint * 0.52 + uRimColor * narrowRim * uRimStrength * 0.76;
+      finalColor = mix(litColor * paint + rim, dollShade, step(0.001, uRimStrength));
+    #endif
     gl_FragColor = vec4(finalColor, 1.0);
+    #ifdef WRENCH_STUDY_OUTPUT
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    #endif
   }
 `;
 
@@ -433,4 +512,77 @@ export function applyStylizedMaterialToObject(
       child.userData.hasOutline = true;
     }
   });
+}
+
+export interface HairStudyShaderUniforms {
+  [uniform: string]: THREE.IUniform<unknown>;
+  uRimColor: THREE.IUniform<THREE.Color>;
+  uRimIntensity: THREE.IUniform<number>;
+  uRimStrength: THREE.IUniform<number>;
+}
+
+export type HairStudyShaderMaterial = THREE.ShaderMaterial & {
+  uniforms: HairStudyShaderUniforms;
+};
+
+/** Noir lighting with guide-space painted strokes for the hair study. */
+export function createHairStudyShader(): HairStudyShaderMaterial {
+  const material = makeToonShader('#ffffff', {
+    preset: 'arcane_rim', primaryColor: '#ffffff', secondaryColor: '#ffffff',
+    accentColor: '#ffffff', rimColor: '#9c72c2', rimIntensity: .35,
+    outlineColor: '#100e19', outlineWidth: .01, toonBands: 3,
+    flatShading: false, ps1Snap: 0,
+  });
+  material.defines = { WRENCH_HAIR_STUDY: 1, WRENCH_STUDY_OUTPUT: 1 };
+  material.uniforms.uRimStrength = { value: 0.0 };
+  return material as HairStudyShaderMaterial;
+}
+
+/** Matte study material using the same noir lighting. */
+export function createHeadStudyShader() {
+  const material = makeToonShader('#c7a7a6', {
+    preset: 'arcane_rim', primaryColor: '#c7a7a6', secondaryColor: '#c7a7a6',
+    accentColor: '#c7a7a6', rimColor: '#b092a0', rimIntensity: .16,
+    outlineColor: '#100e19', outlineWidth: .01, toonBands: 3,
+    flatShading: true, ps1Snap: 0,
+  });
+  material.defines = { WRENCH_STUDY_OUTPUT: 1 };
+  return material;
+}
+
+export interface BodyMotifShaderOptions {
+  kind: 'solid' | 'diamond' | 'stripe';
+  valueA: string;
+  valueB: string;
+  scale: number;
+  tentacleWave?: boolean;
+}
+
+/** Procedural two-value UV motif material using Noir lighting with zero texture fetches. */
+export function createBodyMotifShader(
+  motif: BodyMotifShaderOptions,
+  cfg: MaterialStyleConfig,
+  lightingMode: ViewportLightingMode = 'dusk_arena',
+): THREE.ShaderMaterial {
+  const p = VIEWPORT_LIGHTING_PRESETS[lightingMode];
+  const mat = makeToonShader(motif.valueA, cfg, 0.0);
+  mat.defines = {
+    WRENCH_BODY_MOTIF: 1,
+    ...(motif.tentacleWave ? { WRENCH_TENTACLE_WAVE: 1 } : {}),
+  };
+  mat.uniforms.uLightDir.value.set(...p.keyDir).normalize();
+  mat.uniforms.uKeyColor.value.set(p.keyColor);
+  mat.uniforms.uKeyIntensity.value = p.keyIntensity;
+  mat.uniforms.uHemiSky.value.set(p.hemiSky);
+  mat.uniforms.uHemiGround.value.set(p.hemiGround);
+  mat.uniforms.uHemiIntensity.value = p.hemiIntensity;
+  mat.uniforms.uRimBoost.value = p.rimBoost;
+  mat.uniforms.uMotifMode = { value: motif.kind === 'solid' ? 0 : motif.kind === 'diamond' ? 1 : 2 };
+  mat.uniforms.uMotifColorA = { value: new THREE.Color(motif.valueA) };
+  mat.uniforms.uMotifColorB = { value: new THREE.Color(motif.valueB) };
+  mat.uniforms.uMotifScale = { value: motif.scale };
+  if (motif.tentacleWave) {
+    mat.uniforms.uWaveTime = { value: 0 };
+  }
+  return mat;
 }

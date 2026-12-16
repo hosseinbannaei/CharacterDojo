@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { bodyGuideRecipeSchema } from '../body/recipe';
+import { hairRecipeSchema } from '../hair/recipe';
+import { headRecipeSchema } from '../head/headRecipe';
 
 export const CANONICAL_BONES = [
   'root',
@@ -87,7 +90,7 @@ export const MaterialStyleSchema = z.object({
 });
 export type MaterialStyleConfig = z.infer<typeof MaterialStyleSchema>;
 
-export const MotionStateSchema = z.enum(['idle', 'walk', 'run', 'melee', 'cast', 'ranged']);
+export const MotionStateSchema = z.enum(['idle', 'walk', 'run', 'melee', 'cast', 'ranged', 'twitch']);
 export type MotionState = z.infer<typeof MotionStateSchema>;
 
 export const ProceduralMotionSchema = z.object({
@@ -157,16 +160,32 @@ export const ProceduralCorrectionSchema = z.object({
 });
 export type ProceduralCorrection = z.infer<typeof ProceduralCorrectionSchema>;
 
+export const RuffleCostumeSchema = z.object({
+  ruff: z.number().finite().min(0).max(1.5).default(1),
+  skirt: z.number().finite().min(0).max(1.5).default(1),
+  diamonds: z.number().int().min(2).max(12).default(5),
+  contrastGlove: z.boolean().default(true),
+});
+
 export const ProceduralBodySchema = z.object({
   version: z.literal(1).default(1),
   topology: z.enum(['segmented', 'continuous']).default('segmented'),
   detail: z.enum(['isometric', 'smooth', 'closeup']).default('isometric'),
-  profile: z.enum(['neutral', 'vanguard', 'specter']).default('specter'),
-  face: z.enum(['eyes', 'visor', 'blank']).default('eyes'),
-  hair: z.enum(['none', 'crest', 'swept']).default('none'),
+  profile: z.enum(['neutral', 'vanguard', 'specter', 'hourglass']).default('specter'),
+  face: z.enum(['eyes', 'visor', 'grin', 'blank']).default('eyes'),
+  hair: z.enum(['none', 'crest', 'swept', 'twin-tails', 'authored']).default('none'),
+  hairRecipe: hairRecipeSchema.optional(),
+  hairLength: z.number().finite().min(0.4).max(1.6).default(1),
+  hairSpread: z.number().finite().min(.65).max(1.4).default(1),
+  hairFlow: z.number().finite().min(0).max(1).default(.65),
+  hairSheen: z.number().finite().min(0).max(1).default(.6),
+  fringeColor: z.string().regex(/^#[\da-f]{6}$/i).default('#e1dbea'),
+  costume: RuffleCostumeSchema.optional(),
   cape: z.boolean().default(false),
   armor: z.boolean().default(false),
   correction: ProceduralCorrectionSchema.optional(),
+  guideRecipe: bodyGuideRecipeSchema.optional(),
+  headRecipe: headRecipeSchema.optional(),
 });
 export type ProceduralBody = z.infer<typeof ProceduralBodySchema>;
 

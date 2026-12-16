@@ -62,6 +62,9 @@ export function evaluateProceduralMotion(
     case 'ranged':
       evalRanged(rig, cfg, t);
       break;
+    case 'twitch':
+      evalTwitch(rig, cfg, t);
+      break;
   }
 }
 
@@ -251,4 +254,29 @@ function evalRanged(rig: CanonicalRig, cfg: ProceduralMotionConfig, t: number): 
   applyBoneDelta(rig, 'lowerArm.R', -0.35 + recoil * 0.5, 0, 0);
   applyBoneDelta(rig, 'upperArm.L', -1.15 - recoil * 0.6, 0.45, -0.2);
   applyBoneDelta(rig, 'lowerArm.L', -0.85, 0, 0);
+}
+
+/** Deterministic crooked hover/twitch loop for the Broken Shadow starter. */
+function evalTwitch(rig: CanonicalRig, _cfg: ProceduralMotionConfig, t: number): void {
+  const loop = t % 2.0;
+  const hover = Math.sin((loop / 2.0) * Math.PI * 2) * 0.045;
+  const snap = Math.pow(Math.max(0, Math.sin(loop * Math.PI * 3.0)), 6);
+
+  rig.bones.hips.position.y = rig.restPositions.hips.y + 0.06 + hover;
+  applyBoneDelta(rig, 'hips', 0.06, Math.sin(loop * Math.PI) * 0.14, 0.06);
+  applyBoneDelta(rig, 'spine', 0.14, -0.18 + snap * 0.12, -0.14);
+  applyBoneDelta(rig, 'chest', 0.18, 0.22 - snap * 0.28, -0.12);
+  applyBoneDelta(rig, 'head', -0.22, -0.35 + snap * 0.55, 0.32 - snap * 0.42);
+
+  applyBoneDelta(rig, 'upperLeg.L', 0.18, 0, 0.08);
+  applyBoneDelta(rig, 'lowerLeg.L', 0.45, 0, 0);
+  applyBoneDelta(rig, 'foot.L', 0.35, 0, 0);
+  applyBoneDelta(rig, 'upperLeg.R', -0.12, 0, -0.08);
+  applyBoneDelta(rig, 'lowerLeg.R', 0.28, 0, 0);
+  applyBoneDelta(rig, 'foot.R', 0.22, 0, 0);
+
+  applyBoneDelta(rig, 'upperArm.L', -0.35 - snap * 0.45, 0.15, -0.45);
+  applyBoneDelta(rig, 'lowerArm.L', -0.95 + snap * 0.35, 0, 0);
+  applyBoneDelta(rig, 'upperArm.R', 0.28 + snap * 0.22, -0.12, 0.32);
+  applyBoneDelta(rig, 'lowerArm.R', -0.55, 0, 0);
 }

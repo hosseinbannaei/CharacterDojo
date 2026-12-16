@@ -9,16 +9,21 @@
       "import": "./dist-runtime/runtime.js"
     }
   },
-  "files": ["dist-runtime"],
+  "files": [
+    "dist-runtime"
+  ],
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
     "build:runtime": "vite build --mode runtime && tsc -p tsconfig.runtime.json",
     "preview": "vite preview",
     "test": "vitest run",
+    "mcp:doll": "node scripts/doll-mcp.mjs",
+    "mcp:doll:smoke": "node scripts/doll-mcp-smoke.mjs",
     "export-parts": "powershell -Command \"& 'C:\\Program Files\\Blender Foundation\\Blender 5.2\\blender.exe' -b --python scripts/export_blender_parts.py\""
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "lucide-react": "^0.468.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
