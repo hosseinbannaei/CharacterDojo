@@ -1,5 +1,7 @@
 # 30 — Reference Fitting and Character Transformation
 
+**Current release.** V1 uses reviewed optional image-fit suggestions on the regular human. The advanced wrapping and capture sections below are broader architecture. [Human-first V1](../../CHARACTER-CREATOR-V1.md)
+
 Status: **design specification**. This describes how reference images, generated imagery, authorized 3D models, and future character generations feed the existing CharacterDojo / PartKit pipeline. It adds no runtime dependency or product code.
 
 ## 1. Purpose and current boundary

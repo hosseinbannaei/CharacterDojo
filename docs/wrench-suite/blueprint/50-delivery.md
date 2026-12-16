@@ -1,5 +1,7 @@
 # Delivery and verification
 
+**Current release.** The active release gate is one source-derived regular human in the editor, with reviewed fitting, two outfit layers, two looks, and asset-free reload. The stages below are broader suite milestones. [Human-first V1](../../CHARACTER-CREATOR-V1.md)
+
 ## Baseline
 
 | Area | Observed starting point | Implementation consequence |

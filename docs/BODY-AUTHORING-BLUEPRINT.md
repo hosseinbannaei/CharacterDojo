@@ -1,5 +1,7 @@
 # CharacterDojo body authoring blueprint
 
+Use the [human-first V1 contract](CHARACTER-CREATOR-V1.md) for release scope and order. The section, joint, and compiler details below remain implementation references.
+
 V1 ships one editable, sharp low-poly body system with three original starters: a plain figure, a ball-jointed doll, and a broken shadow figure. Each starter saves as the same kind of recipe and runs on the existing rig in CharacterDojo and Playtest. The bare body should read in black at the arena camera. The close orbit should show deliberate planes, believable transitions and clean joints. Hair remains dynamic on the shipped hero, and the blank head remains a canvas for the existing separate 2D face projection.
 
 [Action-figure V1 scope](../../docs/blueprint/75-action-figure-v1.md) · [Body drawing and tutorial references](BODY-REFERENCE-ATLAS.md) · [Hair authoring blueprint](HAIR-AUTHORING-BLUEPRINT.md)

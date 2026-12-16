@@ -1,5 +1,7 @@
 # CharacterDojo hair authoring blueprint
 
+The [human-first V1 contract](CHARACTER-CREATOR-V1.md) calls for one editable reference-derived hairstyle after primary anatomy. The hair architecture and later experiments below remain reference material.
+
 ## Product target
 
 Build a hairstyle editor for CharacterDojo’s sharp, silhouette-led V1 characters. Start with a blank, stylized low-poly head. The artist places a part, builds masses around the head, shapes their outlines, and edits individual locks where they matter. The file saves the design as editable data. The arena renders and animates that same design.

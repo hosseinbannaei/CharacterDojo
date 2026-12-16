@@ -1,5 +1,7 @@
 # Wrench Game Suite blueprint
 
+Start with the [active CharacterDojo V1 contract](../../CHARACTER-CREATOR-V1.md) and its [Antigravity handoff](../../ANTIGRAVITY-CHARACTER-CREATOR-V1.md). The suite documents below describe broader architecture and earlier milestones.
+
 The first product is a character workshop for an isometric game. Start with a readable silhouette, crisp toon shading, and editable 2D face elements. Create a character from a blank project, switch its body generation while keeping its identity, pose it, and use it in a small game scene. The workshop and scene share a game-native interface and a versioned numeric recipe. A later preset increases surface and deformation quality for close-up stylized or semi-realistic work.
 
 | Specification | Decisions it owns |

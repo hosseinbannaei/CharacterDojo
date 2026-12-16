@@ -1,5 +1,7 @@
 # CharacterDojo
 
+Current development starts with the [human-first V1 contract](docs/CHARACTER-CREATOR-V1.md) and [Antigravity handoff](docs/ANTIGRAVITY-CHARACTER-CREATOR-V1.md). Refer to the features below for the existing editor baseline.
+
 A fast, focused 5-step 3D character creator for **PS1-sharp / Dota 2 / WoW-style** low-poly characters built around a **canonical 19-bone skeleton**, modular Blender-exported & silhouette-reconstructed parts, **2D SVG face masks**, custom **Noir / Toon / Rim / Outline** GLSL shaders, **procedural motion**, and **`.glb` + `.character.json` export**.
 
 ---

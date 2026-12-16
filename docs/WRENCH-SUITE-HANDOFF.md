@@ -1,5 +1,7 @@
 # Wrench Game Suite implementation handoff
 
+The [human-first V1 contract](CHARACTER-CREATOR-V1.md) and its [Antigravity handoff](ANTIGRAVITY-CHARACTER-CREATOR-V1.md) are the current production brief. This file records the earlier implementation baseline.
+
 Paused on 2026-12-14. The task is to ship the full [Wrench Game Suite blueprint](wrench-suite/blueprint/README.md), using the three repositories as a suite. WrenchGUI supplies game-native controls and input, LimbMeshGenerator supplies procedural part and equipment modeling, and CharacterDojo authors reusable numeric characters that regenerate in real time. The long-term scope includes segmented and continuous characters, higher-quality stylized and semi-realistic surfaces, vector faces, simulated comic hair and apparel, reference fitting and learned priors, and transformations.
 
 ## Progress

@@ -1,5 +1,7 @@
 # Hair, wardrobe, and equipment
 
+**Current release.** V1 uses an editable fitted top and independent structured skirt. The catalog, simulation, and equipment sections below document broader architecture. [Human-first V1](../../CHARACTER-CREATOR-V1.md)
+
 These systems compile numeric recipes against the same semantic body and rig used by both segmented and continuous generations. Body landmarks, scalp coordinates, bone IDs, collider IDs, and named attachment sockets are stable across render topology. A recipe that cannot resolve an anchor returns an editable diagnostic and keeps the last valid preview. Authored recipes contain no imported mesh or texture references.
 
 ## Shared attachment and simulation contracts

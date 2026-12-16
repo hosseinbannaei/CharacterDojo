@@ -1,0 +1,120 @@
+{
+  "version": 1,
+  "projectName": "Wrench Character Creator V1",
+  "summary": "Human-first, editable procedural character authoring from the owner's BlenderNext models.",
+  "updatedAtMs": 1797434032854,
+  "phases": [
+    {
+      "id": "regular-human",
+      "title": "01 · Regular human from BlenderNext",
+      "summary": "Fit the existing plain starter to owner-authored geometry before styling.",
+      "allowedPaths": [
+        "CharacterDojo/src/engine/body",
+        "CharacterDojo/src/engine/head",
+        "CharacterDojo/src/engine/hair",
+        "CharacterDojo/src/engine/procedural",
+        "CharacterDojo/src/components",
+        "CharacterDojo/docs",
+        "docs/blueprint"
+      ],
+      "acceptanceChecks": [
+        "Document measured regions before applying recipe changes.",
+        "Inspect source and generated human in matched clay and wireframe."
+      ],
+      "items": [
+        {
+          "id": "source-mapping",
+          "title": "Map owner geometry to recipe",
+          "description": "Record Blender source, object, rest frame, measurements, destination and uncertainty.",
+          "status": "pending"
+        },
+        {
+          "id": "regular-human-clay",
+          "title": "Verify a full regular human",
+          "description": "Inspect matched front, profile and three-quarter views, plus wireframe and gameplay-scale silhouette.",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "wardrobe-reference",
+      "title": "02 · Wardrobe and reference fit",
+      "summary": "Use the existing editor and native project document.",
+      "allowedPaths": [
+        "CharacterDojo/src/engine",
+        "CharacterDojo/src/components",
+        "CharacterDojo/src/store",
+        "CharacterDojo/package.json",
+        "CharacterDojo/pnpm-lock.yaml",
+        "CharacterDojo/docs",
+        "docs/blueprint"
+      ],
+      "acceptanceChecks": [
+        "Fit and remove garments without altering the underlying body.",
+        "Apply a credible image suggestion and exercise manual recovery."
+      ],
+      "items": [
+        {
+          "id": "editable-wardrobe",
+          "title": "Verify fitted top and independent skirt",
+          "description": "Add, refit, reorder, toggle and remove layers, then reopen the saved outfit.",
+          "status": "pending"
+        },
+        {
+          "id": "image-fit",
+          "title": "Verify visible landmark proposals",
+          "description": "Verify front-image detection, explicit application, uncertainty handling and fallback.",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "looks-delivery",
+      "title": "03 · Looks and delivery",
+      "summary": "Use the same human and outfit in Noir and Painterly Anime.",
+      "allowedPaths": [
+        "CharacterDojo/src",
+        "CharacterDojo/docs",
+        "docs/blueprint"
+      ],
+      "acceptanceChecks": [
+        "Compare both saved looks at matched scale.",
+        "Verify normal editor and Playtest, legacy compatibility and model-free reload."
+      ],
+      "items": [
+        {
+          "id": "two-looks",
+          "title": "Verify two style presets",
+          "description": "Switch and persist Noir and Painterly Anime on identical geometry and outfit.",
+          "status": "pending"
+        },
+        {
+          "id": "runtime-release",
+          "title": "Verify native delivery",
+          "description": "Provide editable recipe, matched views, build/test results and asset-free reload evidence.",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "filix-use",
+      "title": "04 · FiliX workspace verification",
+      "summary": "Use existing desk workflow. Fix only observed app blockers.",
+      "allowedPaths": [
+        "docs/blueprint",
+        "CharacterDojo/docs"
+      ],
+      "acceptanceChecks": [
+        "Verify workspace, Blueprint and phase handoff in the running app if available."
+      ],
+      "items": [
+        {
+          "id": "filix-workspace",
+          "title": "Verify the current project in FiliX",
+          "description": "Open WrenchGameSuite as the workspace and report what Blueprint, phase handoff and permitted consultation actually did.",
+          "status": "pending"
+        }
+      ]
+    }
+  ]
+}
