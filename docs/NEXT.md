@@ -1,4 +1,8 @@
-# Regular Human roadmap | Active from a64c110
+# CharacterDojo roadmap | Rounds 1–6 complete
+
+**Current task** — Follow [HANDOFF.md](../HANDOFF.md) for laptop setup and Midnight Duchess integration. The earlier assignments below are historical. The seven reference images now live alongside [ART-DIRECTION.md](ART-DIRECTION.md).
+
+## Historical plan from a64c110
 
 Rounds 1–3 completed with 69 tests passing at the checkpoint. Read [art direction](ART-DIRECTION.md) before visual work. Open WrenchGameSuite so the local references are visible. Run commands inside CharacterDojo. Paths below are relative to that repository.
 

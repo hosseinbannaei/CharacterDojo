@@ -4,15 +4,15 @@ Aim for mature gothic fantasy with believable adult proportions, expressive illu
 
 ## What to study
 
-These are local copies of the owner's references in the suite workspace, outside the CharacterDojo repository. Use for visual study only. Keep them out of builds and saved characters.
+These are local copies of the owner's references in this documentation folder. Use for visual study only. Keep them out of builds and saved characters.
 
 | Reference | What to carry into original designs |
 | --- | --- |
-| Deception IV [silver](../../docs/character-art-refs/deception-silver.png) and [red](../../docs/character-art-refs/deception-red.png) | Primary direction. Notice how hair color, exposed shoulders, fitted waist and dark boots separate at a distance. Give each character one dominant accent. |
-| [Trapt](../../docs/character-art-refs/trapt.png) and Gunmetal Gothic | Judge the back, shoulder line, hair and leg silhouette in motion against a dark room. Use third-person and isometric views. |
-| [Portrait](../../docs/character-art-refs/portrait.png) and [ink](../../docs/character-art-refs/ink.png) | Start with the portrait's relaxed upper lids, tapered lashes, distinct brows, understated nose and shaped lips. Use the second image for bolder accents. Keep eyes moderate in size. |
-| [Retro 3D](../../docs/character-art-refs/retro.png), PS1 fighters and Dead or Alive | Study how few shapes can carry a face. Borrow anatomy and tailoring from close-up fighters while keeping crowds affordable. |
-| [Shadow designs](../../docs/character-art-refs/shadow.png), Toram Online and Megabonk | Keep strong silhouettes, unusual identities and broad customization legible during play. |
+| Deception IV [silver](character-art-refs/deception-silver.png) and [red](character-art-refs/deception-red.png) | Primary direction. Notice how hair color, exposed shoulders, fitted waist and dark boots separate at a distance. Give each character one dominant accent. |
+| [Trapt](character-art-refs/trapt.png) and Gunmetal Gothic | Judge the back, shoulder line, hair and leg silhouette in motion against a dark room. Use third-person and isometric views. |
+| [Portrait](character-art-refs/portrait.png) and [ink](character-art-refs/ink.png) | Start with the portrait's relaxed upper lids, tapered lashes, distinct brows, understated nose and shaped lips. Use the second image for bolder accents. Keep eyes moderate in size. |
+| [Retro 3D](character-art-refs/retro.png), PS1 fighters and Dead or Alive | Study how few shapes can carry a face. Borrow anatomy and tailoring from close-up fighters while keeping crowds affordable. |
+| [Shadow designs](character-art-refs/shadow.png), Toram Online and Megabonk | Keep strong silhouettes, unusual identities and broad customization legible during play. |
 
 ## How to build toward it
 
