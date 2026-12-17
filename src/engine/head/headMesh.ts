@@ -288,6 +288,50 @@ export function buildNormalizedHeadMesh(recipe: HeadRecipe = animeHeroineHeadRec
   }
 
   const compiled = compileBodyTriangles(tris, r.creaseAngleDeg);
+
+  // Smooth ovoid face-normal transfer on the anterior face eliminates harsh
+  // horizontal toon/painterly shadow bands along low-poly facial loops
+  // (brow->socket, nose->subnasale, lip->chin-dip) while keeping chin underside
+  // and side-plane shadows intact. Vertex positions and outline normals are unchanged.
+  const faceNormalBlend = r.style === 'comic' ? 0.55 : 0.85;
+  const smoothstep = (edge0: number, edge1: number, x: number): number => {
+    const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+    return t * t * (3 - 2 * t);
+  };
+  const ovoidRx2 = Math.pow(Math.max(0.55, r.craniumWidth * 0.95), 2);
+  const ovoidRy2 = 1.8 * 1.8;
+  const ovoidRz2 = Math.pow(Math.max(0.75, r.browProjection * 1.05), 2);
+  const ovoidCy = -0.15;
+  const ovoidCz = -0.05;
+
+  for (let i = 0; i < compiled.positions.length; i += 3) {
+    const px = compiled.positions[i];
+    const py = compiled.positions[i + 1];
+    const pz = compiled.positions[i + 2];
+
+    const frontWeight = smoothstep(0.05, 0.42, pz);
+    const chinWeight = smoothstep(-0.92, -0.74, py);
+    const crownWeight = 1 - smoothstep(0.62, 0.88, py);
+    const blend = faceNormalBlend * frontWeight * chinWeight * crownWeight;
+    if (blend <= 1e-4) continue;
+
+    let ox = px / ovoidRx2;
+    let oy = (py - ovoidCy) / ovoidRy2;
+    let oz = (pz - ovoidCz) / ovoidRz2;
+    const oLen = Math.hypot(ox, oy, oz) || 1;
+    ox /= oLen;
+    oy /= oLen;
+    oz /= oLen;
+
+    const nx = compiled.normals[i] * (1 - blend) + ox * blend;
+    const ny = compiled.normals[i + 1] * (1 - blend) + oy * blend;
+    const nz = compiled.normals[i + 2] * (1 - blend) + oz * blend;
+    const nLen = Math.hypot(nx, ny, nz) || 1;
+    compiled.normals[i] = nx / nLen;
+    compiled.normals[i + 1] = ny / nLen;
+    compiled.normals[i + 2] = nz / nLen;
+  }
+
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(compiled.positions, 3));
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(compiled.normals, 3));

@@ -1124,3 +1124,331 @@ export function createRegularHumanPreset(): FullCharacterPreset {
     parts: { weapon: 'weapon/none' },
   };
 }
+
+/**
+ * Smooth 10-gon torso cross-section for Elegant Human: rounded anterior chest/rib contour,
+ * gently contoured back plane, and soft lateral taper without blocky shield facets.
+ */
+function makeElegantTorsoPolygon(): Array<{ x: number; y: number }> {
+  return [
+    { x: 0.98, y: 0.08 },
+    { x: 0.80, y: 0.62 },
+    { x: 0.34, y: 0.94 },
+    { x: -0.34, y: 0.94 },
+    { x: -0.80, y: 0.62 },
+    { x: -0.98, y: 0.08 },
+    { x: -0.82, y: -0.56 },
+    { x: -0.36, y: -0.90 },
+    { x: 0.36, y: -0.90 },
+    { x: 0.82, y: -0.56 },
+  ];
+}
+
+/**
+ * Smooth 10-gon pelvis cross-section for Elegant Human: softly rounded lateral hips,
+ * coherent anterior abdomen/pelvis, and natural rounded gluteal fullness (no sharp wedge corners).
+ */
+function makeElegantPelvisPolygon(): Array<{ x: number; y: number }> {
+  return [
+    { x: 0.99, y: 0.04 },
+    { x: 0.82, y: 0.58 },
+    { x: 0.36, y: 0.90 },
+    { x: -0.36, y: 0.90 },
+    { x: -0.82, y: 0.58 },
+    { x: -0.99, y: 0.04 },
+    { x: -0.84, y: -0.58 },
+    { x: -0.38, y: -0.95 },
+    { x: 0.38, y: -0.95 },
+    { x: 0.84, y: -0.58 },
+  ];
+}
+
+/**
+ * Dedicated Elegant Human body recipe targeting mature ~7.5–8 heads adult proportions:
+ * shorter anatomical neck with smooth trapezius rise, graceful sloped shoulders,
+ * defined natural waist, coherent rounded pelvis, sculpted thighs/calves, and slender wrists/ankles.
+ * Preserves Plain Figure and Regular Human recipes completely untouched.
+ */
+export function createElegantHumanBodyRecipe(): BodyGuideRecipe {
+  const base = structuredClone(createPlainFigureRecipe());
+  base.id = 'elegant_human_v1';
+  base.starter = 'custom';
+  base.seed = 202;
+
+  const torsoPoly = makeElegantTorsoPolygon();
+  const pelvisPoly = makeElegantPelvisPolygon();
+  const neckPoly = makeRegularHumanOvalPolygon(10, 0.94);
+  const shoulderPoly = makeRegularHumanOvalPolygon(10, 0.95);
+  const limbPoly = makeRegularHumanOvalPolygon(10, 0.96);
+  const handPoly = makePolygonPreset('wedge');
+  const footPoly = makePolygonPreset('boot');
+
+  // Pelvis: coherent rounded hip/glute volume that seats cleanly into waist and wraps thigh tops
+  base.regions.pelvis = {
+    ...base.regions.pelvis!,
+    profileId: 'custom',
+    creaseAngleDeg: 64,
+    capStart: 'poleFree',
+    capEnd: 'poleFree',
+    sections: [
+      { id: 'pelvic_floor', t: 0, widthRatio: 0.76, depthRatio: 0.78, offsetU: 0, offsetV: -0.02, rollDeg: 0, bevel: 0, polygon: pelvisPoly, creaseEdges: [] },
+      { id: 'lower_glute', t: 0.26, widthRatio: 1.16, depthRatio: 1.10, offsetU: 0, offsetV: -0.08, rollDeg: 0, bevel: 0, polygon: pelvisPoly, creaseEdges: [] },
+      { id: 'hip_full', t: 0.52, widthRatio: 1.24, depthRatio: 1.14, offsetU: 0, offsetV: -0.09, rollDeg: 0, bevel: 0, polygon: pelvisPoly, creaseEdges: [] },
+      { id: 'iliac_crest', t: 0.78, widthRatio: 1.02, depthRatio: 0.98, offsetU: 0, offsetV: -0.02, rollDeg: 0, bevel: 0, polygon: pelvisPoly, creaseEdges: [] },
+      { id: 'waist_seat', t: 1, widthRatio: 0.84, depthRatio: 0.86, offsetU: 0, offsetV: 0.02, rollDeg: 0, bevel: 0, polygon: pelvisPoly, creaseEdges: [] },
+    ],
+    overlays: [],
+  };
+
+  // Waist: clearly defined natural waist with gentle lumbar curve, blending smoothly from pelvis to ribcage
+  base.regions.waist = {
+    ...base.regions.waist!,
+    profileId: 'custom',
+    creaseAngleDeg: 62,
+    capStart: 'poleFree',
+    capEnd: 'poleFree',
+    sections: [
+      { id: 'hip_blend', t: 0, widthRatio: 1.02, depthRatio: 0.98, offsetU: 0, offsetV: 0.01, rollDeg: 0, bevel: 0, polygon: torsoPoly, creaseEdges: [] },
+      { id: 'natural_waist', t: 0.44, widthRatio: 0.72, depthRatio: 0.86, offsetU: 0, offsetV: 0.06, rollDeg: 0, bevel: 0, polygon: torsoPoly, creaseEdges: [] },
+      { id: 'lower_ribs', t: 0.76, widthRatio: 0.78, depthRatio: 0.92, offsetU: 0, offsetV: 0.05, rollDeg: 0, bevel: 0, polygon: torsoPoly, creaseEdges: [] },
+      { id: 'rib_blend', t: 1, widthRatio: 0.80, depthRatio: 0.94, offsetU: 0, offsetV: 0.04, rollDeg: 0, bevel: 0, polygon: torsoPoly, creaseEdges: [] },
+    ],
+    overlays: [],
+  };
+
+  // Chest: mature slender ribcage and subtle sternum contour aligned with Fitted Top sample rings
+  base.regions.chest = {
+    ...base.regions.chest!,
+    profileId: 'custom',
+    creaseAngleDeg: 60,
+    capStart: 'poleFree',
+    capEnd: 'poleFree',
+    sections: [
+      { id: 'rib_lower', t: 0, widthRatio: 0.80, depthRatio: 0.94, offsetU: 0, offsetV: 0.04, rollDeg: 0, bevel: 0, polygon: torsoPoly, creaseEdges: [] },
+      { id: 'bust_contour', t: 0.48, widthRatio: 1.04, depthRatio: 1.18, offsetU: 0, offsetV: 0.12, rollDeg: 0, bevel: 0, polygon: torsoPoly, creaseEdges: [] },
+      { id: 'upper_chest', t: 0.72, widthRatio: 1.06, depthRatio: 1.02, offsetU: 0, offsetV: 0.03, rollDeg: 0, bevel: 0, polygon: torsoPoly, creaseEdges: [] },
+      { id: 'clavicle_slope', t: 0.88, widthRatio: 1.04, depthRatio: 0.90, offsetU: 0, offsetV: -0.02, rollDeg: 0, bevel: 0, polygon: torsoPoly, creaseEdges: [] },
+      { id: 'collar_top', t: 1, widthRatio: 0.84, depthRatio: 0.82, offsetU: 0, offsetV: -0.04, rollDeg: 0, bevel: 0, polygon: torsoPoly, creaseEdges: [] },
+    ],
+    overlays: [],
+  };
+
+  // Neck: shorter visual throat via higher, graceful trapezius rise and slender cervical column
+  base.regions.neck = {
+    ...base.regions.neck!,
+    profileId: 'custom',
+    creaseAngleDeg: 68,
+    capStart: 'poleFree',
+    capEnd: 'poleFree',
+    sections: [
+      { id: 'trapezius_root', t: 0, widthRatio: 1.72, depthRatio: 1.22, offsetU: 0, offsetV: -0.06, rollDeg: 0, bevel: 0, polygon: neckPoly, creaseEdges: [] },
+      { id: 'clavicle_flare', t: 0.28, widthRatio: 1.18, depthRatio: 1.00, offsetU: 0, offsetV: -0.03, rollDeg: 0, bevel: 0, polygon: neckPoly, creaseEdges: [] },
+      { id: 'neck_waist', t: 0.54, widthRatio: 0.78, depthRatio: 0.84, offsetU: 0, offsetV: 0.0, rollDeg: 0, bevel: 0, polygon: neckPoly, creaseEdges: [] },
+      { id: 'upper_throat', t: 0.78, widthRatio: 0.82, depthRatio: 0.92, offsetU: 0, offsetV: 0.03, rollDeg: 0, bevel: 0, polygon: neckPoly, creaseEdges: [] },
+      { id: 'jaw_seat', t: 1, widthRatio: 0.86, depthRatio: 0.96, offsetU: 0, offsetV: 0.05, rollDeg: 0, bevel: 0, polygon: neckPoly, creaseEdges: [] },
+    ],
+    overlays: [],
+  };
+
+  // Shoulder.L: gently sloped clavicle-to-acromion line (+u is down in shoulder.L frame)
+  const shoulderL: BodyRegionRecipe = {
+    ...base.regions['shoulder.L']!,
+    profileId: 'custom',
+    creaseAngleDeg: 64,
+    capStart: 'poleFree',
+    capEnd: 'poleFree',
+    sections: [
+      { id: 'clavicle_root', t: 0, widthRatio: 0.86, depthRatio: 0.90, offsetU: 0.07, offsetV: -0.02, rollDeg: 0, bevel: 0, polygon: shoulderPoly, creaseEdges: [] },
+      { id: 'trapezius_mid', t: 0.38, widthRatio: 0.83, depthRatio: 0.88, offsetU: 0.09, offsetV: -0.01, rollDeg: 0, bevel: 0, polygon: shoulderPoly, creaseEdges: [] },
+      { id: 'acromion_blend', t: 0.74, widthRatio: 0.78, depthRatio: 0.84, offsetU: 0.11, offsetV: 0.0, rollDeg: 0, bevel: 0, polygon: shoulderPoly, creaseEdges: [] },
+      { id: 'deltoid_socket', t: 0.92, widthRatio: 0.72, depthRatio: 0.78, offsetU: 0.13, offsetV: 0.0, rollDeg: 0, bevel: 0, polygon: shoulderPoly, creaseEdges: [] },
+      { id: 'deltoid_tip', t: 1, widthRatio: 0.64, depthRatio: 0.70, offsetU: 0.15, offsetV: 0.0, rollDeg: 0, bevel: 0, polygon: shoulderPoly, creaseEdges: [] },
+    ],
+    overlays: [],
+  };
+
+  // UpperArm.L: soft deltoid crown tapering smoothly into slender upper arm & elbow
+  const upperArmL: BodyRegionRecipe = {
+    ...base.regions['upperArm.L']!,
+    profileId: 'custom',
+    creaseAngleDeg: 62,
+    capStart: 'poleFree',
+    capEnd: 'poleFree',
+    sections: [
+      { id: 'deltoid_crown', t: 0, widthRatio: 0.74, depthRatio: 0.76, offsetU: 0.07, offsetV: 0.0, rollDeg: 0, bevel: 0, polygon: limbPoly, creaseEdges: [] },
+      { id: 'deltoid_upper', t: 0.10, widthRatio: 0.76, depthRatio: 0.78, offsetU: 0.05, offsetV: 0.01, rollDeg: 0, bevel: 0, polygon: limbPoly, creaseEdges: [] },
+      { id: 'deltoid_cap', t: 0.24, widthRatio: 0.76, depthRatio: 0.78, offsetU: 0.02, offsetV: 0.01, rollDeg: 0, bevel: 0, polygon: limbPoly, creaseEdges: [] },
+      { id: 'bicep_mid', t: 0.60, widthRatio: 0.72, depthRatio: 0.75, offsetU: 0.0, offsetV: 0.02, rollDeg: 0, bevel: 0, polygon: limbPoly, creaseEdges: [] },
+      { id: 'elbow_top', t: 1, widthRatio: 0.76, depthRatio: 0.76, offsetU: 0.0, offsetV: -0.03, rollDeg: 0, bevel: 0, polygon: limbPoly, creaseEdges: [] },
+    ],
+    overlays: [],
+  };
+
+  // LowerArm.L: subtle forearm curve tapering to a delicate wrist
+  const lowerArmL: BodyRegionRecipe = {
+    ...base.regions['lowerArm.L']!,
+    profileId: 'custom',
+    creaseAngleDeg: 60,
+    capStart: 'poleFree',
+    capEnd: 'poleFree',
+    sections: [
+      { id: 'elbow', t: 0, widthRatio: 0.82, depthRatio: 0.80, offsetU: 0.0, offsetV: -0.03, rollDeg: 0, bevel: 0, polygon: limbPoly, creaseEdges: [] },
+      { id: 'brachio', t: 0.22, widthRatio: 0.98, depthRatio: 0.88, offsetU: -0.06, offsetV: 0.03, rollDeg: 0, bevel: 0, polygon: limbPoly, creaseEdges: [] },
+      { id: 'forearm_taper', t: 0.65, widthRatio: 0.78, depthRatio: 0.72, offsetU: 0.0, offsetV: 0.01, rollDeg: 0, bevel: 0, polygon: limbPoly, creaseEdges: [] },
+      { id: 'wrist', t: 1, widthRatio: 0.66, depthRatio: 0.56, offsetU: 0.0, offsetV: 0.0, rollDeg: 0, bevel: 0, polygon: limbPoly, creaseEdges: [] },
+    ],
+    overlays: [],
+  };
+
+  // Hand.L: slender palm and tapered fingers
+  const handL: BodyRegionRecipe = {
+    ...base.regions['hand.L']!,
+    profileId: 'custom',
+    creaseAngleDeg: 46,
+    capStart: 'poleFree',
+    capEnd: 'poleFree',
+    sections: [
+      { id: 'wrist_base', t: 0, widthRatio: 0.68, depthRatio: 0.56, offsetU: 0.0, offsetV: 0.0, rollDeg: 0, bevel: 0, polygon: handPoly, creaseEdges: [0, 3] },
+      { id: 'knuckle_palm', t: 0.45, widthRatio: 0.92, depthRatio: 0.66, offsetU: 0.0, offsetV: 0.03, rollDeg: 0, bevel: 0, polygon: handPoly, creaseEdges: [0, 3] },
+      { id: 'finger_tip', t: 1, widthRatio: 0.58, depthRatio: 0.40, offsetU: 0.0, offsetV: 0.05, rollDeg: 0, bevel: 0, polygon: handPoly, creaseEdges: [0, 3] },
+    ],
+    overlays: [],
+  };
+
+  // UpperLeg.L: tucked hip root nesting into pelvis, smooth outer hip line, graceful taper to knee
+  const upperLegL: BodyRegionRecipe = {
+    ...base.regions['upperLeg.L']!,
+    profileId: 'custom',
+    creaseAngleDeg: 62,
+    capStart: 'poleFree',
+    capEnd: 'poleFree',
+    sections: [
+      { id: 'hip_root', t: 0, widthRatio: 0.84, depthRatio: 0.88, offsetU: 0.14, offsetV: -0.04, rollDeg: 0, bevel: 0, polygon: limbPoly, creaseEdges: [] },
+      { id: 'trochanter_swell', t: 0.18, widthRatio: 0.98, depthRatio: 1.00, offsetU: 0.04, offsetV: 0.02, rollDeg: 0, bevel: 0, polygon: limbPoly, creaseEdges: [] },
+      { id: 'quad_mid', t: 0.40, widthRatio: 0.95, depthRatio: 0.99, offsetU: 0.0, offsetV: 0.08, rollDeg: 0, bevel: 0, polygon: limbPoly, creaseEdges: [] },
+      { id: 'distal_thigh', t: 0.78, widthRatio: 0.80, depthRatio: 0.86, offsetU: 0.0, offsetV: 0.05, rollDeg: 0, bevel: 0, polygon: limbPoly, creaseEdges: [] },
+      { id: 'knee_hinge', t: 1, widthRatio: 0.76, depthRatio: 0.82, offsetU: 0.0, offsetV: 0.0, rollDeg: 0, bevel: 0, polygon: limbPoly, creaseEdges: [] },
+    ],
+    overlays: [],
+  };
+
+  // LowerLeg.L: clean knee transition, sculpted calf swell, slender Achilles and ankle taper
+  const lowerLegL: BodyRegionRecipe = {
+    ...base.regions['lowerLeg.L']!,
+    profileId: 'custom',
+    creaseAngleDeg: 60,
+    capStart: 'poleFree',
+    capEnd: 'poleFree',
+    sections: [
+      { id: 'knee_top', t: 0, widthRatio: 0.80, depthRatio: 0.84, offsetU: 0.0, offsetV: 0.02, rollDeg: 0, bevel: 0, polygon: limbPoly, creaseEdges: [] },
+      { id: 'upper_calf', t: 0.16, widthRatio: 0.92, depthRatio: 0.96, offsetU: -0.02, offsetV: -0.08, rollDeg: 0, bevel: 0, polygon: limbPoly, creaseEdges: [] },
+      { id: 'calf_bloom', t: 0.34, widthRatio: 1.04, depthRatio: 1.12, offsetU: -0.02, offsetV: -0.22, rollDeg: 0, bevel: 0, polygon: limbPoly, creaseEdges: [] },
+      { id: 'achilles', t: 0.74, widthRatio: 0.72, depthRatio: 0.78, offsetU: 0.0, offsetV: -0.06, rollDeg: 0, bevel: 0, polygon: limbPoly, creaseEdges: [] },
+      { id: 'ankle', t: 1, widthRatio: 0.64, depthRatio: 0.70, offsetU: -0.02, offsetV: 0.0, rollDeg: 0, bevel: 0, polygon: limbPoly, creaseEdges: [] },
+    ],
+    overlays: [],
+  };
+
+  // Foot.L: refined slender foot aligned to the tapered ankle
+  const footL: BodyRegionRecipe = {
+    ...base.regions['foot.L']!,
+    profileId: 'custom',
+    creaseAngleDeg: 36,
+    capStart: 'poleFree',
+    capEnd: 'poleFree',
+    sections: [
+      { id: 'heel', t: 0, widthRatio: 0.66, depthRatio: 0.78, offsetU: 0.0, offsetV: 0.02, rollDeg: 0, bevel: 0, polygon: footPoly, creaseEdges: [4, 7] },
+      { id: 'arch', t: 0.35, widthRatio: 0.72, depthRatio: 0.82, offsetU: 0.0, offsetV: 0.0, rollDeg: 0, bevel: 0, polygon: footPoly, creaseEdges: [4, 7] },
+      { id: 'ball', t: 0.72, widthRatio: 0.88, depthRatio: 0.66, offsetU: 0.0, offsetV: -0.08, rollDeg: 0, bevel: 0, polygon: footPoly, creaseEdges: [4, 7] },
+      { id: 'toe', t: 1, widthRatio: 0.62, depthRatio: 0.42, offsetU: 0.0, offsetV: -0.14, rollDeg: 0, bevel: 0, polygon: footPoly, creaseEdges: [4, 7] },
+    ],
+    overlays: [],
+  };
+
+  base.regions['shoulder.L'] = shoulderL;
+  base.regions['shoulder.R'] = mirrorRegionRecipe(shoulderL, 'shoulder.R');
+  base.regions['upperArm.L'] = upperArmL;
+  base.regions['upperArm.R'] = mirrorRegionRecipe(upperArmL, 'upperArm.R');
+  base.regions['lowerArm.L'] = lowerArmL;
+  base.regions['lowerArm.R'] = mirrorRegionRecipe(lowerArmL, 'lowerArm.R');
+  base.regions['hand.L'] = handL;
+  base.regions['hand.R'] = mirrorRegionRecipe(handL, 'hand.R');
+  base.regions['upperLeg.L'] = upperLegL;
+  base.regions['upperLeg.R'] = mirrorRegionRecipe(upperLegL, 'upperLeg.R');
+  base.regions['lowerLeg.L'] = lowerLegL;
+  base.regions['lowerLeg.R'] = mirrorRegionRecipe(lowerLegL, 'lowerLeg.R');
+  base.regions['foot.L'] = footL;
+  base.regions['foot.R'] = mirrorRegionRecipe(footL, 'foot.R');
+
+  return bodyGuideRecipeSchema.parse(base);
+}
+
+/**
+ * Elegant Human V1 preset: mature ~7.5–8 heads tall adult proportions on the shared canonical rig.
+ * Reuses the same neutral head, face, hair, and material defaults as Regular Human for honest A/B comparison.
+ */
+export function createElegantHumanPreset(): FullCharacterPreset {
+  const guideRecipe = createElegantHumanBodyRecipe();
+  const headRecipe = neutralHumanHeadRecipe();
+  const hairRecipe = createRegularHumanHairRecipe();
+  const proportions = ProportionsSchema.parse({
+    height: 1.0,
+    bulk: 0.90,
+    shoulderWidth: 0.88,
+    headScale: 1.07,
+    torsoLength: 0.91,
+    armLength: 1.03,
+    legLength: 1.09,
+    hipWidth: 0.98,
+    torsoBulk: 0.92,
+    armThickness: 0.84,
+    legThickness: 0.88,
+    handScale: 0.88,
+    footScale: 0.90,
+  });
+  const material = MaterialStyleSchema.parse({
+    preset: 'noir_ps1',
+    primaryColor: '#e8cfc2',
+    secondaryColor: '#3f4756',
+    accentColor: '#38bdf8',
+    rimColor: '#93c5fd',
+    rimIntensity: 0.55,
+    outlineColor: '#09090b',
+    outlineWidth: 0.012,
+    toonBands: 3,
+    flatShading: true,
+    ps1Snap: 0.0,
+  });
+  const proceduralBody = CharacterProjectV1Schema.parse({
+    buildMode: 'procedural',
+    proceduralBody: {
+      topology: 'segmented',
+      detail: 'isometric',
+      profile: 'neutral',
+      face: 'eyes',
+      hair: 'authored',
+      hairRecipe,
+      guideRecipe,
+      headRecipe,
+    },
+  }).proceduralBody;
+
+  return {
+    id: 'elegant_human_v1',
+    label: 'Elegant Human',
+    proportions,
+    proceduralBody,
+    material,
+    faceMask: CharacterProjectV1Schema.parse({
+      faceMask: {
+        presetId: 'glowing_eyes',
+        color: '#2b3346',
+        emissiveIntensity: 0.35,
+        scale: 1.0,
+        offsetY: 0.01,
+        tilt: 0,
+      },
+    }).faceMask,
+    parts: { weapon: 'weapon/none' },
+  };
+}

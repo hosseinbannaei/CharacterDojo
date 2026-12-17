@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { bodyGuideRecipeSchema } from '../body/recipe';
+import { ProceduralFaceConfigSchema } from '../face/proceduralFaceSchema';
 import { hairRecipeSchema } from '../hair/recipe';
 import { headRecipeSchema } from '../head/headRecipe';
 
@@ -205,7 +206,8 @@ export const ProceduralBodySchema = z.object({
   topology: z.enum(['segmented', 'continuous']).default('segmented'),
   detail: z.enum(['isometric', 'smooth', 'closeup']).default('isometric'),
   profile: z.enum(['neutral', 'vanguard', 'specter', 'hourglass']).default('specter'),
-  face: z.enum(['eyes', 'visor', 'grin', 'blank']).default('eyes'),
+  face: z.enum(['eyes', 'visor', 'grin', 'illustrated', 'blank']).default('eyes'),
+  faceConfig: ProceduralFaceConfigSchema.optional(),
   hair: z.enum(['none', 'crest', 'swept', 'twin-tails', 'authored']).default('none'),
   hairRecipe: hairRecipeSchema.optional(),
   hairLength: z.number().finite().min(0.4).max(1.6).default(1),

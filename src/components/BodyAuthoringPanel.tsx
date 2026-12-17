@@ -8,6 +8,7 @@ import { HEAD_LAB_RECIPE_STORAGE_KEY, parseHeadRecipe } from '../engine/head/hea
 import {
   createBrokenShadowRecipe,
   createCrimsonAcademyPreset,
+  createElegantHumanPreset,
   createJointedDollRecipe,
   createPlainFigureRecipe,
   createRegularHumanPreset,
@@ -163,6 +164,23 @@ export function BodyAuthoringPanel() {
           className="rounded border border-emerald-500/70 bg-emerald-950/50 px-2.5 py-1 font-semibold text-emerald-200 hover:bg-emerald-900/60"
         >
           Regular Human
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            const elegant = createElegantHumanPreset();
+            updateProportions(elegant.proportions);
+            updateBody(elegant.proceduralBody);
+            updateMaterial(elegant.material);
+            updateFaceMask(elegant.faceMask);
+            setPart('weapon', elegant.parts.weapon ?? 'weapon/none');
+            updateMotion({ activeState: 'idle' });
+            setStatusMessage('Loaded Elegant Human V1 (mature 7.5–8 heads proportions + refined silhouette).');
+            setIsError(false);
+          }}
+          className="rounded border border-violet-500/70 bg-violet-950/50 px-2.5 py-1 font-semibold text-violet-200 hover:bg-violet-900/60"
+        >
+          Elegant Human
         </button>
         <button
           type="button"

@@ -132,4 +132,38 @@ describe('anatomical low-poly anime/stylized head mesh', () => {
     proxy.dispose();
     fitted.geometry.dispose();
   });
+
+  it('smooths anterior facial normals to prevent horizontal shadow bands while keeping chin underside shaded', () => {
+    const human = neutralHumanHeadRecipe();
+    const built = buildNormalizedHeadMesh(human);
+    const pos = built.geometry.getAttribute('position');
+    const nrm = built.geometry.getAttribute('normal');
+
+    let frontFaceCount = 0;
+    let minFrontNy = 1;
+    let chinUndersideCount = 0;
+    let minChinNy = 1;
+
+    for (let i = 0; i < pos.count; i++) {
+      const py = pos.getY(i);
+      const pz = pos.getZ(i);
+      const ny = nrm.getY(i);
+      if (pz > 0.55 && py > -0.72 && py < 0.55) {
+        frontFaceCount++;
+        if (ny < minFrontNy) minFrontNy = ny;
+      }
+      if (py < -0.92 && pz > 0.2) {
+        chinUndersideCount++;
+        if (ny < minChinNy) minChinNy = ny;
+      }
+    }
+
+    expect(frontFaceCount).toBeGreaterThan(20);
+    // Anterior face normals stay gently curved instead of dipping sharply downward on horizontal loops
+    expect(minFrontNy).toBeGreaterThan(-0.35);
+    // Chin underside still retains downward-facing shadow normals
+    expect(chinUndersideCount).toBeGreaterThan(0);
+    expect(minChinNy).toBeLessThan(-0.4);
+    built.geometry.dispose();
+  });
 });

@@ -1,4 +1,36 @@
-# Regular Human roadmap
+# Regular Human roadmap | Active from a64c110
+
+Rounds 1–3 completed with 69 tests passing at the checkpoint. Read [art direction](ART-DIRECTION.md) before visual work. Open WrenchGameSuite so the local references are visible. Run commands inside CharacterDojo. Paths below are relative to that repository.
+
+## Round 4 | Two parallel Neon Medium chats
+
+Use distinct Vite ports and separate capture folders. Record HEAD and the files already changed. Each chat owns only its listed files. Do not revert concurrent edits, commit, regenerate fixtures or run shared builds. If a shared change is needed, describe it for integration.
+
+### 4A | One illustrated human face
+
+> Read AGENTS.md and docs/ART-DIRECTION.md. Open the portrait, ink and retro references. Implement one opt-in illustrated face on the actual Regular Human in Step 2. Own src/engine/procedural/face.ts, new illustrated face helpers and tests in src/engine/face/, the procedural face enum in src/engine/schema/characterSchema.ts and the procedural selector in src/components/steps/Step2FaceMask.tsx. Use port 5183.
+>
+> Reuse the projected face path. Aim for relaxed almond eyes, tapered dark upper lids, visible irises and pupils, separate brows, a subtle nose accent and shaped lips with a restrained expression. Keep the shapes individually editable in code. Leave the skull, hair, body, shader, default preset and legacy face modes unchanged. Defer the full editor. Check depth overlap, symmetry and profile at multiple angles. Test selection, document round-trip and old modes. Show matched before/after front, three-quarter, profile and isometric views, including one with hair. Flag any shape issues requiring head changes.
+
+### 4B | Third-person preview
+
+> Read AGENTS.md and docs/ART-DIRECTION.md. Study the Trapt and Deception silver views. Own only src/components/Playtest.tsx and optional new playtest camera helper and test files beside it. Use port 5184. Add a reversible Isometric / Third-person switch. Keep isometric as the default. Frame the full character from behind using perspective, with room above the hair and below the feet. Allow orbit and reset. Keep movement camera-relative without chasing the character's turning angle.
+>
+> Switch views mid-walk without resetting position, animation or pause state. Verify keyboard, gamepad logic, resize and cleanup. Keep character, lighting, input bindings and scenes otherwise unchanged. Test camera math where practical. Show the same character and location in both modes at rest and walking. Report any occlusion. Leave proportions alone.
+
+## Round 5 | One integration chat after visual review
+
+> Read AGENTS.md and docs/ART-DIRECTION.md. Review 4A and 4B together. Select the illustrated face on a fresh Regular Human, save and reload through the UI, verify an older fixture and compare both cameras in motion. Check Noir and Painterly, close-up and gameplay, plus a return to isometric. Fix demonstrated regressions only. Run npm test, npm run build and npm run build:runtime. Report matched captures, cost changes, failures and anything unverified. Leave commits to the owner.
+
+## Following decisions
+
+1. If the face fails in profile, correct head planes first. If it works, expose eye contours and optional feature layers. Prove a second symbolic look on the same head.
+2. Compare current and taller adult proportions in the new camera. Then refine hands and wrists, knees and feet in separate passes. Assign one writer at a time to starters.ts.
+3. Trial the three palettes in the art direction guide. Review the rear neckline and hair highlights in motion. Keep gameplay work moving with the last accepted character.
+
+---
+
+## Archive | Completed rounds 1–3
 
 Start from checkpoint fda00fe or its successor. Use CharacterDojo as the workspace. Run two Neon Medium chats at a time. Paste one prompt per chat. Wait for both to finish before starting the next round. Paths are relative to CharacterDojo.
 
@@ -27,7 +59,3 @@ Read AGENTS.md. Edit only createRegularHumanPreset and its dedicated body helper
 ## Round 3 | One integration chat
 
 Read AGENTS.md. Review the four changes together. Compare a fresh Regular Human with docs/fixtures/regular-human-v1.character.json before updating any fixture. Check idle, walk, turn, save/reload and playtest in both looks. Fix only demonstrated integration regressions, preserving older saves. Run npm test, npm run build and npm run build:runtime. Show the assembled character and list remaining visual issues in priority order.
-
-## Next decision
-
-Review one walk cycle at gameplay size. Pick the most visible remaining issue among pelvis, hands and feet for the next isolated pass. Keep a playable build available for game work. Try a second hairstyle or body type once the first character holds up in motion.

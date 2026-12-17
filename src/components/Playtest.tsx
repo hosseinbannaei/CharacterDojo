@@ -1,22 +1,55 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { ArrowLeft, Pause, Play } from 'lucide-react';
+import { ArrowLeft, Pause, Play, RotateCcw } from 'lucide-react';
 import { GameShell } from 'wrench-gui';
 import type { CharacterProjectV1 } from '../engine/schema/characterSchema';
 import { createProceduralActor } from '../engine/procedural/runtime';
+import {
+  ISOMETRIC_CAMERA_OFFSET,
+  ISOMETRIC_TARGET_HEIGHT,
+  ISOMETRIC_VIEW_HEIGHT,
+  THIRD_PERSON_CONFIG,
+  computeCameraMovementBasis,
+  computeCameraRelativeTravel,
+  computeThirdPersonCameraPose,
+  createThirdPersonOrbitState,
+  orbitThirdPersonState,
+  resolveThirdPersonCameraObstruction,
+  type CameraObstacleSphere,
+  type PlaytestCameraMode,
+  type ThirdPersonOrbitState,
+} from './playtestCamera';
 
 export interface PlaytestProps { project: CharacterProjectV1; onExit: () => void; }
 
-/** Minimal playable isometric preview. Every generated Three resource is released on unmount. */
+/** Minimal playable arena with isometric and third-person cameras. Every generated Three resource is released on unmount. */
 export const Playtest: React.FC<PlaytestProps> = ({ project, onExit }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [paused, setPaused] = useState(false);
+  const [cameraMode, setCameraMode] = useState<PlaytestCameraMode>('isometric');
   const pauseRef = useRef(false);
+  const cameraModeRef = useRef<PlaytestCameraMode>('isometric');
+  const orbitRef = useRef<ThirdPersonOrbitState>(createThirdPersonOrbitState(0));
+  const rigRef = useRef<{ rootGroup: THREE.Object3D } | null>(null);
   const movement = useRef({ x: 0, z: 0, forward: false, back: false, left: false, right: false });
 
   const isDoll = Boolean(project.proceduralBody.guideRecipe?.dollArms);
 
   useEffect(() => { pauseRef.current = paused; }, [paused]);
+
+  const selectCameraMode = (nextMode: PlaytestCameraMode) => {
+    if (nextMode === 'third-person' && cameraModeRef.current !== 'third-person') {
+      const facing = rigRef.current?.rootGroup.rotation.y ?? 0;
+      orbitRef.current = createThirdPersonOrbitState(facing);
+    }
+    cameraModeRef.current = nextMode;
+    setCameraMode(nextMode);
+  };
+
+  const resetThirdPersonCamera = () => {
+    const facing = rigRef.current?.rootGroup.rotation.y ?? 0;
+    orbitRef.current = createThirdPersonOrbitState(facing);
+  };
 
   useEffect(() => {
     const host = hostRef.current;
@@ -24,14 +57,25 @@ export const Playtest: React.FC<PlaytestProps> = ({ project, onExit }) => {
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#10151b');
     scene.fog = new THREE.Fog('#10151b', 11, 27);
-    const camera = new THREE.OrthographicCamera(-4, 4, 4, -4, 0.1, 60);
-    const cameraOffset = new THREE.Vector3(6, 7, 7);
+    const orthoCamera = new THREE.OrthographicCamera(-4, 4, 4, -4, 0.1, 60);
+    const perspCamera = new THREE.PerspectiveCamera(
+      THIRD_PERSON_CONFIG.fov,
+      1,
+      THIRD_PERSON_CONFIG.near,
+      THIRD_PERSON_CONFIG.far,
+    );
+    const cameraOffset = new THREE.Vector3(
+      ISOMETRIC_CAMERA_OFFSET.x,
+      ISOMETRIC_CAMERA_OFFSET.y,
+      ISOMETRIC_CAMERA_OFFSET.z,
+    );
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.domElement.style.touchAction = 'none';
     host.appendChild(renderer.domElement);
 
     const hemi = new THREE.HemisphereLight(0xc8ddff, 0x26302e, 1.35);
@@ -67,14 +111,20 @@ export const Playtest: React.FC<PlaytestProps> = ({ project, onExit }) => {
 
     const rockMat = new THREE.MeshStandardMaterial({ color: '#424b45', roughness: 1, flatShading: true });
     const crystalMat = new THREE.MeshStandardMaterial({ color: '#51b8ad', emissive: '#1a736a', emissiveIntensity: 0.45, roughness: 0.52, flatShading: true });
+    const cameraObstacles: CameraObstacleSphere[] = [];
     for (let i = 0; i < 8; i++) {
-      const a = Math.PI * 2 * i / 8;
-      const x = Math.cos(a) * 3.05, z = Math.sin(a) * 3.05;
-      const rock = addMesh(new THREE.DodecahedronGeometry(0.42 + (i % 3) * 0.08, 0), rockMat, [x, 0.40, z]);
+      // Offset ring by PI/8 so rocks frame the -Z stone path symmetrically instead of blocking spawn sightlines.
+      const a = Math.PI * 2 * (i + 0.5) / 8;
+      const x = Math.cos(a) * 3.15, z = Math.sin(a) * 3.15;
+      const rockRadius = 0.42 + (i % 3) * 0.08;
+      const rock = addMesh(new THREE.DodecahedronGeometry(rockRadius, 0), rockMat, [x, 0.40, z]);
       rock.scale.set(1.2, 0.85 + (i % 2) * 0.25, 0.95);
+      cameraObstacles.push({ x, y: 0.45, z, radius: rockRadius * 1.2 });
       if (i % 2 === 0) {
-        const crystal = addMesh(new THREE.OctahedronGeometry(0.23, 0), crystalMat, [x * 0.84, 0.92, z * 0.84]);
+        const cx = x * 0.86, cz = z * 0.86;
+        const crystal = addMesh(new THREE.OctahedronGeometry(0.23, 0), crystalMat, [cx, 0.92, cz]);
         crystal.scale.y = 1.7;
+        cameraObstacles.push({ x: cx, y: 0.92, z: cz, radius: 0.44 });
       }
     }
     const grassMat = new THREE.MeshStandardMaterial({ color: '#586854', roughness: 1, flatShading: true });
@@ -86,12 +136,17 @@ export const Playtest: React.FC<PlaytestProps> = ({ project, onExit }) => {
 
     const character = createProceduralActor(project, 'sunlit_field');
     const rig = character.rig;
+    rigRef.current = rig;
+    orbitRef.current = createThirdPersonOrbitState(rig.rootGroup.rotation.y);
     scene.add(character.object);
 
     const dollAction = project.motion.activeState === 'melee' || project.motion.activeState === 'cast' ||
       project.motion.activeState === 'ranged' || project.motion.activeState === 'twitch'
       ? project.motion.activeState : 'ranged';
     let actionTime = 0;
+    let activePointerId: number | null = null;
+    let lastPointerX = 0;
+    let lastPointerY = 0;
     const keys = movement.current;
     const setKey = (event: KeyboardEvent, down: boolean) => {
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes((event.target as HTMLElement | null)?.tagName ?? '')) return;
@@ -110,22 +165,80 @@ export const Playtest: React.FC<PlaytestProps> = ({ project, onExit }) => {
     };
     const onDown = (event: KeyboardEvent) => setKey(event, true);
     const onUp = (event: KeyboardEvent) => setKey(event, false);
-    const clearKeys = () => { keys.forward = keys.back = keys.left = keys.right = false; };
-    window.addEventListener('keydown', onDown); window.addEventListener('keyup', onUp); window.addEventListener('blur', clearKeys);
+    const clearKeys = () => {
+      keys.forward = keys.back = keys.left = keys.right = false;
+      activePointerId = null;
+    };
+    const canvas = renderer.domElement;
+    const onPointerDown = (event: PointerEvent) => {
+      if (cameraModeRef.current !== 'third-person' || event.button !== 0) return;
+      activePointerId = event.pointerId;
+      lastPointerX = event.clientX;
+      lastPointerY = event.clientY;
+      canvas.setPointerCapture?.(event.pointerId);
+    };
+    const onPointerMove = (event: PointerEvent) => {
+      if (activePointerId !== event.pointerId || cameraModeRef.current !== 'third-person') return;
+      const dx = event.clientX - lastPointerX;
+      const dy = event.clientY - lastPointerY;
+      lastPointerX = event.clientX;
+      lastPointerY = event.clientY;
+      orbitRef.current = orbitThirdPersonState(
+        orbitRef.current,
+        -dx * THIRD_PERSON_CONFIG.pointerYawSpeed,
+        dy * THIRD_PERSON_CONFIG.pointerPitchSpeed,
+      );
+    };
+    const onPointerEnd = (event: PointerEvent) => {
+      if (activePointerId !== event.pointerId) return;
+      activePointerId = null;
+      if (canvas.hasPointerCapture?.(event.pointerId)) {
+        canvas.releasePointerCapture(event.pointerId);
+      }
+    };
+    const onWheel = (event: WheelEvent) => {
+      if (cameraModeRef.current !== 'third-person') return;
+      event.preventDefault();
+      orbitRef.current = orbitThirdPersonState(
+        orbitRef.current,
+        0,
+        0,
+        event.deltaY * THIRD_PERSON_CONFIG.wheelZoomSpeed,
+      );
+    };
+    const onDoubleClick = () => {
+      if (cameraModeRef.current !== 'third-person') return;
+      orbitRef.current = createThirdPersonOrbitState(rig.rootGroup.rotation.y);
+    };
+    window.addEventListener('keydown', onDown);
+    window.addEventListener('keyup', onUp);
+    window.addEventListener('blur', clearKeys);
+    canvas.addEventListener('pointerdown', onPointerDown);
+    canvas.addEventListener('pointermove', onPointerMove);
+    canvas.addEventListener('pointerup', onPointerEnd);
+    canvas.addEventListener('pointercancel', onPointerEnd);
+    canvas.addEventListener('wheel', onWheel, { passive: false });
+    canvas.addEventListener('dblclick', onDoubleClick);
 
     let width = 1, height = 1, raf = 0, previous = 0;
     const resize = () => {
-      const rect = host.getBoundingClientRect(); width = Math.max(1, rect.width); height = Math.max(1, rect.height);
+      const rect = host.getBoundingClientRect();
+      width = Math.max(1, rect.width);
+      height = Math.max(1, rect.height);
       renderer.setSize(width, height, false);
-      const aspect = width / height, view = 4.5;
-      camera.left = -view * aspect; camera.right = view * aspect; camera.top = view; camera.bottom = -view;
-      camera.updateProjectionMatrix();
+      const aspect = width / height;
+      const view = ISOMETRIC_VIEW_HEIGHT;
+      orthoCamera.left = -view * aspect;
+      orthoCamera.right = view * aspect;
+      orthoCamera.top = view;
+      orthoCamera.bottom = -view;
+      orthoCamera.updateProjectionMatrix();
+      perspCamera.aspect = aspect;
+      perspCamera.updateProjectionMatrix();
     };
     const observer = new ResizeObserver(resize); observer.observe(host); resize();
-    const screenRight = new THREE.Vector3(cameraOffset.z, 0, -cameraOffset.x).normalize();
-    const screenBack = new THREE.Vector3(cameraOffset.x, 0, cameraOffset.z).normalize();
-    const travel = new THREE.Vector3();
     let previousPause = false;
+    let previousReset = false;
     const animate = (now: number) => {
       raf = requestAnimationFrame(animate);
       const dt = Math.min(0.05, previous ? (now - previous) / 1000 : 0); previous = now;
@@ -133,16 +246,35 @@ export const Playtest: React.FC<PlaytestProps> = ({ project, onExit }) => {
       const gamepadPause = gamepad?.buttons[9]?.pressed ?? false;
       if (gamepadPause && !previousPause) setPaused((value) => !value);
       previousPause = gamepadPause;
+      const gamepadReset = gamepad?.buttons[11]?.pressed ?? false;
+      if (gamepadReset && !previousReset && cameraModeRef.current === 'third-person') {
+        orbitRef.current = createThirdPersonOrbitState(rig.rootGroup.rotation.y);
+      }
+      previousReset = gamepadReset;
+      if (cameraModeRef.current === 'third-person' && gamepad) {
+        const rightStickX = gamepad.axes[2] ?? 0;
+        const rightStickY = gamepad.axes[3] ?? 0;
+        const orbitX = Math.abs(rightStickX) > 0.17 ? rightStickX : 0;
+        const orbitY = Math.abs(rightStickY) > 0.17 ? rightStickY : 0;
+        if (orbitX !== 0 || orbitY !== 0) {
+          orbitRef.current = orbitThirdPersonState(
+            orbitRef.current,
+            -orbitX * THIRD_PERSON_CONFIG.gamepadOrbitSpeed * dt,
+            orbitY * THIRD_PERSON_CONFIG.gamepadOrbitSpeed * dt,
+          );
+        }
+      }
       if (!pauseRef.current) {
         const stickX = gamepad?.axes[0] ?? 0;
         const stickY = gamepad?.axes[1] ?? 0;
         const dx = Number(keys.right) - Number(keys.left) + (Math.abs(stickX) > 0.17 ? stickX : 0);
         const dz = Number(keys.back) - Number(keys.forward) + (Math.abs(stickY) > 0.17 ? stickY : 0);
-        travel.copy(screenRight).multiplyScalar(dx).addScaledVector(screenBack, dz);
-        const moving = travel.lengthSq() > 0;
+        const basis = computeCameraMovementBasis(cameraModeRef.current, orbitRef.current.yaw);
+        const travel = computeCameraRelativeTravel({ right: dx, back: dz }, basis);
+        const moving = travel.x * travel.x + travel.z * travel.z > 0;
         if (moving) {
-          travel.clampLength(0, 1);
-          rig.rootGroup.position.addScaledVector(travel, 2.65 * dt);
+          rig.rootGroup.position.x += travel.x * 2.65 * dt;
+          rig.rootGroup.position.z += travel.z * 2.65 * dt;
           const angle = Math.atan2(travel.x, travel.z);
           const difference = angle - rig.rootGroup.rotation.y;
           rig.rootGroup.rotation.y += Math.atan2(Math.sin(difference), Math.cos(difference)) * (1 - Math.exp(-10 * dt));
@@ -154,39 +286,98 @@ export const Playtest: React.FC<PlaytestProps> = ({ project, onExit }) => {
       const target = rig.rootGroup.position;
       ring.position.x = target.x;
       ring.position.z = target.z;
-      camera.position.copy(target).add(cameraOffset);
-      camera.lookAt(target.x, target.y + 0.95, target.z);
-      renderer.render(scene, camera);
+      if (cameraModeRef.current === 'third-person') {
+        const rawPose = computeThirdPersonCameraPose(target, orbitRef.current);
+        const pose = resolveThirdPersonCameraObstruction(rawPose, cameraObstacles);
+        perspCamera.position.set(pose.position.x, pose.position.y, pose.position.z);
+        perspCamera.lookAt(pose.lookAt.x, pose.lookAt.y, pose.lookAt.z);
+        renderer.render(scene, perspCamera);
+      } else {
+        orthoCamera.position.copy(target).add(cameraOffset);
+        orthoCamera.lookAt(target.x, target.y + ISOMETRIC_TARGET_HEIGHT, target.z);
+        renderer.render(scene, orthoCamera);
+      }
     };
     raf = requestAnimationFrame(animate);
 
     return () => {
       cancelAnimationFrame(raf); observer.disconnect();
-      window.removeEventListener('keydown', onDown); window.removeEventListener('keyup', onUp); window.removeEventListener('blur', clearKeys);
+      rigRef.current = null;
+      window.removeEventListener('keydown', onDown);
+      window.removeEventListener('keyup', onUp);
+      window.removeEventListener('blur', clearKeys);
+      canvas.removeEventListener('pointerdown', onPointerDown);
+      canvas.removeEventListener('pointermove', onPointerMove);
+      canvas.removeEventListener('pointerup', onPointerEnd);
+      canvas.removeEventListener('pointercancel', onPointerEnd);
+      canvas.removeEventListener('wheel', onWheel);
+      canvas.removeEventListener('dblclick', onDoubleClick);
       character.dispose();
       for (const { geometry, material } of resources) { geometry.dispose(); if (Array.isArray(material)) material.forEach(m => m.dispose()); else material.dispose(); }
       renderer.dispose(); renderer.domElement.remove();
     };
   }, [isDoll, project]);
 
+  const basePrompts = isDoll
+    ? 'WASD, arrows or left stick · F plays the Doll action · Esc / Start pauses'
+    : 'WASD, arrows or left stick · Esc / Start pauses';
+  const prompts = cameraMode === 'third-person'
+    ? `${basePrompts} · Drag or right stick orbits · Double-click or Reset frames behind`
+    : basePrompts;
+
   return (
     <GameShell className="fixed inset-0 z-50" worldLabel="Playable character scene"
       status={paused ? 'Paused' : project.name}
-      prompts={isDoll ? 'WASD, arrows or left stick · F plays the Doll action · Esc / Start pauses' : 'WASD, arrows or left stick · Esc / Start pauses'}
+      prompts={prompts}
       objective={<div className="flex w-full items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <button type="button" onClick={onExit} aria-label="Exit playtest" className="rounded-lg p-2 text-zinc-300 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400"><ArrowLeft size={18}/></button>
-          <div><h1 className="text-sm font-bold tracking-wide">Playtest</h1><p className="text-[11px] text-zinc-400">{project.name} · Isometric arena</p></div>
+          <div>
+            <h1 className="text-sm font-bold tracking-wide">Playtest</h1>
+            <p className="text-[11px] text-zinc-400">{project.name} · {cameraMode === 'third-person' ? 'Third-person preview' : 'Isometric arena'}</p>
+          </div>
         </div>
-        <div className="flex items-center gap-3">
-          <p className="hidden text-xs text-zinc-400 sm:block">Move with <kbd className="rounded border border-white/15 px-1.5 py-0.5 text-zinc-200">W A S D</kbd> or arrow keys</p>
+        <div className="flex items-center gap-2 sm:gap-3">
+          <p className="hidden text-xs text-zinc-400 lg:block">Move with <kbd className="rounded border border-white/15 px-1.5 py-0.5 text-zinc-200">W A S D</kbd> or arrow keys</p>
+          <div role="group" aria-label="Camera mode" className="flex items-center rounded-lg border border-white/15 bg-zinc-950/70 p-0.5">
+            <button
+              type="button"
+              onClick={() => selectCameraMode('isometric')}
+              aria-pressed={cameraMode === 'isometric'}
+              className={`rounded-md px-2.5 py-1.5 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400 ${
+                cameraMode === 'isometric' ? 'bg-amber-400 text-zinc-950' : 'text-zinc-300 hover:text-white'
+              }`}
+            >
+              Isometric
+            </button>
+            <button
+              type="button"
+              onClick={() => selectCameraMode('third-person')}
+              aria-pressed={cameraMode === 'third-person'}
+              className={`rounded-md px-2.5 py-1.5 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400 ${
+                cameraMode === 'third-person' ? 'bg-amber-400 text-zinc-950' : 'text-zinc-300 hover:text-white'
+              }`}
+            >
+              Third-person
+            </button>
+          </div>
+          {cameraMode === 'third-person' && (
+            <button
+              type="button"
+              onClick={resetThirdPersonCamera}
+              aria-label="Reset third-person camera"
+              className="flex items-center gap-1.5 rounded-lg border border-white/15 px-2.5 py-2 text-xs font-semibold text-zinc-200 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400"
+            >
+              <RotateCcw size={14} /> Reset
+            </button>
+          )}
           <button type="button" onClick={() => setPaused(value => !value)} aria-pressed={paused} className="flex items-center gap-2 rounded-lg border border-amber-300/30 bg-amber-400 px-3 py-2 text-xs font-bold text-zinc-950 hover:bg-amber-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">
             {paused ? <Play size={15}/> : <Pause size={15}/>} {paused ? 'Resume' : 'Pause'}
           </button>
           <button type="button" onClick={onExit} className="rounded-lg border border-white/15 px-3 py-2 text-xs font-semibold text-zinc-200 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400">Exit</button>
         </div>
       </div>}>
-      <div ref={hostRef} className="absolute inset-0">
+      <div ref={hostRef} className={`absolute inset-0 ${cameraMode === 'third-person' ? 'cursor-grab active:cursor-grabbing' : ''}`}>
         {paused && <div className="pointer-events-none absolute inset-0 z-[1] grid place-items-center bg-black/25"><span className="rounded-xl border border-white/15 bg-zinc-950/80 px-6 py-3 text-lg font-bold tracking-widest shadow-xl">PAUSED</span></div>}
       </div>
     </GameShell>
