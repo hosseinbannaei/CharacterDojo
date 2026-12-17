@@ -33,7 +33,9 @@ interface Viewport3DProps {
 const CAMERA_PRESETS: Record<Exclude<CameraPreset, 'hair'>, { pos: [number, number, number]; target: [number, number, number] }> = {
   isometric: { pos: [2.8, 3.3, 2.8], target: [0, 0.95, 0] },
   third_person: { pos: [0.45, 1.75, -2.5], target: [0, 1.15, 0.4] },
-  front: { pos: [0, 1.25, 3.2], target: [0, 1.08, 0] },
+  front: { pos: [0, 1.0, 3.3], target: [0, 0.95, 0] },
+  profile: { pos: [3.3, 1.0, 0], target: [0, 0.95, 0] },
+  three_quarter: { pos: [2.25, 1.15, 2.45], target: [0, 0.95, 0] },
 };
 
 export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
@@ -60,10 +62,12 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
   const transitionSource = useCharacterStore((s) => s.transitionSource);
   const transitionProgress = useCharacterStore((s) => s.transitionProgress);
   const showSkeleton = useCharacterStore((s) => s.showSkeleton);
+  const wireframeMode = useCharacterStore((s) => s.wireframeMode);
 
   const setCameraPreset = useCharacterStore((s) => s.setCameraPreset);
   const setLightingMode = useCharacterStore((s) => s.setLightingMode);
   const setShowSkeleton = useCharacterStore((s) => s.setShowSkeleton);
+  const setWireframeMode = useCharacterStore((s) => s.setWireframeMode);
   const silhouetteMode = lightingMode === 'silhouette';
 
   // Initialize Three.js Scene
@@ -146,10 +150,15 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
       const grooming = state.cameraPreset === 'hair';
 
       syncRigRestProportions(rig, state.project.proportions);
-      if (grooming || (state.appMode === 'assets' && state.assetPoseMode === 'a_pose')) {
+      if (grooming || state.lightingMode === 'neutral_clay' || (state.appMode === 'assets' && state.assetPoseMode === 'a_pose')) {
         resetRigToRest(rig);
       } else {
         evaluateProceduralMotion(rig, state.project.motion, t);
+      }
+      const baseElev = state.project.proceduralBody.rootElevation ?? 0;
+      if (baseElev > 0) {
+        const floatBob = state.lightingMode === 'neutral_clay' ? 0 : Math.sin(t * 2.0) * 0.045;
+        rig.bones.root.position.y = (baseElev + floatBob) / Math.max(0.5, state.project.proportions.height);
       }
       applyProportions(rig, state.project.proportions);
       proceduralRef.current?.update(Math.min(t - previousTime, 0.05));
@@ -262,6 +271,59 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
     }
     matBundleRef.current?.update(project.material, lightingMode);
   }, [lightingMode, project.material, cameraPreset]);
+
+  // Diagnostic wireframe & neutral-clay material overrides
+  useEffect(() => {
+    const rig = rigRef.current;
+    const bundle = matBundleRef.current;
+    if (!rig || !bundle) return;
+    const isClay = lightingMode === 'neutral_clay';
+    for (const mat of [bundle.primary, bundle.secondary, bundle.accent]) {
+      mat.wireframe = wireframeMode;
+    }
+    rig.rootGroup.traverse((child) => {
+      if (child.name === 'procedural_face') {
+        child.visible = !isClay;
+      }
+      if (!(child instanceof THREE.Mesh) || child.userData.isOutline) return;
+      const mats = Array.isArray(child.material) ? child.material : [child.material];
+      for (const m of mats) {
+        if (m && 'wireframe' in m) {
+          (m as THREE.Material & { wireframe: boolean }).wireframe = wireframeMode;
+        }
+        if (m instanceof THREE.ShaderMaterial) {
+          if (m.uniforms.uClayMode) {
+            m.uniforms.uClayMode.value = isClay ? 1.0 : 0.0;
+          }
+          if (m.uniforms.uPainterlyMode) {
+            m.uniforms.uPainterlyMode.value = project.material.preset === 'painterly_anime' ? 1.0 : 0.0;
+          }
+          if (isClay && m.uniforms.uLightDir) {
+            const p = VIEWPORT_LIGHTING_PRESETS.neutral_clay;
+            m.uniforms.uLightDir.value.set(...p.keyDir).normalize();
+            m.uniforms.uKeyColor.value.set(p.keyColor);
+            m.uniforms.uKeyIntensity.value = p.keyIntensity;
+            m.uniforms.uHemiSky.value.set(p.hemiSky);
+            m.uniforms.uHemiGround.value.set(p.hemiGround);
+            m.uniforms.uHemiIntensity.value = p.hemiIntensity;
+            if (m.uniforms.uToonBands) m.uniforms.uToonBands.value = 5;
+          }
+          if (isClay && m.uniforms.uBaseColor && m !== bundle.primary && m !== bundle.secondary && m !== bundle.accent) {
+            m.uniforms.uBaseColor.value.set('#b8bcc4');
+            if (m.uniforms.uMotifColorA) m.uniforms.uMotifColorA.value.set('#b8bcc4');
+            if (m.uniforms.uMotifColorB) m.uniforms.uMotifColorB.value.set('#aeb3bc');
+            if (m.uniforms.uRimIntensity) m.uniforms.uRimIntensity.value = 0.06;
+          }
+        }
+      }
+    });
+    const outlineVis = !isClay && !silhouetteMode && project.material.outlineWidth > 0.0005;
+    rig.rootGroup.traverse((child) => {
+      if (child instanceof THREE.Mesh && child.userData.isOutline) {
+        child.visible = outlineVis;
+      }
+    });
+  }, [wireframeMode, lightingMode, silhouetteMode, project]);
 
   // Update Face Mask
   useEffect(() => {
@@ -508,6 +570,8 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
               ['isometric', 'Isometric'],
               ['third_person', 'Follow'],
               ['front', 'Front'],
+              ['profile', 'Profile'],
+              ['three_quarter', '3/4'],
               ['hair', 'Hair'],
             ] as const
           ).map(([id, label]) => (
@@ -543,6 +607,18 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
             </button>
           ))}
         </div>
+
+        <button
+          onClick={() => setWireframeMode(!wireframeMode)}
+          title="Toggle Wireframe Topology"
+          className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+            wireframeMode
+              ? 'bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/40'
+              : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'
+          }`}
+        >
+          Wire
+        </button>
 
         <button
           onClick={() => setShowSkeleton(!showSkeleton)}

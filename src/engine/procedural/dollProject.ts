@@ -235,3 +235,29 @@ export function createDollVariantProject(
     motion: { ...base.motion, ...parsedOverrides.motion },
   });
 }
+
+/**
+ * Floating Doll preset: shorter stature on the Doll family, both legs intact,
+ * configurable arm gaps, and a non-destructive root elevation offset (separate from stature).
+ */
+export function createFloatingDollProject(options: CreateDollProjectOptions & { rootElevation?: number } = {}): CharacterProjectV1 {
+  const base = createDollProject({
+    id: options.id ?? 'floating_doll_v1',
+    name: options.name ?? 'Floating Doll',
+    seed: options.seed ?? 208,
+    proportions: { height: 0.84, headScale: 1.15, ...options.proportions },
+    dollArms: options.dollArms ?? {
+      L: { kind: 'round', gap: 0.08, angleDeg: -8 },
+      R: { kind: 'round', gap: 0.08, angleDeg: 8 },
+    },
+    hair: options.hair,
+    motion: options.motion ?? { activeState: 'idle' },
+  });
+  return CharacterProjectV1Schema.parse({
+    ...base,
+    proceduralBody: {
+      ...base.proceduralBody,
+      rootElevation: options.rootElevation ?? 0.24,
+    },
+  });
+}

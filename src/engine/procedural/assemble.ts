@@ -16,6 +16,7 @@ import { createProceduralFace } from './face';
 import { createFittedArmor } from './fittedWardrobe';
 import { createRuffleCostume } from './costume';
 import { createTwinTails } from './twinTails';
+import { compileWardrobeLayers } from './wardrobe';
 
 /** Build the same procedural character in the editor and game scene. Owns generated resources. */
 export function assembleProceduralCharacter(
@@ -128,13 +129,18 @@ export function assembleProceduralCharacter(
   const authoredHair = scalpFrame && proceduralBody.hairRecipe
     ? createHairRuntime(proceduralBody.hairRecipe, proceduralBody.detail === 'isometric' ? 'low' : 'high')
     : null;
-  if (authoredHair && scalpFrame) {
-    const headRest = computeBoneRestWorldPositions(project.proportions).head;
-    authoredHair.group.name = 'procedural_authored_hair';
-    authoredHair.group.position.copy(scalpFrame.center).sub(headRest);
-    authoredHair.group.scale.copy(scalpFrame.scale);
-    rig.bones.head.add(authoredHair.group);
-  }
+    if (authoredHair && scalpFrame) {
+      const headRest = computeBoneRestWorldPositions(project.proportions).head;
+      authoredHair.group.name = 'procedural_authored_hair';
+      authoredHair.group.position.copy(scalpFrame.center).sub(headRest);
+      authoredHair.group.scale.copy(scalpFrame.scale);
+      authoredHair.group.traverse((c) => {
+        if (c instanceof THREE.Mesh && c.material instanceof THREE.ShaderMaterial && c.material.uniforms.uPainterlyMode) {
+          c.material.uniforms.uPainterlyMode.value = project.material.preset === 'painterly_anime' ? 1.0 : 0.0;
+        }
+      });
+      rig.bones.head.add(authoredHair.group);
+    }
   const headForward = new THREE.Vector3();
   const headRotation = new THREE.Quaternion();
   let previousYaw: number | undefined;
@@ -171,6 +177,47 @@ export function assembleProceduralCharacter(
     rig.bones.hips.add(skirt);
     applyStylizedMaterialToObject(skirt, 'pelvis', bundle, project.material, silhouetteMode);
     meshes.push(skirt);
+  }
+  const wardrobeParts = compileWardrobeLayers(proceduralBody.wardrobe, proceduralBody, project.proportions);
+  for (const wPart of wardrobeParts) {
+    const wMesh = new THREE.SkinnedMesh(wPart.geometry);
+    wMesh.name = `wardrobe_${wPart.pieceId}`;
+    wMesh.frustumCulled = false;
+    wMesh.userData.wardrobeLayerId = wPart.layerId;
+    wMesh.userData.pieceId = wPart.pieceId;
+    wMesh.userData.wardrobeKind = wPart.kind;
+    wMesh.bind(rig.skeleton, rig.skinnedRoot.matrixWorld);
+    rig.skinnedRoot.add(wMesh);
+    if (silhouetteMode) {
+      wMesh.material = bundle.silhouette;
+    } else {
+      const wMat = createBodyMotifShader(wPart.motif, project.material);
+      const syncMat = () => {
+        const src = bundle.primary.uniforms;
+        wMat.uniforms.uLightDir.value.copy(src.uLightDir.value);
+        wMat.uniforms.uKeyColor.value.copy(src.uKeyColor.value);
+        wMat.uniforms.uKeyIntensity.value = src.uKeyIntensity.value;
+        wMat.uniforms.uHemiSky.value.copy(src.uHemiSky.value);
+        wMat.uniforms.uHemiGround.value.copy(src.uHemiGround.value);
+        wMat.uniforms.uHemiIntensity.value = src.uHemiIntensity.value;
+        wMat.uniforms.uRimBoost.value = src.uRimBoost.value;
+      };
+      syncMat();
+      wMat.userData.syncLighting = syncMat;
+      customMaterials.push(wMat);
+      wMesh.material = wMat;
+      wMesh.castShadow = true;
+      wMesh.receiveShadow = true;
+      if (project.material.outlineWidth > 0.0005) {
+        const outlineMesh = new THREE.SkinnedMesh(wMesh.geometry, bundle.outline);
+        outlineMesh.bind(wMesh.skeleton, wMesh.bindMatrix);
+        outlineMesh.frustumCulled = false;
+        outlineMesh.userData.isOutline = true;
+        wMesh.add(outlineMesh);
+        wMesh.userData.hasOutline = true;
+      }
+    }
+    meshes.push(wMesh);
   }
   const equipment = WEAPON_PRESETS.find(({ id }) => id === project.parts.weapon && id !== 'weapon/none');
   if (equipment && !dollArmModules) {

@@ -10,10 +10,11 @@ import {
   createCrimsonAcademyPreset,
   createJointedDollRecipe,
   createPlainFigureRecipe,
+  createRegularHumanPreset,
   rerollBodyRecipe,
 } from '../engine/body/starters';
 import type { DollArmSideConfig } from '../engine/body/recipe';
-import { createDollProject } from '../engine/procedural/dollProject';
+import { createDollProject, createFloatingDollProject } from '../engine/procedural/dollProject';
 import type { ProportionsConfig } from '../engine/schema/characterSchema';
 import { MATERIAL_PRESETS } from '../engine/shaders/noirToonMaterial';
 import { useCharacterStore } from '../store/useCharacterStore';
@@ -149,7 +150,24 @@ export function BodyAuthoringPanel() {
         <button
           type="button"
           onClick={() => {
-            updateBody({ topology: 'segmented', guideRecipe: createPlainFigureRecipe(), face: 'eyes', correction: undefined });
+            const human = createRegularHumanPreset();
+            updateProportions(human.proportions);
+            updateBody(human.proceduralBody);
+            updateMaterial(human.material);
+            updateFaceMask(human.faceMask);
+            setPart('weapon', human.parts.weapon ?? 'weapon/none');
+            updateMotion({ activeState: 'idle' });
+            setStatusMessage('Loaded Regular Human V1 (measured proportions + head + editable hair).');
+            setIsError(false);
+          }}
+          className="rounded border border-emerald-500/70 bg-emerald-950/50 px-2.5 py-1 font-semibold text-emerald-200 hover:bg-emerald-900/60"
+        >
+          Regular Human
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            updateBody({ topology: 'segmented', guideRecipe: createPlainFigureRecipe(), face: 'eyes', rootElevation: undefined, correction: undefined });
             setStatusMessage('Loaded Plain Figure starter.');
             setIsError(false);
           }}
@@ -160,7 +178,7 @@ export function BodyAuthoringPanel() {
         <button
           type="button"
           onClick={() => {
-            updateBody({ topology: 'segmented', guideRecipe: createJointedDollRecipe(), face: 'eyes', correction: undefined });
+            updateBody({ topology: 'segmented', guideRecipe: createJointedDollRecipe(), face: 'eyes', rootElevation: undefined, correction: undefined });
             setStatusMessage('Loaded Ball-Jointed Doll starter.');
             setIsError(false);
           }}
@@ -171,7 +189,7 @@ export function BodyAuthoringPanel() {
         <button
           type="button"
           onClick={() => {
-            updateBody({ topology: 'segmented', guideRecipe: createBrokenShadowRecipe(), face: 'grin', correction: undefined });
+            updateBody({ topology: 'segmented', guideRecipe: createBrokenShadowRecipe(), face: 'grin', rootElevation: undefined, correction: undefined });
             updateMaterial({ preset: 'arcane_rim', ...MATERIAL_PRESETS.arcane_rim, primaryColor: '#171522', secondaryColor: '#241e35' });
             updateMotion({ activeState: 'twitch' });
             setStatusMessage('Loaded Broken Shadow starter (grin + dark rim + twitch).');
@@ -180,24 +198,6 @@ export function BodyAuthoringPanel() {
           className="rounded border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-zinc-200 hover:border-amber-500/60"
         >
           Broken Shadow
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            const hero = createCrimsonAcademyPreset();
-            updateProportions(hero.proportions);
-            updateBody(hero.proceduralBody);
-            updateMaterial(hero.material);
-            updateFaceMask(hero.faceMask);
-            setPart('weapon', hero.parts.weapon ?? 'weapon/none');
-            updateMotion({ activeState: 'idle' });
-            setCameraPreset('front');
-            setStatusMessage('Loaded Crimson Academy (body + authored hair + outfit).');
-            setIsError(false);
-          }}
-          className="rounded border border-rose-500/70 bg-rose-950/50 px-2.5 py-1 font-semibold text-rose-200 hover:bg-rose-900/60"
-        >
-          Crimson Academy (Ref)
         </button>
         <button
           type="button"
@@ -211,6 +211,49 @@ export function BodyAuthoringPanel() {
         >
           Doll
         </button>
+        <button
+          type="button"
+          onClick={() => {
+            loadProject(createFloatingDollProject({ id: project.id }));
+            setCameraPreset('front');
+            setStatusMessage('Loaded Floating Doll (shorter stature + elevated root + arm gaps).');
+            setIsError(false);
+          }}
+          className="rounded border border-violet-500/70 bg-violet-950/50 px-2.5 py-1 font-semibold text-violet-200 hover:bg-violet-900/60"
+        >
+          Floating Doll
+        </button>
+        <div className="flex items-center gap-1 rounded border border-zinc-800 bg-zinc-950/70 px-1.5 py-0.5">
+          <span className="text-[10px] text-zinc-400">Look:</span>
+          <button
+            type="button"
+            aria-pressed={project.material.preset === 'noir_ps1'}
+            onClick={() => {
+              updateMaterial({
+                preset: 'noir_ps1',
+                ...MATERIAL_PRESETS.noir_ps1,
+                primaryColor: project.proceduralBody.guideRecipe?.id === 'plain_figure_v1' ? '#d8c2b6' : MATERIAL_PRESETS.noir_ps1.primaryColor,
+              });
+              setStatusMessage('Switched look to Noir PS1 (same model & outfit).');
+              setIsError(false);
+            }}
+            className="rounded px-2 py-0.5 text-[11px] text-zinc-300 aria-pressed:bg-zinc-700 aria-pressed:text-white"
+          >
+            Noir
+          </button>
+          <button
+            type="button"
+            aria-pressed={project.material.preset === 'painterly_anime'}
+            onClick={() => {
+              updateMaterial({ preset: 'painterly_anime', ...MATERIAL_PRESETS.painterly_anime });
+              setStatusMessage('Switched look to Painterly Anime (same model & outfit).');
+              setIsError(false);
+            }}
+            className="rounded px-2 py-0.5 text-[11px] text-zinc-300 aria-pressed:bg-amber-500/25 aria-pressed:text-amber-200"
+          >
+            Painterly Anime
+          </button>
+        </div>
         {activeRecipe && (
           <button
             type="button"

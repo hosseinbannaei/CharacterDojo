@@ -14,6 +14,7 @@ export {
   DollHairOverridesSchema,
   createDollProject,
   createDollVariantProject,
+  createFloatingDollProject,
 } from './dollProject';
 export type { DollVariantPreset, DollVariantOverrides, CreateDollProjectOptions } from './dollProject';
 
@@ -34,6 +35,11 @@ export function createProceduralActor(data: unknown, lighting?: ViewportLighting
       if (!Number.isFinite(delta) || delta < 0) return;
       elapsed += delta;
       evaluateProceduralMotion(rig, { ...project.motion, activeState: motion }, elapsed);
+      const baseElev = project.proceduralBody.rootElevation ?? 0;
+      if (baseElev > 0) {
+        const floatBob = Math.sin(elapsed * 2.0) * 0.045;
+        rig.bones.root.position.y = (baseElev + floatBob) / Math.max(0.5, project.proportions.height);
+      }
       actor.update(delta);
     },
     restartMotion() {

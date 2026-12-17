@@ -1,11 +1,20 @@
 import React, { useMemo, useState } from 'react';
 import { fitReferenceViews, type ReferenceFitProposal, type ReferenceView, type ReferenceViewKind } from '../engine/reference';
+import { detectPoseWithFallback, type PoseDetectionResult } from '../engine/reference/poseDetector';
 import { learnProportionPrior, type AuthorizedProportionExample, type LearnedPriorResult } from '../engine/reference/learnPrior';
 import { extractSilhouetteSlices } from '../engine/silhouette/silhouetteTo3D';
 import { estimateVioletAccent } from '../engine/reference/violetAccent';
 import { useCharacterStore } from '../store/useCharacterStore';
 
-type ViewAsset = { view: ReferenceView; preview: string; fileName: string; file: File; accent?: string; crop: { left: number; top: number; right: number; bottom: number } };
+type ViewAsset = {
+  view: ReferenceView;
+  preview: string;
+  fileName: string;
+  file: File;
+  accent?: string;
+  poseResult: PoseDetectionResult;
+  crop: { left: number; top: number; right: number; bottom: number };
+};
 type Props = { className?: string; sourceKind?: 'image' | 'generated-image' };
 
 const MAX_PIXELS = 30_000_000;
@@ -20,87 +29,95 @@ function analyzeImage(file: File, kind: ReferenceViewKind, crop: CropPct = WHOLE
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => {
-      try {
-        if (!img.naturalWidth || !img.naturalHeight || img.naturalWidth * img.naturalHeight > MAX_PIXELS) {
-          throw new Error('Image is empty or too large (maximum 30 megapixels).');
+      void (async () => {
+        try {
+          if (!img.naturalWidth || !img.naturalHeight || img.naturalWidth * img.naturalHeight > MAX_PIXELS) {
+            throw new Error('Image is empty or too large (maximum 30 megapixels).');
+          }
+          const scale = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+          const fullWidth = Math.max(1, Math.round(img.naturalWidth * scale));
+          const fullHeight = Math.max(1, Math.round(img.naturalHeight * scale));
+          const cropLeft = Math.floor(fullWidth * crop.left / 100);
+          const cropRight = Math.floor(fullWidth * crop.right / 100);
+          const cropTop = Math.floor(fullHeight * crop.top / 100);
+          const cropBottom = Math.floor(fullHeight * crop.bottom / 100);
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, cropRight - cropLeft);
+          canvas.height = Math.max(1, cropBottom - cropTop);
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          if (!ctx) throw new Error('Could not create an image analysis canvas.');
+          ctx.drawImage(img, cropLeft / scale, cropTop / scale, canvas.width / scale, canvas.height / scale, 0, 0, canvas.width, canvas.height);
+          const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const rgba = pixels.data;
+          const luma = (i: number) => (rgba[i] + rgba[i + 1] + rgba[i + 2]) / 3;
+          let bgTotal = 0; let bgN = 0;
+          const step = Math.max(1, Math.floor(Math.min(canvas.width, canvas.height) / 48));
+          for (let x = 0; x < canvas.width; x += step) {
+            for (const y of [0, canvas.height - 1]) { const i = (y * canvas.width + x) * 4; if (rgba[i + 3] > 16) { bgTotal += luma(i); bgN++; } }
+          }
+          for (let y = step; y < canvas.height; y += step) {
+            for (const x of [0, canvas.width - 1]) { const i = (y * canvas.width + x) * 4; if (rgba[i + 3] > 16) { bgTotal += luma(i); bgN++; } }
+          }
+          const bgLuma = bgN ? bgTotal / bgN : 255;
+          const transparentBg = bgN < 2;
+          const darkOnLight = bgLuma > 128;
+          const foreground = (x: number, y: number) => {
+            const i = (y * canvas.width + x) * 4;
+            if (rgba[i + 3] < 48) return false;
+            if (transparentBg) return true;
+            return darkOnLight ? luma(i) < bgLuma - 35 : luma(i) > bgLuma + 35;
+          };
+          const mask = ctx.createImageData(canvas.width, canvas.height);
+          let left = canvas.width; let right = -1; let top = canvas.height; let bottom = -1;
+          for (let y = 0; y < canvas.height; y++) for (let x = 0; x < canvas.width; x++) {
+            if (!foreground(x, y)) continue;
+            left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y);
+            const i = (y * canvas.width + x) * 4;
+            mask.data[i] = 255; mask.data[i + 1] = 255; mask.data[i + 2] = 255; mask.data[i + 3] = 255;
+          }
+          if (right <= left || bottom <= top) throw new Error('No clear foreground silhouette was found. Use a plain background or a transparent PNG.');
+          const box = { left, top, width: right - left + 1, height: bottom - top + 1 };
+          if (box.width < 12 || box.height < 24) {
+            throw new Error('Detected foreground is too small or occluded to estimate proportions safely. Prior project preserved.');
+          }
+          // Build an isolated silhouette preview and transparent everything outside the foreground mask.
+          const isolated = document.createElement('canvas'); isolated.width = canvas.width; isolated.height = canvas.height;
+          const ictx = isolated.getContext('2d'); if (!ictx) throw new Error('Could not create a preview canvas.');
+          const out = ictx.createImageData(canvas.width, canvas.height);
+          for (let y = top; y <= bottom; y++) for (let x = left; x <= right; x++) if (foreground(x, y)) {
+            const i = (y * canvas.width + x) * 4;
+            // Monochrome keeps the extracted boundary legible without implying material/color analysis.
+            out.data[i] = 228; out.data[i + 1] = 232; out.data[i + 2] = 239; out.data[i + 3] = 255;
+          }
+          ictx.putImageData(out, 0, 0);
+          const slices = extractSilhouetteSlices(mask, 48);
+          if (slices.length < 6) throw new Error('Insufficient silhouette evidence (fewer than 6 horizontal slices). Prior project preserved.');
+          const widths = STATIONS.flatMap((station) => {
+            const slice = slices.reduce((best, row) => Math.abs(row.yNorm - station) < Math.abs(best.yNorm - station) ? row : best, slices[0]);
+            const spans = slice.spans;
+            if (!spans.length) return [];
+            const xMin = Math.min(...spans.map((s) => s.xMin)); const xMax = Math.max(...spans.map((s) => s.xMax));
+            // convert normalized silhouette width back to image units, then normalize by body height
+            return [{ station, halfWidth: Math.max(0, (xMax - xMin) * box.width * 0.5 / box.height), confidence: spans.length > 2 ? 0.45 : 0.78 }];
+          });
+          const poseResult = await detectPoseWithFallback(canvas, box);
+          const view: ReferenceView = {
+            id: `${kind}-${file.name}`,
+            kind,
+            bodyBox: box,
+            landmarks: poseResult.landmarks,
+            widths,
+          };
+          resolve({ view, preview: isolated.toDataURL('image/png'), fileName: file.name, file,
+            poseResult,
+            accent: estimateVioletAccent(pixels, mask),
+            crop: { left: cropLeft, top: cropTop, right: cropRight, bottom: cropBottom } });
+        } catch (error) {
+          reject(error instanceof Error ? error : new Error('Could not read this image.'));
+        } finally {
+          URL.revokeObjectURL(url);
         }
-        const scale = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
-        const fullWidth = Math.max(1, Math.round(img.naturalWidth * scale));
-        const fullHeight = Math.max(1, Math.round(img.naturalHeight * scale));
-        const cropLeft = Math.floor(fullWidth * crop.left / 100);
-        const cropRight = Math.floor(fullWidth * crop.right / 100);
-        const cropTop = Math.floor(fullHeight * crop.top / 100);
-        const cropBottom = Math.floor(fullHeight * crop.bottom / 100);
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, cropRight - cropLeft);
-        canvas.height = Math.max(1, cropBottom - cropTop);
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        if (!ctx) throw new Error('Could not create an image analysis canvas.');
-        ctx.drawImage(img, cropLeft / scale, cropTop / scale, canvas.width / scale, canvas.height / scale, 0, 0, canvas.width, canvas.height);
-        const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        const rgba = pixels.data;
-        const luma = (i: number) => (rgba[i] + rgba[i + 1] + rgba[i + 2]) / 3;
-        let bgTotal = 0; let bgN = 0;
-        const step = Math.max(1, Math.floor(Math.min(canvas.width, canvas.height) / 48));
-        for (let x = 0; x < canvas.width; x += step) {
-          for (const y of [0, canvas.height - 1]) { const i = (y * canvas.width + x) * 4; if (rgba[i + 3] > 16) { bgTotal += luma(i); bgN++; } }
-        }
-        for (let y = step; y < canvas.height; y += step) {
-          for (const x of [0, canvas.width - 1]) { const i = (y * canvas.width + x) * 4; if (rgba[i + 3] > 16) { bgTotal += luma(i); bgN++; } }
-        }
-        const bgLuma = bgN ? bgTotal / bgN : 255;
-        const transparentBg = bgN < 2;
-        const darkOnLight = bgLuma > 128;
-        const foreground = (x: number, y: number) => {
-          const i = (y * canvas.width + x) * 4;
-          if (rgba[i + 3] < 48) return false;
-          if (transparentBg) return true;
-          return darkOnLight ? luma(i) < bgLuma - 35 : luma(i) > bgLuma + 35;
-        };
-        const mask = ctx.createImageData(canvas.width, canvas.height);
-        let left = canvas.width; let right = -1; let top = canvas.height; let bottom = -1;
-        for (let y = 0; y < canvas.height; y++) for (let x = 0; x < canvas.width; x++) {
-          if (!foreground(x, y)) continue;
-          left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = Math.max(bottom, y);
-          const i = (y * canvas.width + x) * 4;
-          mask.data[i] = 255; mask.data[i + 1] = 255; mask.data[i + 2] = 255; mask.data[i + 3] = 255;
-        }
-        if (right <= left || bottom <= top) throw new Error('No clear foreground silhouette was found. Use a plain background or a transparent PNG.');
-        const box = { left, top, width: right - left + 1, height: bottom - top + 1 };
-        // Build an isolated silhouette preview and transparent everything outside the foreground mask.
-        const isolated = document.createElement('canvas'); isolated.width = canvas.width; isolated.height = canvas.height;
-        const ictx = isolated.getContext('2d'); if (!ictx) throw new Error('Could not create a preview canvas.');
-        const out = ictx.createImageData(canvas.width, canvas.height);
-        for (let y = top; y <= bottom; y++) for (let x = left; x <= right; x++) if (foreground(x, y)) {
-          const i = (y * canvas.width + x) * 4;
-          // Monochrome keeps the extracted boundary legible without implying material/color analysis.
-          out.data[i] = 228; out.data[i + 1] = 232; out.data[i + 2] = 239; out.data[i + 3] = 255;
-        }
-        ictx.putImageData(out, 0, 0);
-        const slices = extractSilhouetteSlices(mask, 48);
-        if (!slices.length) throw new Error('The silhouette extractor could not find a usable body shape.');
-        const widths = STATIONS.flatMap((station) => {
-          const slice = slices.reduce((best, row) => Math.abs(row.yNorm - station) < Math.abs(best.yNorm - station) ? row : best, slices[0]);
-          const spans = slice.spans;
-          if (!spans.length) return [];
-          const xMin = Math.min(...spans.map((s) => s.xMin)); const xMax = Math.max(...spans.map((s) => s.xMax));
-          // convert normalized silhouette width back to image units, then normalize by body height
-          return [{ station, halfWidth: Math.max(0, (xMax - xMin) * box.width * 0.5 / box.height), confidence: spans.length > 2 ? 0.5 : 0.78 }];
-        });
-        const view: ReferenceView = {
-          id: `${kind}-${file.name}`,
-          kind,
-          bodyBox: box,
-          widths,
-        };
-        resolve({ view, preview: isolated.toDataURL('image/png'), fileName: file.name, file,
-          accent: estimateVioletAccent(pixels, mask),
-          crop: { left: cropLeft, top: cropTop, right: cropRight, bottom: cropBottom } });
-      } catch (error) {
-        reject(error instanceof Error ? error : new Error('Could not read this image.'));
-      } finally {
-        URL.revokeObjectURL(url);
-      }
+      })();
     };
     img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Image could not be decoded.')); };
     img.src = url;
@@ -108,11 +125,13 @@ function analyzeImage(file: File, kind: ReferenceViewKind, crop: CropPct = WHOLE
 }
 
 const FIELD_LABELS: Record<string, string> = {
-  shoulderWidth: 'Shoulder width', hipWidth: 'Hip width', torsoBulk: 'Torso bulk',
+  shoulderWidth: 'Shoulder width', hipWidth: 'Hip width', torsoBulk: 'Torso depth / bulk',
   headScale: 'Head scale', armThickness: 'Arm thickness', legThickness: 'Leg thickness',
+  torsoLength: 'Torso length', armLength: 'Arm length', legLength: 'Leg length',
 };
 
 export const ReferenceFitPanel: React.FC<Props> = ({ className = '', sourceKind = 'image' }) => {
+  const currentProportions = useCharacterStore((s) => s.project.proportions);
   const updateProportions = useCharacterStore((s) => s.updateProportions);
   const setBuildMode = useCharacterStore((s) => s.setBuildMode);
   const updateMaterial = useCharacterStore((s) => s.updateMaterial);
@@ -147,7 +166,7 @@ export const ReferenceFitPanel: React.FC<Props> = ({ className = '', sourceKind 
   const review = () => {
     try {
       setError(null);
-      const next = fitReferenceViews(views, { sourceKind, prior: learned?.prior });
+      const next = fitReferenceViews(views, { sourceKind, prior: learned?.prior, currentProportions });
       setAcceptedFields(Object.entries(next.fields)
         .filter(([, field]) => field && !field.inferred && field.confidence >= 0.65)
         .map(([key]) => key));
@@ -203,7 +222,15 @@ export const ReferenceFitPanel: React.FC<Props> = ({ className = '', sourceKind 
   );
 
   return <section className={`rounded-xl border border-white/10 bg-slate-900/60 p-4 ${className}`} aria-label="Reference fit authoring">
-    <div className="mb-3"><h3 className="text-sm font-bold text-white">Reference fit</h3><p className="mt-1 text-xs text-slate-400">Local image analysis proposes numeric proportions. Review each estimate before applying; no image is uploaded.</p></div>
+    <div className="mb-3">
+      <h3 className="text-sm font-bold text-white">Reference fit</h3>
+      <p className="mt-1 text-xs text-slate-400">Local image analysis proposes numeric proportions. Review each estimate before applying; no image or detector is stored in saved characters.</p>
+      {front && (
+        <p className="mt-1.5 rounded border border-sky-400/20 bg-sky-950/30 px-2 py-1 text-[11px] text-sky-200">
+          Detector: {front.poseResult.statusMessage}
+        </p>
+      )}
+    </div>
     <div className="grid gap-3 md:grid-cols-2">{viewCard('Front', front, 'front', setFront)}{viewCard('Side', side, 'side', setSide)}</div>
     {front?.accent && <button type="button" className="mt-2 flex items-center gap-2 rounded border border-zinc-700 px-2 py-1 text-xs text-zinc-200"
       onClick={() => {
@@ -257,22 +284,24 @@ export const ReferenceFitPanel: React.FC<Props> = ({ className = '', sourceKind 
         <p className="text-xs font-semibold text-amber-100">Proposal review</p>
         <p className="mt-1 text-[11px] text-slate-400">Select individual estimates. Hair, skirts, and tilted poses can inflate silhouette widths. Low-confidence estimates start unchecked.</p>
         <div className="mt-3 grid gap-1.5">
-          {Object.entries(proposal.fields).map(([key, field]) => field && <label key={key}
-            className="flex items-center justify-between gap-2 rounded bg-black/20 px-2 py-1.5 text-xs">
-            <span className="flex items-center gap-2 text-slate-300">
-              <input type="checkbox" checked={acceptedFields.includes(key)}
-                disabled={field.inferred && !(includeInferred
-                  && (learned?.holdoutEvaluation[key as keyof LearnedPriorResult['holdoutEvaluation']]?.improvement ?? 0) > 0)}
-                onChange={(event) => {
-                  const checked = event.currentTarget.checked;
-                  setAcceptedFields((current) => checked ? [...current, key] : current.filter((fieldKey) => fieldKey !== key));
-                }} />
-              {FIELD_LABELS[key] ?? key}
-            </span>
-            <span className={field.inferred ? 'text-slate-500' : 'font-mono text-emerald-200'}>
-              {field.value.toFixed(2)}× · {field.inferred ? 'inferred' : `${Math.round(field.confidence * 100)}% confidence`}
-            </span>
-          </label>)}
+          {Object.entries(proposal.fields).map(([key, field]) => field && <div key={key} className="rounded bg-black/20 px-2 py-1.5 text-xs">
+            <label className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-2 text-slate-300">
+                <input type="checkbox" checked={acceptedFields.includes(key)}
+                  disabled={field.inferred && !(includeInferred
+                    && (learned?.holdoutEvaluation[key as keyof LearnedPriorResult['holdoutEvaluation']]?.improvement ?? 0) > 0)}
+                  onChange={(event) => {
+                    const checked = event.currentTarget.checked;
+                    setAcceptedFields((current) => checked ? [...current, key] : current.filter((fieldKey) => fieldKey !== key));
+                  }} />
+                {FIELD_LABELS[key] ?? key}
+              </span>
+              <span className={field.inferred ? 'text-slate-500' : 'font-mono text-emerald-200'}>
+                {field.value.toFixed(2)}× · {field.inferred ? 'default (excluded)' : `${Math.round(field.confidence * 100)}% confidence`}
+              </span>
+            </label>
+            {field.excludedReason && <p className="mt-0.5 pl-5 text-[10px] text-amber-200/75">{field.excludedReason}</p>}
+          </div>)}
         </div>
       </div>
       {proposal.warnings.length > 0 && <ul className="list-disc space-y-1 pl-5 text-[11px] text-amber-200/80">{proposal.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>}

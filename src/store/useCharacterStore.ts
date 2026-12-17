@@ -61,7 +61,7 @@ export function getCoveredSlotOwners(
 export type AppMode = 'forge' | 'assets';
 export type AssetPoseMode = 'a_pose' | 'idle';
 export type WizardStep = 1 | 2 | 3 | 4 | 5;
-export type CameraPreset = 'isometric' | 'third_person' | 'front' | 'hair';
+export type CameraPreset = 'isometric' | 'third_person' | 'front' | 'profile' | 'three_quarter' | 'hair';
 
 export interface ArchetypePreset {
   id: string;
@@ -185,6 +185,7 @@ interface CharacterStore {
   cameraPreset: CameraPreset;
   lightingMode: ViewportLightingMode;
   showSkeleton: boolean;
+  wireframeMode: boolean;
   manifest: PartsManifest | null;
   silhouetteParts: ReconstructedParts | null;
   transitionSource: CharacterProjectV1 | null;
@@ -198,6 +199,7 @@ interface CharacterStore {
   setCameraPreset: (preset: CameraPreset) => void;
   setLightingMode: (mode: ViewportLightingMode) => void;
   setShowSkeleton: (v: boolean) => void;
+  setWireframeMode: (v: boolean) => void;
   setManifest: (m: PartsManifest) => void;
   setSilhouetteParts: (parts: ReconstructedParts | null) => void;
 
@@ -240,6 +242,7 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
   cameraPreset: 'isometric',
   lightingMode: 'dusk_arena',
   showSkeleton: false,
+  wireframeMode: false,
   manifest: null,
   silhouetteParts: null,
   transitionSource: null,
@@ -275,6 +278,7 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
   setCameraPreset: (cameraPreset) => set({ cameraPreset }),
   setLightingMode: (lightingMode) => set({ lightingMode }),
   setShowSkeleton: (showSkeleton) => set({ showSkeleton }),
+  setWireframeMode: (wireframeMode) => set({ wireframeMode }),
 
   updatePartMeta: (partId, patch) => {
     const manifest = get().manifest;

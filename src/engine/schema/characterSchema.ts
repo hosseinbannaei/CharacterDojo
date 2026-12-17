@@ -76,7 +76,7 @@ export const FaceMaskSchema = z.object({
 export type FaceMaskConfig = z.infer<typeof FaceMaskSchema>;
 
 export const MaterialStyleSchema = z.object({
-  preset: z.enum(['noir_ps1', 'dota_grim', 'arcane_rim', 'cel_sharp', 'bronze_knight']).default('noir_ps1'),
+  preset: z.enum(['noir_ps1', 'painterly_anime', 'dota_grim', 'arcane_rim', 'cel_sharp', 'bronze_knight']).default('noir_ps1'),
   primaryColor: z.string().default('#2b303b'),
   secondaryColor: z.string().default('#495264'),
   accentColor: z.string().default('#38bdf8'),
@@ -167,6 +167,39 @@ export const RuffleCostumeSchema = z.object({
   contrastGlove: z.boolean().default(true),
 });
 
+export const WardrobeLayerKindSchema = z.enum(['fitted_top', 'structured_skirt']);
+export type WardrobeLayerKind = z.infer<typeof WardrobeLayerKindSchema>;
+
+export const WardrobeLayerFitSchema = z.object({
+  clearance: z.number().finite().min(0.002).max(0.06).default(0.008),
+  thickness: z.number().finite().min(0.002).max(0.05).default(0.008),
+  length: z.number().finite().min(0.15).max(1.0).default(0.85),
+  flare: z.number().finite().min(0.05).max(0.6).default(0.28),
+  hipEase: z.number().finite().min(0.0).max(0.15).default(0.025),
+  waistOffset: z.number().finite().min(-0.12).max(0.12).default(0.0),
+  sleeveLength: z.number().finite().min(0.0).max(1.0).default(0.72),
+  neckline: z.number().finite().min(0.0).max(0.35).default(0.12),
+}).strict();
+
+export const WardrobeLayerStyleSchema = z.object({
+  primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).default('#f2ede4'),
+  secondaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).default('#d8cbb8'),
+  motif: z.enum(['solid', 'stripe', 'diamond']).default('solid'),
+  motifScale: z.number().finite().min(1).max(16).default(6),
+}).strict();
+
+export const WardrobeLayerSchema = z.object({
+  id: z.string().regex(/^[a-zA-Z0-9_.-]{1,48}$/),
+  name: z.string().min(1).max(48),
+  kind: WardrobeLayerKindSchema,
+  anchors: z.array(z.string()).min(1).max(10),
+  visible: z.boolean().default(true),
+  fit: WardrobeLayerFitSchema.default({}),
+  style: WardrobeLayerStyleSchema.default({}),
+}).strict();
+
+export type WardrobeLayer = z.infer<typeof WardrobeLayerSchema>;
+
 export const ProceduralBodySchema = z.object({
   version: z.literal(1).default(1),
   topology: z.enum(['segmented', 'continuous']).default('segmented'),
@@ -181,8 +214,10 @@ export const ProceduralBodySchema = z.object({
   hairSheen: z.number().finite().min(0).max(1).default(.6),
   fringeColor: z.string().regex(/^#[\da-f]{6}$/i).default('#e1dbea'),
   costume: RuffleCostumeSchema.optional(),
+  wardrobe: z.array(WardrobeLayerSchema).max(10).optional(),
   cape: z.boolean().default(false),
   armor: z.boolean().default(false),
+  rootElevation: z.number().finite().min(0).max(1.2).optional(),
   correction: ProceduralCorrectionSchema.optional(),
   guideRecipe: bodyGuideRecipeSchema.optional(),
   headRecipe: headRecipeSchema.optional(),

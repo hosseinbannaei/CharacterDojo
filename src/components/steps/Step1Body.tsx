@@ -12,6 +12,7 @@ import { ReferenceStylePanel } from '../ReferenceStylePanel';
 import { HairGroomPanel } from '../HairGroomPanel';
 import { BodyAuthoringPanel } from '../BodyAuthoringPanel';
 import { ModelWrapPanel } from '../ModelWrapPanel';
+import { WardrobePanel } from '../WardrobePanel';
 
 const BODY_SLOT_BOXES = [
   { id: 'head', label: 'Head' },
@@ -169,6 +170,7 @@ export const Step1Body: React.FC = () => {
 
       <ReferenceStylePanel />
       {project.buildMode === 'procedural' && <BodyAuthoringPanel />}
+      {project.buildMode === 'procedural' && <WardrobePanel />}
       {project.buildMode === 'procedural' && <HairGroomPanel />}
 
       {/* Quick Archetype Presets */}

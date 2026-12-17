@@ -72,6 +72,28 @@ export function createDollHairRecipe():HairRecipe {
     ],
   });
 }
+export function createRegularHumanHairRecipe():HairRecipe {
+  return hairRecipeSchema.parse({
+    version:1, scalp:'dojo-head-v1', id:'regular_human_bob_v1', seed:108,
+    coverage:{enabled:true,part:0.06,frontHem:0.32,backHem:-0.82,volume:1.22},
+    rimColor:'#d8c8bc',
+    rimStrength:0.35,
+    dynamics:{fixedGroups:[0,1],rearStiffness:34,rearDamping:8.0,rearImpulse:1.8},
+    guides:[
+      // Parted forehead bangs (matched to Jumper_06.Hair overhang)
+      {id:'rh_bang_c',root:{azimuth:2,elevation:68},points:[[0.0,-0.32,0.22],[0.03,-0.66,0.18]],section:'ribbon',width:0.32,thickness:0.46,taper:0.65,twist:0,form:'soft',group:0,color:'#d8bfa9',visible:true},
+      {id:'rh_bang_l',root:{azimuth:24,elevation:64},points:[[0.08,-0.34,0.20],[0.14,-0.70,0.16]],section:'ribbon',width:0.28,thickness:0.46,taper:0.65,twist:4,form:'soft',group:0,color:'#d8bfa9',visible:true},
+      {id:'rh_bang_r',root:{azimuth:-24,elevation:64},points:[[-0.08,-0.34,0.20],[-0.14,-0.70,0.16]],section:'ribbon',width:0.28,thickness:0.46,taper:0.65,twist:-4,form:'soft',group:0,color:'#d8bfa9',visible:true},
+      // Cheek-framing bob locks
+      {id:'rh_side_l',root:{azimuth:62,elevation:42},points:[[0.22,-0.55,0.12],[0.26,-1.18,0.10],[0.16,-1.68,0.14]],section:'lens',width:0.26,thickness:0.52,taper:0.65,twist:0,form:'soft',group:1,color:'#d2b7a0',visible:true},
+      {id:'rh_side_r',root:{azimuth:-62,elevation:42},points:[[-0.22,-0.55,0.12],[-0.26,-1.18,0.10],[-0.16,-1.68,0.14]],section:'lens',width:0.26,thickness:0.52,taper:0.65,twist:0,form:'soft',group:1,color:'#d2b7a0',visible:true},
+      // Layered rear bob mass tapering cleanly at nape
+      {id:'rh_back_l',root:{azimuth:118,elevation:38},points:[[0.24,-0.62,-0.12],[0.28,-1.28,-0.18],[0.18,-1.72,-0.08]],section:'lens',width:0.38,thickness:0.58,taper:0.62,twist:0,form:'soft',group:2,color:'#ccb098',visible:true},
+      {id:'rh_back_r',root:{azimuth:-118,elevation:38},points:[[-0.24,-0.62,-0.12],[-0.28,-1.28,-0.18],[-0.18,-1.72,-0.08]],section:'lens',width:0.38,thickness:0.58,taper:0.62,twist:0,form:'soft',group:2,color:'#ccb098',visible:true},
+      {id:'rh_back_c',root:{azimuth:180,elevation:36},points:[[0,-0.65,-0.18],[0,-1.32,-0.24],[0,-1.74,-0.14]],section:'lens',width:0.44,thickness:0.62,taper:0.60,twist:0,form:'soft',group:2,color:'#c6a990',visible:true},
+    ],
+  });
+}
 export function parseHairRecipe(json:string):HairRecipe {
   if(json.length>200000) throw new Error('Recipe exceeds the size limit');
   return hairRecipeSchema.parse(JSON.parse(json));

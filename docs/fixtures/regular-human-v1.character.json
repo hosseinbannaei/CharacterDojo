@@ -1,0 +1,3689 @@
+{
+  "format": "wrench.character",
+  "version": 1,
+  "compiler": "wrench.procedural.v1",
+  "units": "meters",
+  "project": {
+    "version": 1,
+    "id": "regular_human_v1",
+    "name": "Regular Human V1",
+    "skeleton": "canonical_19_v1",
+    "buildMode": "procedural",
+    "proceduralBody": {
+      "version": 1,
+      "topology": "segmented",
+      "detail": "isometric",
+      "profile": "neutral",
+      "face": "eyes",
+      "hair": "authored",
+      "hairRecipe": {
+        "version": 1,
+        "scalp": "dojo-head-v1",
+        "id": "regular_human_bob_v1",
+        "seed": 108,
+        "coverage": {
+          "enabled": true,
+          "part": 0.06,
+          "frontHem": 0.32,
+          "backHem": -0.82,
+          "volume": 1.22
+        },
+        "guides": [
+          {
+            "id": "rh_bang_c",
+            "root": {
+              "azimuth": 2,
+              "elevation": 68
+            },
+            "points": [
+              [
+                0,
+                -0.32,
+                0.22
+              ],
+              [
+                0.03,
+                -0.66,
+                0.18
+              ]
+            ],
+            "section": "ribbon",
+            "width": 0.32,
+            "thickness": 0.46,
+            "taper": 0.65,
+            "twist": 0,
+            "form": "soft",
+            "group": 0,
+            "color": "#d8bfa9",
+            "visible": true
+          },
+          {
+            "id": "rh_bang_l",
+            "root": {
+              "azimuth": 24,
+              "elevation": 64
+            },
+            "points": [
+              [
+                0.08,
+                -0.34,
+                0.2
+              ],
+              [
+                0.14,
+                -0.7,
+                0.16
+              ]
+            ],
+            "section": "ribbon",
+            "width": 0.28,
+            "thickness": 0.46,
+            "taper": 0.65,
+            "twist": 4,
+            "form": "soft",
+            "group": 0,
+            "color": "#d8bfa9",
+            "visible": true
+          },
+          {
+            "id": "rh_bang_r",
+            "root": {
+              "azimuth": -24,
+              "elevation": 64
+            },
+            "points": [
+              [
+                -0.08,
+                -0.34,
+                0.2
+              ],
+              [
+                -0.14,
+                -0.7,
+                0.16
+              ]
+            ],
+            "section": "ribbon",
+            "width": 0.28,
+            "thickness": 0.46,
+            "taper": 0.65,
+            "twist": -4,
+            "form": "soft",
+            "group": 0,
+            "color": "#d8bfa9",
+            "visible": true
+          },
+          {
+            "id": "rh_side_l",
+            "root": {
+              "azimuth": 62,
+              "elevation": 42
+            },
+            "points": [
+              [
+                0.22,
+                -0.55,
+                0.12
+              ],
+              [
+                0.26,
+                -1.18,
+                0.1
+              ],
+              [
+                0.16,
+                -1.68,
+                0.14
+              ]
+            ],
+            "section": "lens",
+            "width": 0.26,
+            "thickness": 0.52,
+            "taper": 0.65,
+            "twist": 0,
+            "form": "soft",
+            "group": 1,
+            "color": "#d2b7a0",
+            "visible": true
+          },
+          {
+            "id": "rh_side_r",
+            "root": {
+              "azimuth": -62,
+              "elevation": 42
+            },
+            "points": [
+              [
+                -0.22,
+                -0.55,
+                0.12
+              ],
+              [
+                -0.26,
+                -1.18,
+                0.1
+              ],
+              [
+                -0.16,
+                -1.68,
+                0.14
+              ]
+            ],
+            "section": "lens",
+            "width": 0.26,
+            "thickness": 0.52,
+            "taper": 0.65,
+            "twist": 0,
+            "form": "soft",
+            "group": 1,
+            "color": "#d2b7a0",
+            "visible": true
+          },
+          {
+            "id": "rh_back_l",
+            "root": {
+              "azimuth": 118,
+              "elevation": 38
+            },
+            "points": [
+              [
+                0.24,
+                -0.62,
+                -0.12
+              ],
+              [
+                0.28,
+                -1.28,
+                -0.18
+              ],
+              [
+                0.18,
+                -1.72,
+                -0.08
+              ]
+            ],
+            "section": "lens",
+            "width": 0.38,
+            "thickness": 0.58,
+            "taper": 0.62,
+            "twist": 0,
+            "form": "soft",
+            "group": 2,
+            "color": "#ccb098",
+            "visible": true
+          },
+          {
+            "id": "rh_back_r",
+            "root": {
+              "azimuth": -118,
+              "elevation": 38
+            },
+            "points": [
+              [
+                -0.24,
+                -0.62,
+                -0.12
+              ],
+              [
+                -0.28,
+                -1.28,
+                -0.18
+              ],
+              [
+                -0.18,
+                -1.72,
+                -0.08
+              ]
+            ],
+            "section": "lens",
+            "width": 0.38,
+            "thickness": 0.58,
+            "taper": 0.62,
+            "twist": 0,
+            "form": "soft",
+            "group": 2,
+            "color": "#ccb098",
+            "visible": true
+          },
+          {
+            "id": "rh_back_c",
+            "root": {
+              "azimuth": 180,
+              "elevation": 36
+            },
+            "points": [
+              [
+                0,
+                -0.65,
+                -0.18
+              ],
+              [
+                0,
+                -1.32,
+                -0.24
+              ],
+              [
+                0,
+                -1.74,
+                -0.14
+              ]
+            ],
+            "section": "lens",
+            "width": 0.44,
+            "thickness": 0.62,
+            "taper": 0.6,
+            "twist": 0,
+            "form": "soft",
+            "group": 2,
+            "color": "#c6a990",
+            "visible": true
+          }
+        ],
+        "rimColor": "#d8c8bc",
+        "rimStrength": 0.35,
+        "dynamics": {
+          "fixedGroups": [
+            0,
+            1
+          ],
+          "rearStiffness": 34,
+          "rearDamping": 8,
+          "rearImpulse": 1.8
+        }
+      },
+      "hairLength": 1,
+      "hairSpread": 1,
+      "hairFlow": 0.65,
+      "hairSheen": 0.6,
+      "fringeColor": "#e1dbea",
+      "wardrobe": [
+        {
+          "id": "v1_fitted_top",
+          "name": "Fitted Top",
+          "kind": "fitted_top",
+          "anchors": [
+            "chest",
+            "waist",
+            "shoulder.L",
+            "shoulder.R",
+            "upperArm.L",
+            "upperArm.R",
+            "lowerArm.L",
+            "lowerArm.R"
+          ],
+          "visible": true,
+          "fit": {
+            "clearance": 0.008,
+            "thickness": 0.008,
+            "length": 0.85,
+            "flare": 0.12,
+            "hipEase": 0.015,
+            "waistOffset": 0,
+            "sleeveLength": 0.72,
+            "neckline": 0.12
+          },
+          "style": {
+            "primaryColor": "#efe9df",
+            "secondaryColor": "#cfc1b2",
+            "motif": "solid",
+            "motifScale": 6
+          }
+        },
+        {
+          "id": "v1_structured_skirt",
+          "name": "Structured Skirt",
+          "kind": "structured_skirt",
+          "anchors": [
+            "pelvis",
+            "waist"
+          ],
+          "visible": true,
+          "fit": {
+            "clearance": 0.011,
+            "thickness": 0.009,
+            "length": 0.42,
+            "flare": 0.28,
+            "hipEase": 0.025,
+            "waistOffset": 0,
+            "sleeveLength": 0,
+            "neckline": 0
+          },
+          "style": {
+            "primaryColor": "#1c1f2b",
+            "secondaryColor": "#2e3447",
+            "motif": "stripe",
+            "motifScale": 10
+          }
+        }
+      ],
+      "cape": false,
+      "armor": false,
+      "guideRecipe": {
+        "version": 1,
+        "rig": "canonical_19_v1",
+        "id": "plain_figure_v1",
+        "starter": "plain",
+        "seed": 101,
+        "handMode": "open",
+        "footMode": "bare",
+        "regions": {
+          "shoulder.L": {
+            "id": "shoulder.L",
+            "profileId": "plain",
+            "diagonal": "auto",
+            "creaseAngleDeg": 44,
+            "capStart": "poleFree",
+            "capEnd": "poleFree",
+            "locked": false,
+            "sections": [
+              {
+                "id": "clavicle",
+                "t": 0,
+                "widthRatio": 0.78,
+                "depthRatio": 0.88,
+                "offsetU": 0,
+                "offsetV": 0,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": 0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": -0.3827
+                  }
+                ],
+                "creaseEdges": []
+              },
+              {
+                "id": "deltoid_peak",
+                "t": 0.56,
+                "widthRatio": 1.06,
+                "depthRatio": 0.98,
+                "offsetU": -0.04,
+                "offsetV": 0.02,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": 0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": -0.3827
+                  }
+                ],
+                "creaseEdges": []
+              },
+              {
+                "id": "deltoid_cap",
+                "t": 1,
+                "widthRatio": 0.94,
+                "depthRatio": 0.92,
+                "offsetU": 0,
+                "offsetV": 0,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": 0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": -0.3827
+                  }
+                ],
+                "creaseEdges": []
+              }
+            ],
+            "overlays": []
+          },
+          "upperArm.L": {
+            "id": "upperArm.L",
+            "profileId": "plain",
+            "diagonal": "auto",
+            "creaseAngleDeg": 40,
+            "capStart": "recessed",
+            "capEnd": "poleFree",
+            "locked": false,
+            "sections": [
+              {
+                "id": "proximal",
+                "t": 0,
+                "widthRatio": 0.94,
+                "depthRatio": 0.94,
+                "offsetU": 0,
+                "offsetV": 0,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": 0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": -0.3827
+                  }
+                ],
+                "creaseEdges": []
+              },
+              {
+                "id": "deltoid_insert",
+                "t": 0.28,
+                "widthRatio": 1.06,
+                "depthRatio": 1.02,
+                "offsetU": -0.05,
+                "offsetV": 0.04,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": 0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": -0.3827
+                  }
+                ],
+                "creaseEdges": []
+              },
+              {
+                "id": "bicep_mid",
+                "t": 0.65,
+                "widthRatio": 0.92,
+                "depthRatio": 0.96,
+                "offsetU": 0,
+                "offsetV": 0.03,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": 0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": -0.3827
+                  }
+                ],
+                "creaseEdges": []
+              },
+              {
+                "id": "elbow_top",
+                "t": 1,
+                "widthRatio": 0.88,
+                "depthRatio": 0.86,
+                "offsetU": 0,
+                "offsetV": -0.04,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": 0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": -0.3827
+                  }
+                ],
+                "creaseEdges": []
+              }
+            ],
+            "overlays": []
+          },
+          "lowerArm.L": {
+            "id": "lowerArm.L",
+            "profileId": "plain",
+            "diagonal": "auto",
+            "creaseAngleDeg": 42,
+            "capStart": "recessed",
+            "capEnd": "poleFree",
+            "locked": false,
+            "sections": [
+              {
+                "id": "elbow",
+                "t": 0,
+                "widthRatio": 0.96,
+                "depthRatio": 0.9,
+                "offsetU": 0,
+                "offsetV": -0.04,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": 0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": -0.3827
+                  }
+                ],
+                "creaseEdges": []
+              },
+              {
+                "id": "brachio",
+                "t": 0.22,
+                "widthRatio": 1.24,
+                "depthRatio": 1.06,
+                "offsetU": -0.1,
+                "offsetV": 0.04,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": 0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": -0.3827
+                  }
+                ],
+                "creaseEdges": []
+              },
+              {
+                "id": "forearm_taper",
+                "t": 0.7,
+                "widthRatio": 0.98,
+                "depthRatio": 0.88,
+                "offsetU": 0,
+                "offsetV": 0.02,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": 0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": -0.3827
+                  }
+                ],
+                "creaseEdges": []
+              },
+              {
+                "id": "wrist",
+                "t": 1,
+                "widthRatio": 0.82,
+                "depthRatio": 0.7,
+                "offsetU": 0,
+                "offsetV": 0,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": 0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": -0.3827
+                  }
+                ],
+                "creaseEdges": [
+                  1,
+                  5
+                ]
+              }
+            ],
+            "overlays": []
+          },
+          "hand.L": {
+            "id": "hand.L",
+            "profileId": "plain",
+            "diagonal": "auto",
+            "creaseAngleDeg": 32,
+            "capStart": "poleFree",
+            "capEnd": "poleFree",
+            "locked": false,
+            "sections": [
+              {
+                "id": "wrist_base",
+                "t": 0,
+                "widthRatio": 0.78,
+                "depthRatio": 0.7,
+                "offsetU": 0,
+                "offsetV": 0,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": 0.95,
+                    "y": 0.15
+                  },
+                  {
+                    "x": 0.52,
+                    "y": 0.88
+                  },
+                  {
+                    "x": -0.52,
+                    "y": 0.88
+                  },
+                  {
+                    "x": -0.95,
+                    "y": 0.15
+                  },
+                  {
+                    "x": -0.58,
+                    "y": -0.82
+                  },
+                  {
+                    "x": 0.58,
+                    "y": -0.82
+                  }
+                ],
+                "creaseEdges": [
+                  0,
+                  3
+                ]
+              },
+              {
+                "id": "knuckle_palm",
+                "t": 0.48,
+                "widthRatio": 1.06,
+                "depthRatio": 0.82,
+                "offsetU": 0,
+                "offsetV": 0.04,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": 0.95,
+                    "y": 0.15
+                  },
+                  {
+                    "x": 0.52,
+                    "y": 0.88
+                  },
+                  {
+                    "x": -0.52,
+                    "y": 0.88
+                  },
+                  {
+                    "x": -0.95,
+                    "y": 0.15
+                  },
+                  {
+                    "x": -0.58,
+                    "y": -0.82
+                  },
+                  {
+                    "x": 0.58,
+                    "y": -0.82
+                  }
+                ],
+                "creaseEdges": [
+                  0,
+                  3
+                ]
+              },
+              {
+                "id": "finger_tip",
+                "t": 1,
+                "widthRatio": 0.74,
+                "depthRatio": 0.52,
+                "offsetU": 0,
+                "offsetV": 0.06,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": 0.95,
+                    "y": 0.15
+                  },
+                  {
+                    "x": 0.52,
+                    "y": 0.88
+                  },
+                  {
+                    "x": -0.52,
+                    "y": 0.88
+                  },
+                  {
+                    "x": -0.95,
+                    "y": 0.15
+                  },
+                  {
+                    "x": -0.58,
+                    "y": -0.82
+                  },
+                  {
+                    "x": 0.58,
+                    "y": -0.82
+                  }
+                ],
+                "creaseEdges": [
+                  0,
+                  3
+                ]
+              }
+            ],
+            "overlays": []
+          },
+          "shoulder.R": {
+            "id": "shoulder.R",
+            "profileId": "plain",
+            "diagonal": "auto",
+            "creaseAngleDeg": 44,
+            "capStart": "poleFree",
+            "capEnd": "poleFree",
+            "locked": false,
+            "sections": [
+              {
+                "id": "clavicle",
+                "t": 0,
+                "widthRatio": 0.78,
+                "depthRatio": 0.88,
+                "offsetU": 0,
+                "offsetV": 0,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": -0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": 0.3827
+                  }
+                ],
+                "creaseEdges": []
+              },
+              {
+                "id": "deltoid_peak",
+                "t": 0.56,
+                "widthRatio": 1.06,
+                "depthRatio": 0.98,
+                "offsetU": 0.04,
+                "offsetV": 0.02,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": -0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": 0.3827
+                  }
+                ],
+                "creaseEdges": []
+              },
+              {
+                "id": "deltoid_cap",
+                "t": 1,
+                "widthRatio": 0.94,
+                "depthRatio": 0.92,
+                "offsetU": 0,
+                "offsetV": 0,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": -0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": 0.3827
+                  }
+                ],
+                "creaseEdges": []
+              }
+            ],
+            "overlays": []
+          },
+          "upperArm.R": {
+            "id": "upperArm.R",
+            "profileId": "plain",
+            "diagonal": "auto",
+            "creaseAngleDeg": 40,
+            "capStart": "recessed",
+            "capEnd": "poleFree",
+            "locked": false,
+            "sections": [
+              {
+                "id": "proximal",
+                "t": 0,
+                "widthRatio": 0.94,
+                "depthRatio": 0.94,
+                "offsetU": 0,
+                "offsetV": 0,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": -0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": 0.3827
+                  }
+                ],
+                "creaseEdges": []
+              },
+              {
+                "id": "deltoid_insert",
+                "t": 0.28,
+                "widthRatio": 1.06,
+                "depthRatio": 1.02,
+                "offsetU": 0.05,
+                "offsetV": 0.04,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": -0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": 0.3827
+                  }
+                ],
+                "creaseEdges": []
+              },
+              {
+                "id": "bicep_mid",
+                "t": 0.65,
+                "widthRatio": 0.92,
+                "depthRatio": 0.96,
+                "offsetU": 0,
+                "offsetV": 0.03,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": -0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": 0.3827
+                  }
+                ],
+                "creaseEdges": []
+              },
+              {
+                "id": "elbow_top",
+                "t": 1,
+                "widthRatio": 0.88,
+                "depthRatio": 0.86,
+                "offsetU": 0,
+                "offsetV": -0.04,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": -0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": 0.3827
+                  }
+                ],
+                "creaseEdges": []
+              }
+            ],
+            "overlays": []
+          },
+          "lowerArm.R": {
+            "id": "lowerArm.R",
+            "profileId": "plain",
+            "diagonal": "auto",
+            "creaseAngleDeg": 42,
+            "capStart": "recessed",
+            "capEnd": "poleFree",
+            "locked": false,
+            "sections": [
+              {
+                "id": "elbow",
+                "t": 0,
+                "widthRatio": 0.96,
+                "depthRatio": 0.9,
+                "offsetU": 0,
+                "offsetV": -0.04,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": -0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": 0.3827
+                  }
+                ],
+                "creaseEdges": []
+              },
+              {
+                "id": "brachio",
+                "t": 0.22,
+                "widthRatio": 1.24,
+                "depthRatio": 1.06,
+                "offsetU": 0.1,
+                "offsetV": 0.04,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": -0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": 0.3827
+                  }
+                ],
+                "creaseEdges": []
+              },
+              {
+                "id": "forearm_taper",
+                "t": 0.7,
+                "widthRatio": 0.98,
+                "depthRatio": 0.88,
+                "offsetU": 0,
+                "offsetV": 0.02,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": -0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": 0.3827
+                  }
+                ],
+                "creaseEdges": []
+              },
+              {
+                "id": "wrist",
+                "t": 1,
+                "widthRatio": 0.82,
+                "depthRatio": 0.7,
+                "offsetU": 0,
+                "offsetV": 0,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": -0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": 0.3827
+                  }
+                ],
+                "creaseEdges": [
+                  1,
+                  5
+                ]
+              }
+            ],
+            "overlays": []
+          },
+          "hand.R": {
+            "id": "hand.R",
+            "profileId": "plain",
+            "diagonal": "auto",
+            "creaseAngleDeg": 32,
+            "capStart": "poleFree",
+            "capEnd": "poleFree",
+            "locked": false,
+            "sections": [
+              {
+                "id": "wrist_base",
+                "t": 0,
+                "widthRatio": 0.78,
+                "depthRatio": 0.7,
+                "offsetU": 0,
+                "offsetV": 0,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": -0.58,
+                    "y": -0.82
+                  },
+                  {
+                    "x": 0.58,
+                    "y": -0.82
+                  },
+                  {
+                    "x": 0.95,
+                    "y": 0.15
+                  },
+                  {
+                    "x": 0.52,
+                    "y": 0.88
+                  },
+                  {
+                    "x": -0.52,
+                    "y": 0.88
+                  },
+                  {
+                    "x": -0.95,
+                    "y": 0.15
+                  }
+                ],
+                "creaseEdges": [
+                  0,
+                  3
+                ]
+              },
+              {
+                "id": "knuckle_palm",
+                "t": 0.48,
+                "widthRatio": 1.06,
+                "depthRatio": 0.82,
+                "offsetU": 0,
+                "offsetV": 0.04,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": -0.58,
+                    "y": -0.82
+                  },
+                  {
+                    "x": 0.58,
+                    "y": -0.82
+                  },
+                  {
+                    "x": 0.95,
+                    "y": 0.15
+                  },
+                  {
+                    "x": 0.52,
+                    "y": 0.88
+                  },
+                  {
+                    "x": -0.52,
+                    "y": 0.88
+                  },
+                  {
+                    "x": -0.95,
+                    "y": 0.15
+                  }
+                ],
+                "creaseEdges": [
+                  0,
+                  3
+                ]
+              },
+              {
+                "id": "finger_tip",
+                "t": 1,
+                "widthRatio": 0.74,
+                "depthRatio": 0.52,
+                "offsetU": 0,
+                "offsetV": 0.06,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": -0.58,
+                    "y": -0.82
+                  },
+                  {
+                    "x": 0.58,
+                    "y": -0.82
+                  },
+                  {
+                    "x": 0.95,
+                    "y": 0.15
+                  },
+                  {
+                    "x": 0.52,
+                    "y": 0.88
+                  },
+                  {
+                    "x": -0.52,
+                    "y": 0.88
+                  },
+                  {
+                    "x": -0.95,
+                    "y": 0.15
+                  }
+                ],
+                "creaseEdges": [
+                  0,
+                  3
+                ]
+              }
+            ],
+            "overlays": []
+          },
+          "pelvis": {
+            "id": "pelvis",
+            "profileId": "plain",
+            "diagonal": "auto",
+            "creaseAngleDeg": 38,
+            "capStart": "poleFree",
+            "capEnd": "poleFree",
+            "locked": false,
+            "sections": [
+              {
+                "id": "crotch",
+                "t": 0,
+                "widthRatio": 0.96,
+                "depthRatio": 0.78,
+                "offsetU": 0,
+                "offsetV": -0.04,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": 0.95,
+                    "y": 0.15
+                  },
+                  {
+                    "x": 0.52,
+                    "y": 0.88
+                  },
+                  {
+                    "x": -0.52,
+                    "y": 0.88
+                  },
+                  {
+                    "x": -0.95,
+                    "y": 0.15
+                  },
+                  {
+                    "x": -0.58,
+                    "y": -0.82
+                  },
+                  {
+                    "x": 0.58,
+                    "y": -0.82
+                  }
+                ],
+                "creaseEdges": []
+              },
+              {
+                "id": "seat_mid",
+                "t": 0.45,
+                "widthRatio": 1.28,
+                "depthRatio": 1.24,
+                "offsetU": 0,
+                "offsetV": -0.22,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": 0.95,
+                    "y": 0.15
+                  },
+                  {
+                    "x": 0.52,
+                    "y": 0.88
+                  },
+                  {
+                    "x": -0.52,
+                    "y": 0.88
+                  },
+                  {
+                    "x": -0.95,
+                    "y": 0.15
+                  },
+                  {
+                    "x": -0.58,
+                    "y": -0.82
+                  },
+                  {
+                    "x": 0.58,
+                    "y": -0.82
+                  }
+                ],
+                "creaseEdges": [
+                  0,
+                  3
+                ]
+              },
+              {
+                "id": "hip_crest",
+                "t": 1,
+                "widthRatio": 0.8,
+                "depthRatio": 0.86,
+                "offsetU": 0,
+                "offsetV": 0.02,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": 0.95,
+                    "y": 0.15
+                  },
+                  {
+                    "x": 0.52,
+                    "y": 0.88
+                  },
+                  {
+                    "x": -0.52,
+                    "y": 0.88
+                  },
+                  {
+                    "x": -0.95,
+                    "y": 0.15
+                  },
+                  {
+                    "x": -0.58,
+                    "y": -0.82
+                  },
+                  {
+                    "x": 0.58,
+                    "y": -0.82
+                  }
+                ],
+                "creaseEdges": []
+              }
+            ],
+            "overlays": []
+          },
+          "waist": {
+            "id": "waist",
+            "profileId": "plain",
+            "diagonal": "auto",
+            "creaseAngleDeg": 40,
+            "capStart": "poleFree",
+            "capEnd": "poleFree",
+            "locked": false,
+            "sections": [
+              {
+                "id": "lower_waist",
+                "t": 0,
+                "widthRatio": 0.88,
+                "depthRatio": 0.96,
+                "offsetU": 0,
+                "offsetV": 0,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": 0.96,
+                    "y": 0.35
+                  },
+                  {
+                    "x": 0.55,
+                    "y": 0.92
+                  },
+                  {
+                    "x": -0.55,
+                    "y": 0.92
+                  },
+                  {
+                    "x": -0.96,
+                    "y": 0.35
+                  },
+                  {
+                    "x": -0.55,
+                    "y": -0.55
+                  },
+                  {
+                    "x": 0,
+                    "y": -0.98
+                  },
+                  {
+                    "x": 0.55,
+                    "y": -0.55
+                  }
+                ],
+                "creaseEdges": []
+              },
+              {
+                "id": "navel_pinch",
+                "t": 0.45,
+                "widthRatio": 0.74,
+                "depthRatio": 0.92,
+                "offsetU": 0,
+                "offsetV": 0.06,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": 0.96,
+                    "y": 0.35
+                  },
+                  {
+                    "x": 0.55,
+                    "y": 0.92
+                  },
+                  {
+                    "x": -0.55,
+                    "y": 0.92
+                  },
+                  {
+                    "x": -0.96,
+                    "y": 0.35
+                  },
+                  {
+                    "x": -0.55,
+                    "y": -0.55
+                  },
+                  {
+                    "x": 0,
+                    "y": -0.98
+                  },
+                  {
+                    "x": 0.55,
+                    "y": -0.55
+                  }
+                ],
+                "creaseEdges": []
+              },
+              {
+                "id": "rib_base",
+                "t": 1,
+                "widthRatio": 0.7,
+                "depthRatio": 0.86,
+                "offsetU": 0,
+                "offsetV": 0.05,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": 0.96,
+                    "y": 0.35
+                  },
+                  {
+                    "x": 0.55,
+                    "y": 0.92
+                  },
+                  {
+                    "x": -0.55,
+                    "y": 0.92
+                  },
+                  {
+                    "x": -0.96,
+                    "y": 0.35
+                  },
+                  {
+                    "x": -0.55,
+                    "y": -0.55
+                  },
+                  {
+                    "x": 0,
+                    "y": -0.98
+                  },
+                  {
+                    "x": 0.55,
+                    "y": -0.55
+                  }
+                ],
+                "creaseEdges": []
+              }
+            ],
+            "overlays": []
+          },
+          "chest": {
+            "id": "chest",
+            "profileId": "plain",
+            "diagonal": "auto",
+            "creaseAngleDeg": 36,
+            "capStart": "poleFree",
+            "capEnd": "poleFree",
+            "locked": false,
+            "sections": [
+              {
+                "id": "rib_lower",
+                "t": 0,
+                "widthRatio": 0.7,
+                "depthRatio": 0.84,
+                "offsetU": 0,
+                "offsetV": 0.03,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": 0.96,
+                    "y": 0.35
+                  },
+                  {
+                    "x": 0.55,
+                    "y": 0.92
+                  },
+                  {
+                    "x": -0.55,
+                    "y": 0.92
+                  },
+                  {
+                    "x": -0.96,
+                    "y": 0.35
+                  },
+                  {
+                    "x": -0.55,
+                    "y": -0.55
+                  },
+                  {
+                    "x": 0,
+                    "y": -0.98
+                  },
+                  {
+                    "x": 0.55,
+                    "y": -0.55
+                  }
+                ],
+                "creaseEdges": [
+                  0,
+                  3
+                ]
+              },
+              {
+                "id": "sternum",
+                "t": 0.48,
+                "widthRatio": 1.1,
+                "depthRatio": 1.24,
+                "offsetU": 0,
+                "offsetV": 0.14,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": 0.96,
+                    "y": 0.35
+                  },
+                  {
+                    "x": 0.55,
+                    "y": 0.92
+                  },
+                  {
+                    "x": -0.55,
+                    "y": 0.92
+                  },
+                  {
+                    "x": -0.96,
+                    "y": 0.35
+                  },
+                  {
+                    "x": -0.55,
+                    "y": -0.55
+                  },
+                  {
+                    "x": 0,
+                    "y": -0.98
+                  },
+                  {
+                    "x": 0.55,
+                    "y": -0.55
+                  }
+                ],
+                "creaseEdges": [
+                  0,
+                  3
+                ]
+              },
+              {
+                "id": "clavicle_shelf",
+                "t": 0.76,
+                "widthRatio": 1.2,
+                "depthRatio": 1.04,
+                "offsetU": 0,
+                "offsetV": 0.02,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": 0.96,
+                    "y": 0.35
+                  },
+                  {
+                    "x": 0.55,
+                    "y": 0.92
+                  },
+                  {
+                    "x": -0.55,
+                    "y": 0.92
+                  },
+                  {
+                    "x": -0.96,
+                    "y": 0.35
+                  },
+                  {
+                    "x": -0.55,
+                    "y": -0.55
+                  },
+                  {
+                    "x": 0,
+                    "y": -0.98
+                  },
+                  {
+                    "x": 0.55,
+                    "y": -0.55
+                  }
+                ],
+                "creaseEdges": [
+                  0,
+                  3
+                ]
+              },
+              {
+                "id": "collar_top",
+                "t": 1,
+                "widthRatio": 0.78,
+                "depthRatio": 0.84,
+                "offsetU": 0,
+                "offsetV": -0.02,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": 0.96,
+                    "y": 0.35
+                  },
+                  {
+                    "x": 0.55,
+                    "y": 0.92
+                  },
+                  {
+                    "x": -0.55,
+                    "y": 0.92
+                  },
+                  {
+                    "x": -0.96,
+                    "y": 0.35
+                  },
+                  {
+                    "x": -0.55,
+                    "y": -0.55
+                  },
+                  {
+                    "x": 0,
+                    "y": -0.98
+                  },
+                  {
+                    "x": 0.55,
+                    "y": -0.55
+                  }
+                ],
+                "creaseEdges": []
+              }
+            ],
+            "overlays": []
+          },
+          "neck": {
+            "id": "neck",
+            "profileId": "plain",
+            "diagonal": "auto",
+            "creaseAngleDeg": 44,
+            "capStart": "poleFree",
+            "capEnd": "poleFree",
+            "locked": false,
+            "sections": [
+              {
+                "id": "clavicle_base",
+                "t": 0,
+                "widthRatio": 1.18,
+                "depthRatio": 1.08,
+                "offsetU": 0,
+                "offsetV": -0.04,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": 1,
+                    "y": 0
+                  },
+                  {
+                    "x": 0.5,
+                    "y": 0.866
+                  },
+                  {
+                    "x": -0.5,
+                    "y": 0.866
+                  },
+                  {
+                    "x": -1,
+                    "y": 0
+                  },
+                  {
+                    "x": -0.5,
+                    "y": -0.866
+                  },
+                  {
+                    "x": 0.5,
+                    "y": -0.866
+                  }
+                ],
+                "creaseEdges": []
+              },
+              {
+                "id": "neck_mid",
+                "t": 0.5,
+                "widthRatio": 0.94,
+                "depthRatio": 0.98,
+                "offsetU": 0,
+                "offsetV": -0.02,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": 1,
+                    "y": 0
+                  },
+                  {
+                    "x": 0.5,
+                    "y": 0.866
+                  },
+                  {
+                    "x": -0.5,
+                    "y": 0.866
+                  },
+                  {
+                    "x": -1,
+                    "y": 0
+                  },
+                  {
+                    "x": -0.5,
+                    "y": -0.866
+                  },
+                  {
+                    "x": 0.5,
+                    "y": -0.866
+                  }
+                ],
+                "creaseEdges": []
+              },
+              {
+                "id": "jaw_seat",
+                "t": 1,
+                "widthRatio": 0.88,
+                "depthRatio": 0.94,
+                "offsetU": 0,
+                "offsetV": -0.04,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": 1,
+                    "y": 0
+                  },
+                  {
+                    "x": 0.5,
+                    "y": 0.866
+                  },
+                  {
+                    "x": -0.5,
+                    "y": 0.866
+                  },
+                  {
+                    "x": -1,
+                    "y": 0
+                  },
+                  {
+                    "x": -0.5,
+                    "y": -0.866
+                  },
+                  {
+                    "x": 0.5,
+                    "y": -0.866
+                  }
+                ],
+                "creaseEdges": []
+              }
+            ],
+            "overlays": []
+          },
+          "upperLeg.L": {
+            "id": "upperLeg.L",
+            "profileId": "plain",
+            "diagonal": "auto",
+            "creaseAngleDeg": 40,
+            "capStart": "recessed",
+            "capEnd": "poleFree",
+            "locked": false,
+            "sections": [
+              {
+                "id": "hip_root",
+                "t": 0,
+                "widthRatio": 0.94,
+                "depthRatio": 0.98,
+                "offsetU": 0,
+                "offsetV": -0.04,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": 0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": -0.3827
+                  }
+                ],
+                "creaseEdges": []
+              },
+              {
+                "id": "quad_peak",
+                "t": 0.3,
+                "widthRatio": 1.08,
+                "depthRatio": 1.1,
+                "offsetU": -0.04,
+                "offsetV": 0.1,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": 0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": -0.3827
+                  }
+                ],
+                "creaseEdges": []
+              },
+              {
+                "id": "patella_top",
+                "t": 0.82,
+                "widthRatio": 0.88,
+                "depthRatio": 0.94,
+                "offsetU": 0,
+                "offsetV": 0.06,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": 0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": -0.3827
+                  }
+                ],
+                "creaseEdges": []
+              },
+              {
+                "id": "knee_hinge",
+                "t": 1,
+                "widthRatio": 0.84,
+                "depthRatio": 0.88,
+                "offsetU": 0,
+                "offsetV": -0.02,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": 0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": -0.3827
+                  }
+                ],
+                "creaseEdges": []
+              }
+            ],
+            "overlays": []
+          },
+          "lowerLeg.L": {
+            "id": "lowerLeg.L",
+            "profileId": "plain",
+            "diagonal": "auto",
+            "creaseAngleDeg": 38,
+            "capStart": "recessed",
+            "capEnd": "poleFree",
+            "locked": false,
+            "sections": [
+              {
+                "id": "knee_top",
+                "t": 0,
+                "widthRatio": 0.92,
+                "depthRatio": 0.94,
+                "offsetU": 0,
+                "offsetV": 0.02,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": 0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": -0.3827
+                  }
+                ],
+                "creaseEdges": []
+              },
+              {
+                "id": "calf_bloom",
+                "t": 0.32,
+                "widthRatio": 1.12,
+                "depthRatio": 1.22,
+                "offsetU": 0,
+                "offsetV": -0.28,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": 0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": -0.3827
+                  }
+                ],
+                "creaseEdges": [
+                  2,
+                  6
+                ]
+              },
+              {
+                "id": "achilles",
+                "t": 0.78,
+                "widthRatio": 0.86,
+                "depthRatio": 0.92,
+                "offsetU": 0,
+                "offsetV": -0.08,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": 0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": -0.3827
+                  }
+                ],
+                "creaseEdges": []
+              },
+              {
+                "id": "ankle",
+                "t": 1,
+                "widthRatio": 0.8,
+                "depthRatio": 0.86,
+                "offsetU": -0.03,
+                "offsetV": 0,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": 0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": -0.3827
+                  }
+                ],
+                "creaseEdges": []
+              }
+            ],
+            "overlays": []
+          },
+          "foot.L": {
+            "id": "foot.L",
+            "profileId": "plain",
+            "diagonal": "auto",
+            "creaseAngleDeg": 28,
+            "capStart": "poleFree",
+            "capEnd": "poleFree",
+            "locked": false,
+            "sections": [
+              {
+                "id": "heel",
+                "t": 0,
+                "widthRatio": 0.78,
+                "depthRatio": 0.86,
+                "offsetU": 0,
+                "offsetV": 0.04,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": 0.92,
+                    "y": -0.35
+                  },
+                  {
+                    "x": 0.65,
+                    "y": 0.72
+                  },
+                  {
+                    "x": 0,
+                    "y": 0.98
+                  },
+                  {
+                    "x": -0.65,
+                    "y": 0.72
+                  },
+                  {
+                    "x": -0.92,
+                    "y": -0.35
+                  },
+                  {
+                    "x": -0.78,
+                    "y": -0.92
+                  },
+                  {
+                    "x": 0,
+                    "y": -0.95
+                  },
+                  {
+                    "x": 0.78,
+                    "y": -0.92
+                  }
+                ],
+                "creaseEdges": [
+                  4,
+                  7
+                ]
+              },
+              {
+                "id": "arch",
+                "t": 0.35,
+                "widthRatio": 0.84,
+                "depthRatio": 0.9,
+                "offsetU": 0,
+                "offsetV": 0.02,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": 0.92,
+                    "y": -0.35
+                  },
+                  {
+                    "x": 0.65,
+                    "y": 0.72
+                  },
+                  {
+                    "x": 0,
+                    "y": 0.98
+                  },
+                  {
+                    "x": -0.65,
+                    "y": 0.72
+                  },
+                  {
+                    "x": -0.92,
+                    "y": -0.35
+                  },
+                  {
+                    "x": -0.78,
+                    "y": -0.92
+                  },
+                  {
+                    "x": 0,
+                    "y": -0.95
+                  },
+                  {
+                    "x": 0.78,
+                    "y": -0.92
+                  }
+                ],
+                "creaseEdges": [
+                  4,
+                  7
+                ]
+              },
+              {
+                "id": "ball",
+                "t": 0.72,
+                "widthRatio": 1.04,
+                "depthRatio": 0.72,
+                "offsetU": 0,
+                "offsetV": -0.08,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": 0.92,
+                    "y": -0.35
+                  },
+                  {
+                    "x": 0.65,
+                    "y": 0.72
+                  },
+                  {
+                    "x": 0,
+                    "y": 0.98
+                  },
+                  {
+                    "x": -0.65,
+                    "y": 0.72
+                  },
+                  {
+                    "x": -0.92,
+                    "y": -0.35
+                  },
+                  {
+                    "x": -0.78,
+                    "y": -0.92
+                  },
+                  {
+                    "x": 0,
+                    "y": -0.95
+                  },
+                  {
+                    "x": 0.78,
+                    "y": -0.92
+                  }
+                ],
+                "creaseEdges": [
+                  4,
+                  7
+                ]
+              },
+              {
+                "id": "toe",
+                "t": 1,
+                "widthRatio": 0.74,
+                "depthRatio": 0.48,
+                "offsetU": 0,
+                "offsetV": -0.14,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": 0.92,
+                    "y": -0.35
+                  },
+                  {
+                    "x": 0.65,
+                    "y": 0.72
+                  },
+                  {
+                    "x": 0,
+                    "y": 0.98
+                  },
+                  {
+                    "x": -0.65,
+                    "y": 0.72
+                  },
+                  {
+                    "x": -0.92,
+                    "y": -0.35
+                  },
+                  {
+                    "x": -0.78,
+                    "y": -0.92
+                  },
+                  {
+                    "x": 0,
+                    "y": -0.95
+                  },
+                  {
+                    "x": 0.78,
+                    "y": -0.92
+                  }
+                ],
+                "creaseEdges": [
+                  4,
+                  7
+                ]
+              }
+            ],
+            "overlays": []
+          },
+          "upperLeg.R": {
+            "id": "upperLeg.R",
+            "profileId": "plain",
+            "diagonal": "auto",
+            "creaseAngleDeg": 40,
+            "capStart": "recessed",
+            "capEnd": "poleFree",
+            "locked": false,
+            "sections": [
+              {
+                "id": "hip_root",
+                "t": 0,
+                "widthRatio": 0.94,
+                "depthRatio": 0.98,
+                "offsetU": 0,
+                "offsetV": -0.04,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": -0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": 0.3827
+                  }
+                ],
+                "creaseEdges": []
+              },
+              {
+                "id": "quad_peak",
+                "t": 0.3,
+                "widthRatio": 1.08,
+                "depthRatio": 1.1,
+                "offsetU": 0.04,
+                "offsetV": 0.1,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": -0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": 0.3827
+                  }
+                ],
+                "creaseEdges": []
+              },
+              {
+                "id": "patella_top",
+                "t": 0.82,
+                "widthRatio": 0.88,
+                "depthRatio": 0.94,
+                "offsetU": 0,
+                "offsetV": 0.06,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": -0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": 0.3827
+                  }
+                ],
+                "creaseEdges": []
+              },
+              {
+                "id": "knee_hinge",
+                "t": 1,
+                "widthRatio": 0.84,
+                "depthRatio": 0.88,
+                "offsetU": 0,
+                "offsetV": -0.02,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": -0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": 0.3827
+                  }
+                ],
+                "creaseEdges": []
+              }
+            ],
+            "overlays": []
+          },
+          "lowerLeg.R": {
+            "id": "lowerLeg.R",
+            "profileId": "plain",
+            "diagonal": "auto",
+            "creaseAngleDeg": 38,
+            "capStart": "recessed",
+            "capEnd": "poleFree",
+            "locked": false,
+            "sections": [
+              {
+                "id": "knee_top",
+                "t": 0,
+                "widthRatio": 0.92,
+                "depthRatio": 0.94,
+                "offsetU": 0,
+                "offsetV": 0.02,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": -0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": 0.3827
+                  }
+                ],
+                "creaseEdges": []
+              },
+              {
+                "id": "calf_bloom",
+                "t": 0.32,
+                "widthRatio": 1.12,
+                "depthRatio": 1.22,
+                "offsetU": 0,
+                "offsetV": -0.28,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": -0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": 0.3827
+                  }
+                ],
+                "creaseEdges": [
+                  2,
+                  6
+                ]
+              },
+              {
+                "id": "achilles",
+                "t": 0.78,
+                "widthRatio": 0.86,
+                "depthRatio": 0.92,
+                "offsetU": 0,
+                "offsetV": -0.08,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": -0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": 0.3827
+                  }
+                ],
+                "creaseEdges": []
+              },
+              {
+                "id": "ankle",
+                "t": 1,
+                "widthRatio": 0.8,
+                "depthRatio": 0.86,
+                "offsetU": 0.03,
+                "offsetV": 0,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": -0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": -0.9239
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": -0.3827
+                  },
+                  {
+                    "x": 0.9239,
+                    "y": 0.3827
+                  },
+                  {
+                    "x": 0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.3827,
+                    "y": 0.9239
+                  },
+                  {
+                    "x": -0.9239,
+                    "y": 0.3827
+                  }
+                ],
+                "creaseEdges": []
+              }
+            ],
+            "overlays": []
+          },
+          "foot.R": {
+            "id": "foot.R",
+            "profileId": "plain",
+            "diagonal": "auto",
+            "creaseAngleDeg": 28,
+            "capStart": "poleFree",
+            "capEnd": "poleFree",
+            "locked": false,
+            "sections": [
+              {
+                "id": "heel",
+                "t": 0,
+                "widthRatio": 0.78,
+                "depthRatio": 0.86,
+                "offsetU": 0,
+                "offsetV": 0.04,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": -0.78,
+                    "y": -0.92
+                  },
+                  {
+                    "x": 0,
+                    "y": -0.95
+                  },
+                  {
+                    "x": 0.78,
+                    "y": -0.92
+                  },
+                  {
+                    "x": 0.92,
+                    "y": -0.35
+                  },
+                  {
+                    "x": 0.65,
+                    "y": 0.72
+                  },
+                  {
+                    "x": 0,
+                    "y": 0.98
+                  },
+                  {
+                    "x": -0.65,
+                    "y": 0.72
+                  },
+                  {
+                    "x": -0.92,
+                    "y": -0.35
+                  }
+                ],
+                "creaseEdges": [
+                  4,
+                  7
+                ]
+              },
+              {
+                "id": "arch",
+                "t": 0.35,
+                "widthRatio": 0.84,
+                "depthRatio": 0.9,
+                "offsetU": 0,
+                "offsetV": 0.02,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": -0.78,
+                    "y": -0.92
+                  },
+                  {
+                    "x": 0,
+                    "y": -0.95
+                  },
+                  {
+                    "x": 0.78,
+                    "y": -0.92
+                  },
+                  {
+                    "x": 0.92,
+                    "y": -0.35
+                  },
+                  {
+                    "x": 0.65,
+                    "y": 0.72
+                  },
+                  {
+                    "x": 0,
+                    "y": 0.98
+                  },
+                  {
+                    "x": -0.65,
+                    "y": 0.72
+                  },
+                  {
+                    "x": -0.92,
+                    "y": -0.35
+                  }
+                ],
+                "creaseEdges": [
+                  4,
+                  7
+                ]
+              },
+              {
+                "id": "ball",
+                "t": 0.72,
+                "widthRatio": 1.04,
+                "depthRatio": 0.72,
+                "offsetU": 0,
+                "offsetV": -0.08,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": -0.78,
+                    "y": -0.92
+                  },
+                  {
+                    "x": 0,
+                    "y": -0.95
+                  },
+                  {
+                    "x": 0.78,
+                    "y": -0.92
+                  },
+                  {
+                    "x": 0.92,
+                    "y": -0.35
+                  },
+                  {
+                    "x": 0.65,
+                    "y": 0.72
+                  },
+                  {
+                    "x": 0,
+                    "y": 0.98
+                  },
+                  {
+                    "x": -0.65,
+                    "y": 0.72
+                  },
+                  {
+                    "x": -0.92,
+                    "y": -0.35
+                  }
+                ],
+                "creaseEdges": [
+                  4,
+                  7
+                ]
+              },
+              {
+                "id": "toe",
+                "t": 1,
+                "widthRatio": 0.74,
+                "depthRatio": 0.48,
+                "offsetU": 0,
+                "offsetV": -0.14,
+                "rollDeg": 0,
+                "bevel": 0,
+                "polygon": [
+                  {
+                    "x": -0.78,
+                    "y": -0.92
+                  },
+                  {
+                    "x": 0,
+                    "y": -0.95
+                  },
+                  {
+                    "x": 0.78,
+                    "y": -0.92
+                  },
+                  {
+                    "x": 0.92,
+                    "y": -0.35
+                  },
+                  {
+                    "x": 0.65,
+                    "y": 0.72
+                  },
+                  {
+                    "x": 0,
+                    "y": 0.98
+                  },
+                  {
+                    "x": -0.65,
+                    "y": 0.72
+                  },
+                  {
+                    "x": -0.92,
+                    "y": -0.35
+                  }
+                ],
+                "creaseEdges": [
+                  4,
+                  7
+                ]
+              }
+            ],
+            "overlays": []
+          }
+        },
+        "joints": {
+          "upperArm.L": {
+            "mode": "seam",
+            "owner": "parent",
+            "sizeRatio": 0.82,
+            "recess": 0.25,
+            "inset": 0.82,
+            "clearance": 0.06
+          },
+          "upperArm.R": {
+            "mode": "seam",
+            "owner": "parent",
+            "sizeRatio": 0.82,
+            "recess": 0.25,
+            "inset": 0.82,
+            "clearance": 0.06
+          },
+          "lowerArm.L": {
+            "mode": "seam",
+            "owner": "parent",
+            "sizeRatio": 0.82,
+            "recess": 0.25,
+            "inset": 0.82,
+            "clearance": 0.06
+          },
+          "lowerArm.R": {
+            "mode": "seam",
+            "owner": "parent",
+            "sizeRatio": 0.82,
+            "recess": 0.25,
+            "inset": 0.82,
+            "clearance": 0.06
+          },
+          "hand.L": {
+            "mode": "seam",
+            "owner": "parent",
+            "sizeRatio": 0.82,
+            "recess": 0.25,
+            "inset": 0.82,
+            "clearance": 0.06
+          },
+          "hand.R": {
+            "mode": "seam",
+            "owner": "parent",
+            "sizeRatio": 0.82,
+            "recess": 0.25,
+            "inset": 0.82,
+            "clearance": 0.06
+          },
+          "upperLeg.L": {
+            "mode": "seam",
+            "owner": "parent",
+            "sizeRatio": 0.82,
+            "recess": 0.25,
+            "inset": 0.82,
+            "clearance": 0.06
+          },
+          "upperLeg.R": {
+            "mode": "seam",
+            "owner": "parent",
+            "sizeRatio": 0.82,
+            "recess": 0.25,
+            "inset": 0.82,
+            "clearance": 0.06
+          },
+          "lowerLeg.L": {
+            "mode": "seam",
+            "owner": "parent",
+            "sizeRatio": 0.82,
+            "recess": 0.25,
+            "inset": 0.82,
+            "clearance": 0.06
+          },
+          "lowerLeg.R": {
+            "mode": "seam",
+            "owner": "parent",
+            "sizeRatio": 0.82,
+            "recess": 0.25,
+            "inset": 0.82,
+            "clearance": 0.06
+          },
+          "foot.L": {
+            "mode": "seam",
+            "owner": "parent",
+            "sizeRatio": 0.82,
+            "recess": 0.25,
+            "inset": 0.82,
+            "clearance": 0.06
+          },
+          "foot.R": {
+            "mode": "seam",
+            "owner": "parent",
+            "sizeRatio": 0.82,
+            "recess": 0.25,
+            "inset": 0.82,
+            "clearance": 0.06
+          }
+        }
+      },
+      "headRecipe": {
+        "version": 1,
+        "id": "human_lowpoly_v1",
+        "style": "stylized_human",
+        "craniumWidth": 0.73,
+        "craniumDepth": 0.85,
+        "occiputBulge": 0.95,
+        "foreheadSlope": -0.04,
+        "browProjection": 0.74,
+        "facePlaneWidth": 0.55,
+        "eyeSocketDepth": 0.042,
+        "cheekboneWidth": 0.65,
+        "cheekDepth": 0.63,
+        "noseBridge": 0.07,
+        "noseTipForward": 0.145,
+        "noseTipY": -0.33,
+        "lipProjection": 0.055,
+        "jawWidth": 0.45,
+        "jawCornerY": -0.55,
+        "jawAngleZ": 0.05,
+        "chinWidth": 0.15,
+        "chinForward": 0.63,
+        "chinPoint": 0.015,
+        "controlOffsets": {},
+        "showEars": true,
+        "earScale": 0.98,
+        "creaseAngleDeg": 42
+      }
+    },
+    "parts": {
+      "weapon": "weapon/none"
+    },
+    "proportions": {
+      "height": 1,
+      "bulk": 0.96,
+      "shoulderWidth": 0.98,
+      "headScale": 1,
+      "weaponScale": 1,
+      "torsoLength": 1,
+      "armLength": 1,
+      "legLength": 1,
+      "hipWidth": 1,
+      "torsoBulk": 0.96,
+      "armThickness": 0.94,
+      "legThickness": 0.96,
+      "handScale": 0.95,
+      "footScale": 0.96
+    },
+    "faceMask": {
+      "presetId": "glowing_eyes",
+      "customSvg": "",
+      "color": "#2b3346",
+      "emissiveIntensity": 0.35,
+      "scale": 1,
+      "offsetY": 0.01,
+      "tilt": 0
+    },
+    "material": {
+      "preset": "painterly_anime",
+      "primaryColor": "#ebd4c5",
+      "secondaryColor": "#f0e7db",
+      "accentColor": "#c94c5a",
+      "rimColor": "#fde8d7",
+      "rimIntensity": 0.14,
+      "outlineColor": "#2a1d1f",
+      "outlineWidth": 0,
+      "toonBands": 3,
+      "flatShading": false,
+      "ps1Snap": 0
+    },
+    "motion": {
+      "activeState": "idle",
+      "quantizeHz": 24,
+      "idle": {
+        "breathing": 1,
+        "sway": 0.8,
+        "stanceWidth": 1,
+        "armRelax": 0.8
+      },
+      "walk": {
+        "speed": 1,
+        "stride": 1,
+        "bounce": 1,
+        "armSwing": 1,
+        "lean": 0.08
+      },
+      "run": {
+        "speed": 1.15,
+        "stride": 1.2,
+        "forwardLean": 0.24,
+        "armPump": 1.2,
+        "armsBack": false
+      },
+      "attack": {
+        "speed": 1.1,
+        "windup": 0.28,
+        "power": 1.1,
+        "torsoTwist": 1
+      }
+    },
+    "behavior": {
+      "archetype": "assassin",
+      "cameraProfile": "isometric_moba",
+      "moveSpeed": 5.2,
+      "turnRate": 10,
+      "attackRange": 2,
+      "attackRate": 1.2,
+      "hitboxRadius": 0.55,
+      "castPoint": 0.25,
+      "abilities": [
+        {
+          "id": "q_strike",
+          "name": "Shadow Strike",
+          "type": "active",
+          "motionTrigger": "melee",
+          "cooldown": 5,
+          "manaCost": 40,
+          "range": 2.5
+        },
+        {
+          "id": "w_blink",
+          "name": "Phase Step",
+          "type": "active",
+          "motionTrigger": "cast",
+          "cooldown": 10,
+          "manaCost": 60,
+          "range": 7
+        }
+      ],
+      "customTags": [
+        "melee",
+        "agile",
+        "noir"
+      ]
+    }
+  }
+}

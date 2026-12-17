@@ -1,5 +1,5 @@
-import { hairRecipeSchema, type HairGuide, type HairRecipe } from '../hair/recipe';
-import { animeHeroineHeadRecipe } from '../head/headRecipe';
+import { createRegularHumanHairRecipe, hairRecipeSchema, type HairGuide, type HairRecipe } from '../hair/recipe';
+import { animeHeroineHeadRecipe, neutralHumanHeadRecipe } from '../head/headRecipe';
 import {
   CharacterProjectV1Schema,
   MaterialStyleSchema,
@@ -36,7 +36,7 @@ function hashString(str: string): number {
   return h >>> 0;
 }
 
-/** Stage 2 complete Plain Figure starter across trunk, arms, legs, and feet (retaining blank head for scalp/face). */
+/** Stage 2 complete Plain Figure starter fitted to Jumper_06 + Bodies_Torsos + Limbs_Hands_Feet measurements. */
 export function createPlainFigureRecipe(): BodyGuideRecipe {
   const armBase = createArmSliceStarterRecipe();
   const hex = makePolygonPreset('hexagon');
@@ -44,6 +44,50 @@ export function createPlainFigureRecipe(): BodyGuideRecipe {
   const shield = makePolygonPreset('shield');
   const wedge = makePolygonPreset('wedge');
   const boot = makePolygonPreset('boot');
+
+  // Clear Stage 1 arm-slice demo overlays so the bare regular human has clean anatomy
+  const cleanLowerArmL: BodyRegionRecipe = {
+    ...armBase.regions['lowerArm.L']!,
+    sections: [
+      { id: 'elbow', t: 0, widthRatio: 0.96, depthRatio: 0.90, offsetU: 0, offsetV: -0.04, rollDeg: 0, bevel: 0, polygon: oct, creaseEdges: [] },
+      { id: 'brachio', t: 0.22, widthRatio: 1.24, depthRatio: 1.06, offsetU: -0.10, offsetV: 0.04, rollDeg: 0, bevel: 0, polygon: oct, creaseEdges: [] },
+      { id: 'forearm_taper', t: 0.70, widthRatio: 0.98, depthRatio: 0.88, offsetU: 0, offsetV: 0.02, rollDeg: 0, bevel: 0, polygon: oct, creaseEdges: [] },
+      { id: 'wrist', t: 1, widthRatio: 0.82, depthRatio: 0.70, offsetU: 0, offsetV: 0, rollDeg: 0, bevel: 0, polygon: oct, creaseEdges: [1, 5] },
+    ],
+    overlays: [],
+  };
+
+  const cleanUpperArmL: BodyRegionRecipe = {
+    ...armBase.regions['upperArm.L']!,
+    sections: [
+      { id: 'proximal', t: 0, widthRatio: 0.94, depthRatio: 0.94, offsetU: 0, offsetV: 0, rollDeg: 0, bevel: 0, polygon: oct, creaseEdges: [] },
+      { id: 'deltoid_insert', t: 0.28, widthRatio: 1.06, depthRatio: 1.02, offsetU: -0.05, offsetV: 0.04, rollDeg: 0, bevel: 0, polygon: oct, creaseEdges: [] },
+      { id: 'bicep_mid', t: 0.65, widthRatio: 0.92, depthRatio: 0.96, offsetU: 0, offsetV: 0.03, rollDeg: 0, bevel: 0, polygon: oct, creaseEdges: [] },
+      { id: 'elbow_top', t: 1, widthRatio: 0.88, depthRatio: 0.86, offsetU: 0, offsetV: -0.04, rollDeg: 0, bevel: 0, polygon: oct, creaseEdges: [] },
+    ],
+    overlays: [],
+  };
+
+  const cleanHandL: BodyRegionRecipe = {
+    ...armBase.regions['hand.L']!,
+    sections: [
+      { id: 'wrist_base', t: 0, widthRatio: 0.78, depthRatio: 0.70, offsetU: 0, offsetV: 0, rollDeg: 0, bevel: 0, polygon: wedge, creaseEdges: [0, 3] },
+      { id: 'knuckle_palm', t: 0.48, widthRatio: 1.06, depthRatio: 0.82, offsetU: 0, offsetV: 0.04, rollDeg: 0, bevel: 0, polygon: wedge, creaseEdges: [0, 3] },
+      { id: 'finger_tip', t: 1, widthRatio: 0.74, depthRatio: 0.52, offsetU: 0, offsetV: 0.06, rollDeg: 0, bevel: 0, polygon: wedge, creaseEdges: [0, 3] },
+    ],
+    overlays: [],
+  };
+
+  const cleanShoulderL: BodyRegionRecipe = {
+    ...armBase.regions['shoulder.L']!,
+    creaseAngleDeg: 44,
+    sections: [
+      { id: 'clavicle', t: 0, widthRatio: 0.78, depthRatio: 0.88, offsetU: 0, offsetV: 0, rollDeg: 0, bevel: 0, polygon: oct, creaseEdges: [] },
+      { id: 'deltoid_peak', t: 0.56, widthRatio: 1.06, depthRatio: 0.98, offsetU: -0.04, offsetV: 0.02, rollDeg: 0, bevel: 0, polygon: oct, creaseEdges: [] },
+      { id: 'deltoid_cap', t: 1, widthRatio: 0.94, depthRatio: 0.92, offsetU: 0, offsetV: 0, rollDeg: 0, bevel: 0, polygon: oct, creaseEdges: [] },
+    ],
+    overlays: [],
+  };
 
   const pelvis: BodyRegionRecipe = {
     id: 'pelvis',
@@ -54,9 +98,9 @@ export function createPlainFigureRecipe(): BodyGuideRecipe {
     capEnd: 'poleFree',
     locked: false,
     sections: [
-      { id: 'crotch', t: 0, widthRatio: 0.86, depthRatio: 0.92, offsetU: 0, offsetV: -0.06, rollDeg: 0, bevel: 0, polygon: wedge, creaseEdges: [] },
-      { id: 'seat_mid', t: 0.52, widthRatio: 1.04, depthRatio: 1.08, offsetU: 0, offsetV: -0.08, rollDeg: 0, bevel: 0, polygon: wedge, creaseEdges: [0, 3] },
-      { id: 'hip_crest', t: 1, widthRatio: 0.98, depthRatio: 0.96, offsetU: 0, offsetV: 0.02, rollDeg: 0, bevel: 0, polygon: wedge, creaseEdges: [] },
+      { id: 'crotch', t: 0, widthRatio: 0.96, depthRatio: 0.78, offsetU: 0, offsetV: -0.04, rollDeg: 0, bevel: 0, polygon: wedge, creaseEdges: [] },
+      { id: 'seat_mid', t: 0.45, widthRatio: 1.28, depthRatio: 1.24, offsetU: 0, offsetV: -0.22, rollDeg: 0, bevel: 0, polygon: wedge, creaseEdges: [0, 3] },
+      { id: 'hip_crest', t: 1, widthRatio: 0.80, depthRatio: 0.86, offsetU: 0, offsetV: 0.02, rollDeg: 0, bevel: 0, polygon: wedge, creaseEdges: [] },
     ],
     overlays: [],
   };
@@ -70,9 +114,9 @@ export function createPlainFigureRecipe(): BodyGuideRecipe {
     capEnd: 'poleFree',
     locked: false,
     sections: [
-      { id: 'lower_waist', t: 0, widthRatio: 0.96, depthRatio: 0.96, offsetU: 0, offsetV: 0, rollDeg: 0, bevel: 0, polygon: shield, creaseEdges: [] },
-      { id: 'navel_pinch', t: 0.45, widthRatio: 0.84, depthRatio: 0.90, offsetU: 0, offsetV: 0.05, rollDeg: 0, bevel: 0, polygon: shield, creaseEdges: [] },
-      { id: 'rib_base', t: 1, widthRatio: 1.02, depthRatio: 1.02, offsetU: 0, offsetV: 0.04, rollDeg: 0, bevel: 0, polygon: shield, creaseEdges: [] },
+      { id: 'lower_waist', t: 0, widthRatio: 0.88, depthRatio: 0.96, offsetU: 0, offsetV: 0, rollDeg: 0, bevel: 0, polygon: shield, creaseEdges: [] },
+      { id: 'navel_pinch', t: 0.45, widthRatio: 0.74, depthRatio: 0.92, offsetU: 0, offsetV: 0.06, rollDeg: 0, bevel: 0, polygon: shield, creaseEdges: [] },
+      { id: 'rib_base', t: 1, widthRatio: 0.70, depthRatio: 0.86, offsetU: 0, offsetV: 0.05, rollDeg: 0, bevel: 0, polygon: shield, creaseEdges: [] },
     ],
     overlays: [],
   };
@@ -81,14 +125,15 @@ export function createPlainFigureRecipe(): BodyGuideRecipe {
     id: 'chest',
     profileId: 'plain',
     diagonal: 'auto',
-    creaseAngleDeg: 34,
+    creaseAngleDeg: 36,
     capStart: 'poleFree',
     capEnd: 'poleFree',
     locked: false,
     sections: [
-      { id: 'rib_lower', t: 0, widthRatio: 0.98, depthRatio: 0.98, offsetU: 0, offsetV: 0.02, rollDeg: 0, bevel: 0, polygon: shield, creaseEdges: [0, 3] },
-      { id: 'sternum', t: 0.55, widthRatio: 1.12, depthRatio: 1.10, offsetU: 0, offsetV: 0.06, rollDeg: 0, bevel: 0, polygon: shield, creaseEdges: [0, 3] },
-      { id: 'collar_top', t: 1, widthRatio: 0.94, depthRatio: 0.90, offsetU: 0, offsetV: -0.02, rollDeg: 0, bevel: 0, polygon: shield, creaseEdges: [] },
+      { id: 'rib_lower', t: 0, widthRatio: 0.70, depthRatio: 0.84, offsetU: 0, offsetV: 0.03, rollDeg: 0, bevel: 0, polygon: shield, creaseEdges: [0, 3] },
+      { id: 'sternum', t: 0.48, widthRatio: 1.10, depthRatio: 1.24, offsetU: 0, offsetV: 0.14, rollDeg: 0, bevel: 0, polygon: shield, creaseEdges: [0, 3] },
+      { id: 'clavicle_shelf', t: 0.76, widthRatio: 1.20, depthRatio: 1.04, offsetU: 0, offsetV: 0.02, rollDeg: 0, bevel: 0, polygon: shield, creaseEdges: [0, 3] },
+      { id: 'collar_top', t: 1, widthRatio: 0.78, depthRatio: 0.84, offsetU: 0, offsetV: -0.02, rollDeg: 0, bevel: 0, polygon: shield, creaseEdges: [] },
     ],
     overlays: [],
   };
@@ -102,8 +147,9 @@ export function createPlainFigureRecipe(): BodyGuideRecipe {
     capEnd: 'poleFree',
     locked: false,
     sections: [
-      { id: 'clavicle_base', t: 0, widthRatio: 1.08, depthRatio: 1.04, offsetU: 0, offsetV: -0.04, rollDeg: 0, bevel: 0, polygon: hex, creaseEdges: [] },
-      { id: 'jaw_seat', t: 1, widthRatio: 0.92, depthRatio: 0.94, offsetU: 0, offsetV: -0.06, rollDeg: 0, bevel: 0, polygon: hex, creaseEdges: [] },
+      { id: 'clavicle_base', t: 0, widthRatio: 1.18, depthRatio: 1.08, offsetU: 0, offsetV: -0.04, rollDeg: 0, bevel: 0, polygon: hex, creaseEdges: [] },
+      { id: 'neck_mid', t: 0.5, widthRatio: 0.94, depthRatio: 0.98, offsetU: 0, offsetV: -0.02, rollDeg: 0, bevel: 0, polygon: hex, creaseEdges: [] },
+      { id: 'jaw_seat', t: 1, widthRatio: 0.88, depthRatio: 0.94, offsetU: 0, offsetV: -0.04, rollDeg: 0, bevel: 0, polygon: hex, creaseEdges: [] },
     ],
     overlays: [],
   };
@@ -117,10 +163,10 @@ export function createPlainFigureRecipe(): BodyGuideRecipe {
     capEnd: 'poleFree',
     locked: false,
     sections: [
-      { id: 'hip_root', t: 0, widthRatio: 0.98, depthRatio: 1.02, offsetU: 0, offsetV: -0.04, rollDeg: 0, bevel: 0, polygon: oct, creaseEdges: [] },
-      { id: 'quad_peak', t: 0.30, widthRatio: 1.08, depthRatio: 1.10, offsetU: -0.04, offsetV: 0.06, rollDeg: 0, bevel: 0, polygon: oct, creaseEdges: [] },
-      { id: 'patella_top', t: 0.85, widthRatio: 0.92, depthRatio: 0.96, offsetU: 0, offsetV: 0.06, rollDeg: 0, bevel: 0, polygon: oct, creaseEdges: [] },
-      { id: 'knee_hinge', t: 1, widthRatio: 0.88, depthRatio: 0.88, offsetU: 0, offsetV: -0.02, rollDeg: 0, bevel: 0, polygon: oct, creaseEdges: [] },
+      { id: 'hip_root', t: 0, widthRatio: 0.94, depthRatio: 0.98, offsetU: 0, offsetV: -0.04, rollDeg: 0, bevel: 0, polygon: oct, creaseEdges: [] },
+      { id: 'quad_peak', t: 0.30, widthRatio: 1.08, depthRatio: 1.10, offsetU: -0.04, offsetV: 0.10, rollDeg: 0, bevel: 0, polygon: oct, creaseEdges: [] },
+      { id: 'patella_top', t: 0.82, widthRatio: 0.88, depthRatio: 0.94, offsetU: 0, offsetV: 0.06, rollDeg: 0, bevel: 0, polygon: oct, creaseEdges: [] },
+      { id: 'knee_hinge', t: 1, widthRatio: 0.84, depthRatio: 0.88, offsetU: 0, offsetV: -0.02, rollDeg: 0, bevel: 0, polygon: oct, creaseEdges: [] },
     ],
     overlays: [],
   };
@@ -134,10 +180,10 @@ export function createPlainFigureRecipe(): BodyGuideRecipe {
     capEnd: 'poleFree',
     locked: false,
     sections: [
-      { id: 'knee_top', t: 0, widthRatio: 0.94, depthRatio: 0.96, offsetU: 0, offsetV: 0.02, rollDeg: 0, bevel: 0, polygon: oct, creaseEdges: [] },
-      { id: 'calf_bloom', t: 0.32, widthRatio: 1.12, depthRatio: 1.24, offsetU: 0, offsetV: -0.18, rollDeg: 0, bevel: 0, polygon: oct, creaseEdges: [2, 6] },
-      { id: 'achilles', t: 0.78, widthRatio: 0.88, depthRatio: 0.94, offsetU: 0, offsetV: -0.06, rollDeg: 0, bevel: 0, polygon: oct, creaseEdges: [] },
-      { id: 'ankle', t: 1, widthRatio: 0.82, depthRatio: 0.88, offsetU: -0.04, offsetV: 0, rollDeg: 0, bevel: 0, polygon: oct, creaseEdges: [] },
+      { id: 'knee_top', t: 0, widthRatio: 0.92, depthRatio: 0.94, offsetU: 0, offsetV: 0.02, rollDeg: 0, bevel: 0, polygon: oct, creaseEdges: [] },
+      { id: 'calf_bloom', t: 0.32, widthRatio: 1.12, depthRatio: 1.22, offsetU: 0, offsetV: -0.28, rollDeg: 0, bevel: 0, polygon: oct, creaseEdges: [2, 6] },
+      { id: 'achilles', t: 0.78, widthRatio: 0.86, depthRatio: 0.92, offsetU: 0, offsetV: -0.08, rollDeg: 0, bevel: 0, polygon: oct, creaseEdges: [] },
+      { id: 'ankle', t: 1, widthRatio: 0.80, depthRatio: 0.86, offsetU: -0.03, offsetV: 0, rollDeg: 0, bevel: 0, polygon: oct, creaseEdges: [] },
     ],
     overlays: [],
   };
@@ -151,10 +197,10 @@ export function createPlainFigureRecipe(): BodyGuideRecipe {
     capEnd: 'poleFree',
     locked: false,
     sections: [
-      { id: 'heel', t: 0, widthRatio: 0.82, depthRatio: 0.88, offsetU: 0, offsetV: 0.04, rollDeg: 0, bevel: 0, polygon: boot, creaseEdges: [4, 7] },
-      { id: 'arch', t: 0.35, widthRatio: 0.88, depthRatio: 0.95, offsetU: 0, offsetV: 0.02, rollDeg: 0, bevel: 0, polygon: boot, creaseEdges: [4, 7] },
-      { id: 'ball', t: 0.72, widthRatio: 1.08, depthRatio: 0.74, offsetU: 0, offsetV: -0.08, rollDeg: 0, bevel: 0, polygon: boot, creaseEdges: [4, 7] },
-      { id: 'toe', t: 1, widthRatio: 0.76, depthRatio: 0.52, offsetU: 0, offsetV: -0.14, rollDeg: 0, bevel: 0, polygon: boot, creaseEdges: [4, 7] },
+      { id: 'heel', t: 0, widthRatio: 0.78, depthRatio: 0.86, offsetU: 0, offsetV: 0.04, rollDeg: 0, bevel: 0, polygon: boot, creaseEdges: [4, 7] },
+      { id: 'arch', t: 0.35, widthRatio: 0.84, depthRatio: 0.90, offsetU: 0, offsetV: 0.02, rollDeg: 0, bevel: 0, polygon: boot, creaseEdges: [4, 7] },
+      { id: 'ball', t: 0.72, widthRatio: 1.04, depthRatio: 0.72, offsetU: 0, offsetV: -0.08, rollDeg: 0, bevel: 0, polygon: boot, creaseEdges: [4, 7] },
+      { id: 'toe', t: 1, widthRatio: 0.74, depthRatio: 0.48, offsetU: 0, offsetV: -0.14, rollDeg: 0, bevel: 0, polygon: boot, creaseEdges: [4, 7] },
     ],
     overlays: [],
   };
@@ -183,6 +229,14 @@ export function createPlainFigureRecipe(): BodyGuideRecipe {
     seed: 101,
     regions: {
       ...armBase.regions,
+      'shoulder.L': cleanShoulderL,
+      'shoulder.R': mirrorRegionRecipe(cleanShoulderL, 'shoulder.R'),
+      'upperArm.L': cleanUpperArmL,
+      'upperArm.R': mirrorRegionRecipe(cleanUpperArmL, 'upperArm.R'),
+      'lowerArm.L': cleanLowerArmL,
+      'lowerArm.R': mirrorRegionRecipe(cleanLowerArmL, 'lowerArm.R'),
+      'hand.L': cleanHandL,
+      'hand.R': mirrorRegionRecipe(cleanHandL, 'hand.R'),
       pelvis,
       waist,
       chest,
@@ -881,6 +935,77 @@ export function createCrimsonAcademyPreset(): FullCharacterPreset {
         emissiveIntensity: 1.05,
         scale: 1.05,
         offsetY: 0.005,
+        tilt: 0,
+      },
+    }).faceMask,
+    parts: { weapon: 'weapon/none' },
+  };
+}
+
+/**
+ * Regular Human V1 starter fitted to Jumper_06.blend + BlenderNext neutral parts:
+ * segmented low-poly human body, separate face controls, one editable bob hairstyle,
+ * and clean neutral proportions (no baked meshes, no pre-attached outfit).
+ */
+export function createRegularHumanPreset(): FullCharacterPreset {
+  const guideRecipe = createPlainFigureRecipe();
+  const headRecipe = neutralHumanHeadRecipe();
+  const hairRecipe = createRegularHumanHairRecipe();
+  const proportions = ProportionsSchema.parse({
+    height: 1.0,
+    bulk: 0.96,
+    shoulderWidth: 0.98,
+    headScale: 1.0,
+    torsoLength: 1.0,
+    armLength: 1.0,
+    legLength: 1.0,
+    hipWidth: 1.0,
+    torsoBulk: 0.96,
+    armThickness: 0.94,
+    legThickness: 0.96,
+    handScale: 0.95,
+    footScale: 0.96,
+  });
+  const material = MaterialStyleSchema.parse({
+    preset: 'noir_ps1',
+    primaryColor: '#e8cfc2',
+    secondaryColor: '#3f4756',
+    accentColor: '#38bdf8',
+    rimColor: '#93c5fd',
+    rimIntensity: 0.55,
+    outlineColor: '#09090b',
+    outlineWidth: 0.012,
+    toonBands: 3,
+    flatShading: true,
+    ps1Snap: 0.0,
+  });
+  const proceduralBody = CharacterProjectV1Schema.parse({
+    buildMode: 'procedural',
+    proceduralBody: {
+      topology: 'segmented',
+      detail: 'isometric',
+      profile: 'neutral',
+      face: 'eyes',
+      hair: 'authored',
+      hairRecipe,
+      guideRecipe,
+      headRecipe,
+    },
+  }).proceduralBody;
+
+  return {
+    id: 'regular_human_v1',
+    label: 'Regular Human',
+    proportions,
+    proceduralBody,
+    material,
+    faceMask: CharacterProjectV1Schema.parse({
+      faceMask: {
+        presetId: 'glowing_eyes',
+        color: '#2b3346',
+        emissiveIntensity: 0.35,
+        scale: 1.0,
+        offsetY: 0.01,
         tilt: 0,
       },
     }).faceMask,

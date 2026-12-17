@@ -14,6 +14,18 @@ export const MATERIAL_PRESETS: Record<MaterialStyleConfig['preset'], Partial<Mat
     flatShading: true,
     ps1Snap: 0.18,
   },
+  painterly_anime: {
+    primaryColor: '#ebd4c5',
+    secondaryColor: '#f0e7db',
+    accentColor: '#c94c5a',
+    rimColor: '#fde8d7',
+    rimIntensity: 0.14,
+    outlineColor: '#2a1d1f',
+    outlineWidth: 0.0,
+    toonBands: 3,
+    flatShading: false,
+    ps1Snap: 0.0,
+  },
   dota_grim: {
     primaryColor: '#342b29',
     secondaryColor: '#6b5344',
@@ -64,7 +76,7 @@ export const MATERIAL_PRESETS: Record<MaterialStyleConfig['preset'], Partial<Mat
   },
 };
 
-export type ViewportLightingMode = 'dusk_arena' | 'sunlit_field' | 'dungeon_torch' | 'arcane_mist' | 'silhouette';
+export type ViewportLightingMode = 'dusk_arena' | 'sunlit_field' | 'dungeon_torch' | 'arcane_mist' | 'neutral_clay' | 'silhouette';
 
 export interface LightingPresetConfig {
   label: string;
@@ -133,6 +145,19 @@ export const VIEWPORT_LIGHTING_PRESETS: Record<ViewportLightingMode, LightingPre
     hemiIntensity: 0.58,
     rimBoost: 1.4,
   },
+  neutral_clay: {
+    label: 'Clay',
+    skyTop: '#4c4f57',
+    skyHorizon: '#565961',
+    groundColor: '#45484f',
+    keyDir: [0.5, 0.82, 0.65],
+    keyColor: '#f4f4f6',
+    keyIntensity: 1.05,
+    hemiSky: '#d4d6dc',
+    hemiGround: '#3d3f45',
+    hemiIntensity: 0.65,
+    rimBoost: 0.08,
+  },
   silhouette: {
     label: 'Silhouette',
     skyTop: '#e4e4e7',
@@ -197,8 +222,10 @@ const VERT_SHADER = /* glsl */ `
   #endif
   varying vec3 vNormalWorld;
   varying vec3 vViewDir;
+  varying vec3 vObjectPos;
 
   void main() {
+    vObjectPos = position;
     #ifdef WRENCH_HAIR_STUDY
       vHairTint = hairTint;
       vHairUV = uv;
@@ -293,6 +320,8 @@ const FRAG_SHADER = /* glsl */ `
   #endif
   uniform float uToonBands;
   uniform float uEmissive;
+  uniform float uClayMode;
+  uniform float uPainterlyMode;
   uniform vec3 uLightDir;
   uniform vec3 uKeyColor;
   uniform float uKeyIntensity;
@@ -303,6 +332,7 @@ const FRAG_SHADER = /* glsl */ `
 
   varying vec3 vNormalWorld;
   varying vec3 vViewDir;
+  varying vec3 vObjectPos;
 
   void main() {
     vec3 N = normalize(vNormalWorld) * (gl_FrontFacing ? 1.0 : -1.0);
@@ -346,6 +376,23 @@ const FRAG_SHADER = /* glsl */ `
     vec3 rim = uRimColor * rimStep * uRimIntensity * uRimBoost;
 
     vec3 finalColor = litColor + rim + (uBaseColor * uEmissive);
+    if (uPainterlyMode > 0.5 && uClayMode < 0.5) {
+      // Painterly Anime: broad matte 2-3 value groups, warm palette-dependent shadows,
+      // subtle low-frequency surface-anchored variation, negligible gloss, selective accents.
+      float rawDot = dot(N, L) * 0.5 + 0.5;
+      float bandA = smoothstep(0.38, 0.44, rawDot);
+      float bandB = smoothstep(0.72, 0.78, rawDot);
+      float matteBand = mix(0.0, mix(0.62, 1.0, bandB), bandA);
+      float surfaceBreakup = (
+        sin(vObjectPos.x * 13.0 + vObjectPos.y * 7.0) * 0.5 +
+        cos(vObjectPos.z * 11.0 - vObjectPos.y * 5.0) * 0.5
+      ) * 0.032;
+      vec3 warmShadowTint = baseAlbedo * vec3(0.74, 0.62, 0.58) + vec3(0.055, 0.025, 0.022);
+      vec3 litTint = baseAlbedo * (uKeyColor * 0.88 + uHemiSky * 0.16);
+      vec3 painterlyBase = mix(warmShadowTint, litTint, clamp(matteBand + surfaceBreakup, 0.0, 1.0));
+      float selectiveRim = smoothstep(0.62, 0.82, fresnel) * uRimIntensity * 0.35;
+      finalColor = painterlyBase + uRimColor * selectiveRim + (uBaseColor * uEmissive * 0.45);
+    }
     #ifdef WRENCH_HAIR_STUDY
       float u = fract(vHairUV.x);
       float t = vHairUV.y;
@@ -364,6 +411,18 @@ const FRAG_SHADER = /* glsl */ `
       float narrowRim = smoothstep(0.50, 0.65, fresnel);
       vec3 dollShade = litColor * paint * 0.52 + uRimColor * narrowRim * uRimStrength * 0.76;
       finalColor = mix(litColor * paint + rim, dollShade, step(0.001, uRimStrength));
+      if (uPainterlyMode > 0.5 && uClayMode < 0.5) {
+        float hDot = dot(N, L) * 0.5 + 0.5;
+        float hBand = smoothstep(0.40, 0.48, hDot);
+        float hBreak = sin(vObjectPos.x * 15.0 + vObjectPos.y * 9.0) * 0.028;
+        vec3 hBase = vHairTint * (0.94 + 0.10 * edge + 0.28 * band * edge);
+        vec3 hShadow = hBase * vec3(0.75, 0.63, 0.59) + vec3(0.05, 0.025, 0.02);
+        vec3 hLit = hBase * (uKeyColor * 0.88 + uHemiSky * 0.14);
+        finalColor = mix(hShadow, hLit, clamp(hBand + hBreak, 0.0, 1.0));
+      }
+      if (uClayMode > 0.5) {
+        finalColor = vec3(0.42, 0.44, 0.48) * (keyLight + hemiLight);
+      }
     #endif
     gl_FragColor = vec4(finalColor, 1.0);
     #ifdef WRENCH_STUDY_OUTPUT
@@ -385,6 +444,8 @@ function makeToonShader(baseHex: string, cfg: MaterialStyleConfig, emissive = 0.
       uRimIntensity: { value: cfg.rimIntensity },
       uToonBands: { value: cfg.toonBands },
       uEmissive: { value: emissive },
+      uClayMode: { value: 0.0 },
+      uPainterlyMode: { value: cfg.preset === 'painterly_anime' ? 1.0 : 0.0 },
       uPs1Snap: { value: cfg.ps1Snap },
       uLightDir: { value: new THREE.Vector3(...p.keyDir).normalize() },
       uKeyColor: { value: new THREE.Color(p.keyColor) },
@@ -425,6 +486,7 @@ export function createStylizedMaterialBundle(cfg: MaterialStyleConfig): Stylized
       mat.uniforms.uRimColor.value.set(next.rimColor);
       mat.uniforms.uRimIntensity.value = next.rimIntensity;
       mat.uniforms.uToonBands.value = next.toonBands;
+      mat.uniforms.uPainterlyMode.value = next.preset === 'painterly_anime' ? 1.0 : 0.0;
       mat.uniforms.uPs1Snap.value = next.ps1Snap;
       mat.uniforms.uLightDir.value.set(...preset.keyDir).normalize();
       mat.uniforms.uKeyColor.value.set(preset.keyColor);
@@ -434,11 +496,21 @@ export function createStylizedMaterialBundle(cfg: MaterialStyleConfig): Stylized
       mat.uniforms.uHemiIntensity.value = preset.hemiIntensity;
       mat.uniforms.uRimBoost.value = preset.rimBoost;
     };
-    apply(primary, next.primaryColor);
-    apply(secondary, next.secondaryColor);
-    apply(accent, next.accentColor);
-    outline.uniforms.uOutlineColor.value.set(next.outlineColor);
-    outline.uniforms.uOutlineWidth.value = next.outlineWidth * 0.45;
+    apply(primary, lightingMode === 'neutral_clay' ? '#b8bcc4' : next.primaryColor);
+    apply(secondary, lightingMode === 'neutral_clay' ? '#b8bcc4' : next.secondaryColor);
+    apply(accent, lightingMode === 'neutral_clay' ? '#9fa4ae' : next.accentColor);
+    if (lightingMode === 'neutral_clay') {
+      primary.uniforms.uToonBands.value = 5;
+      secondary.uniforms.uToonBands.value = 5;
+      accent.uniforms.uToonBands.value = 5;
+      primary.uniforms.uRimIntensity.value = 0.06;
+      secondary.uniforms.uRimIntensity.value = 0.06;
+      accent.uniforms.uRimIntensity.value = 0.06;
+      outline.uniforms.uOutlineWidth.value = 0;
+    } else {
+      outline.uniforms.uOutlineColor.value.set(next.outlineColor);
+      outline.uniforms.uOutlineWidth.value = next.outlineWidth * 0.45;
+    }
     outline.uniforms.uPs1Snap.value = next.ps1Snap;
   };
 

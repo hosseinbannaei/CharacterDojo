@@ -5,6 +5,7 @@ import { useCharacterStore } from '../../store/useCharacterStore';
 
 const PRESET_LIST: Array<{ id: MaterialStyleConfig['preset']; label: string }> = [
   { id: 'noir_ps1', label: 'Noir PS1' },
+  { id: 'painterly_anime', label: 'Painterly Anime' },
   { id: 'dota_grim', label: 'Dota Grim' },
   { id: 'arcane_rim', label: 'Arcane Rim' },
   { id: 'cel_sharp', label: 'Cel Sharp' },
