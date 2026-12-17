@@ -269,6 +269,33 @@ function emitBaseLoftPiece(
   } else if (region.capStart === 'recessed') {
     const r = Math.min(rings[0].halfW, rings[0].halfD);
     emitRecessedSocket(tris, rings[0].pts, negAlong, r * 0.25, 0.82, meta);
+  } else if ((region.id === 'upperArm.L' || region.id === 'upperArm.R') && region.capStart !== 'flat') {
+    // Smooth rounded deltoid dome over the shoulder pivot so seam-jointed arms
+    // flow continuously out of the shoulder without a flat octagonal top shelf.
+    const basePts = rings[0].pts;
+    const nPts = basePts.length;
+    const center: Vec3 = [0, 0, 0];
+    for (const p of basePts) {
+      center[0] += p[0];
+      center[1] += p[1];
+      center[2] += p[2];
+    }
+    center[0] /= nPts;
+    center[1] /= nPts;
+    center[2] /= nPts;
+    const r = Math.min(rings[0].halfW, rings[0].halfD);
+    const makeDomeRing = (radialScale: number, axialOffset: number): Vec3[] =>
+      basePts.map((p) => [
+        center[0] + (p[0] - center[0]) * radialScale + negAlong[0] * axialOffset,
+        center[1] + (p[1] - center[1]) * radialScale + negAlong[1] * axialOffset,
+        center[2] + (p[2] - center[2]) * radialScale + negAlong[2] * axialOffset,
+      ]);
+    const domeMid = makeDomeRing(0.78, r * 0.36);
+    const domeTop = makeDomeRing(0.44, r * 0.62);
+    const uv0 = uvs[0];
+    emitLoftRingStrip(tris, domeTop, domeMid, uv0, uv0, { diagonal: region.diagonal, meta });
+    emitLoftRingStrip(tris, domeMid, basePts, uv0, uv0, { diagonal: region.diagonal, meta });
+    emitPoleFreeCap(tris, domeTop, negAlong, 0.004, false, meta);
   } else {
     emitPoleFreeCap(tris, rings[0].pts, negAlong, region.capStart === 'flat' ? 0 : 0.005, region.capStart === 'flat', meta);
   }

@@ -99,4 +99,37 @@ describe('anatomical low-poly anime/stylized head mesh', () => {
     sym.geometry.dispose();
     asym.geometry.dispose();
   });
+
+  it('fits Regular Human head proportions to Jumper_06 silhouette and seats chin on neck without breaking scalpFrame', () => {
+    const human = neutralHumanHeadRecipe();
+    expect(human.id).toBe('human_lowpoly_v1');
+    expect(human.style).toBe('stylized_human');
+    expect(human.showEars).toBe(false);
+    expect(human.craniumWidth).toBeGreaterThanOrEqual(0.76);
+    expect(human.jawWidth).toBeGreaterThanOrEqual(0.52);
+
+    const built = buildNormalizedHeadMesh(human);
+    expect(built.diagnostics.unpairedEdges).toBe(0);
+    expect(built.diagnostics.signedVolume).toBeGreaterThan(2.5);
+    // Clean profile: nose tip stays sleek ahead of brow, chin does not droop past -1.02
+    expect(built.landmarks.noseTip[2] - human.browProjection).toBeGreaterThan(0.03);
+    expect(built.landmarks.noseTip[2] - human.browProjection).toBeLessThan(0.11);
+    expect(built.landmarks.chin[1]).toBeGreaterThanOrEqual(-1.02);
+    // Smooth convex jaw-to-cheek transition (no inward pinch above chin)
+    expect(built.controls.jawCorner[0]).toBeGreaterThan(human.chinWidth * 2);
+    built.geometry.dispose();
+
+    const proxy = new THREE.BoxGeometry(0.18, 0.22, 0.20);
+    proxy.translate(0, 1.56, 0);
+    proxy.computeBoundingBox();
+    const fitted = fitAnimeHeadToBounds(proxy, human);
+    fitted.geometry.computeBoundingBox();
+    const box = fitted.geometry.boundingBox!;
+    expect(box.getSize(new THREE.Vector3()).y).toBeCloseTo(0.22 * 1.32, 3);
+    // Chin seats slightly into the neck top instead of floating above targetBounds.min.y
+    expect(box.min.y).toBeLessThan(proxy.boundingBox!.min.y);
+    expect(fitted.frame.scale.x).toBeCloseTo(fitted.frame.scale.y, 5);
+    proxy.dispose();
+    fitted.geometry.dispose();
+  });
 });

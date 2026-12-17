@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createDollHairRecipe, emptyHairRecipe, newHairGuide, hairRecipeSchema, parseHairRecipe, serializeHairRecipe } from './recipe';
+import { createDollHairRecipe, createRegularHumanHairRecipe, emptyHairRecipe, newHairGuide, hairRecipeSchema, parseHairRecipe, serializeHairRecipe } from './recipe';
 import { compileHairRecipe } from './compiler';
 import { createHairRuntime } from './runtime';
 import { scalpRoot } from './scalp';
@@ -49,5 +49,30 @@ describe('editable hair recipes',()=>{
     const baseMat=(baseRuntime.group.children[0] as import('three').Mesh).material as import('../shaders/noirToonMaterial').HairStudyShaderMaterial;
     expect(baseMat.uniforms.uRimStrength.value).toBe(0);
     baseRuntime.dispose();
+  });
+  it('builds Regular Human bob recipe with clean scalp coverage, eye clearance, and rear physics',()=>{
+    const regular=createRegularHumanHairRecipe();
+    expect(parseHairRecipe(serializeHairRecipe(regular))).toEqual(regular);
+    expect(regular.coverage.enabled).toBe(true);
+    expect(regular.dynamics?.fixedGroups).toEqual([0,1]);
+    const high=compileHairRecipe(regular,'high');
+    const low=compileHairRecipe(regular,'low');
+    expect(high.position.every(Number.isFinite)).toBe(true);
+    expect(low.position.every(Number.isFinite)).toBe(true);
+    expect(low.index.length).toBeLessThan(high.index.length);
+    expect(high.diagnostics).toEqual([]);
+    // Bang guides (group 0) stay above eye sockets (y = -0.03) so eye clearance holds
+    for (const b of high.bindings.filter((x) => x.id.startsWith('rh_bang_'))) {
+      let minY = Infinity;
+      for (let i = b.start; i < b.start + b.count; i++) {
+        minY = Math.min(minY, high.position[i * 3 + 1]);
+      }
+      expect(minY).toBeGreaterThan(0.0);
+    }
+    const runtime=createHairRuntime(regular,'low');
+    runtime.update(.016,4);
+    runtime.update(.016,-4);
+    runtime.reset();
+    runtime.dispose();
   });
 });

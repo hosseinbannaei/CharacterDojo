@@ -19,7 +19,13 @@ export function compileHairRecipe(input:HairRecipe, detail:HairDetail='high'):Co
   const bindings:GuideBinding[]=[], diagnostics:string[]=[];
   if(recipe.coverage.enabled) {
     const c=recipe.coverage, count=detail==='high'?48:24;
-    const roof=[[1.19,.045],[1.15,.42],[1.04,.72],[.83,.99]];
+    const vLift=Math.max(0,c.volume-1.0);
+    const roof:[number,number][]=[
+      [1.11+vLift*.28,.14*c.volume],
+      [1.06+vLift*.24,.40*c.volume],
+      [0.96+vLift*.18,.63*c.volume],
+      [0.80+vLift*.10,.77*c.volume],
+    ];
     const baseHex = recipe.guides.find((g) => g.visible)?.color ?? '#383744';
     const tint=new THREE.Color(baseHex), start=out.positions.length/3;
     const rows=8;
@@ -31,7 +37,7 @@ export function compileHairRecipe(input:HairRecipe, detail:HairDetail='high'):Co
       let y:number, px:number, pz:number;
       if(r<4) {
         const [h,scale]=roof[r]; y=h;
-        px=x*scale+c.part*-.18*(1-r/3); pz=z*scale;
+        px=x*scale+c.part*-.14*(1-r/3); pz=z*scale;
       } else {
         y=THREE.MathUtils.lerp(.57,edge,[0,.48,1,1][r-4]);
         const [w,f,bk]=headProfile(y), bevel=r===7?.90:1;
@@ -46,7 +52,7 @@ export function compileHairRecipe(input:HairRecipe, detail:HairDetail='high'):Co
       }
     }
     const pole=out.positions.length/3;
-    out.positions.push(c.part*-.18,1.193,0); out.colors.push(tint.r,tint.g,tint.b);
+    out.positions.push(c.part*-.14,1.125+vLift*.28,0); out.colors.push(tint.r,tint.g,tint.b);
     out.uvs.push(.5,0); out.weights.push(0); out.groups.push(0);
     for(let i=0;i<count;i++) out.indices.push(pole,start+i,start+i+1);
   }

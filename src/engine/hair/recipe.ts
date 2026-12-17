@@ -25,7 +25,7 @@ export const hairRecipeSchema=z.object({
   id:z.string().regex(/^[a-zA-Z0-9_-]{1,48}$/), seed:z.number().int().min(0).max(2147483647),
   coverage:z.object({
     enabled:z.boolean(), part:finite(-1,1), frontHem:finite(-.4,.65),
-    backHem:finite(-1.3,.15), volume:finite(1.16,1.55)
+    backHem:finite(-1.3,.15), volume:finite(0.95,1.55)
   }).strict(),
   guides:z.array(hairGuideSchema).max(32),
   rimColor:z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
@@ -75,22 +75,28 @@ export function createDollHairRecipe():HairRecipe {
 export function createRegularHumanHairRecipe():HairRecipe {
   return hairRecipeSchema.parse({
     version:1, scalp:'dojo-head-v1', id:'regular_human_bob_v1', seed:108,
-    coverage:{enabled:true,part:0.06,frontHem:0.32,backHem:-0.82,volume:1.22},
+    coverage:{enabled:true,part:0.12,frontHem:0.56,backHem:-0.52,volume:1.03},
     rimColor:'#d8c8bc',
-    rimStrength:0.35,
-    dynamics:{fixedGroups:[0,1],rearStiffness:34,rearDamping:8.0,rearImpulse:1.8},
+    rimStrength:0.28,
+    dynamics:{fixedGroups:[0,1],rearStiffness:38,rearDamping:9.0,rearImpulse:1.35},
     guides:[
-      // Parted forehead bangs (matched to Jumper_06.Hair overhang)
-      {id:'rh_bang_c',root:{azimuth:2,elevation:68},points:[[0.0,-0.32,0.22],[0.03,-0.66,0.18]],section:'ribbon',width:0.32,thickness:0.46,taper:0.65,twist:0,form:'soft',group:0,color:'#d8bfa9',visible:true},
-      {id:'rh_bang_l',root:{azimuth:24,elevation:64},points:[[0.08,-0.34,0.20],[0.14,-0.70,0.16]],section:'ribbon',width:0.28,thickness:0.46,taper:0.65,twist:4,form:'soft',group:0,color:'#d8bfa9',visible:true},
-      {id:'rh_bang_r',root:{azimuth:-24,elevation:64},points:[[-0.08,-0.34,0.20],[-0.14,-0.70,0.16]],section:'ribbon',width:0.28,thickness:0.46,taper:0.65,twist:-4,form:'soft',group:0,color:'#d8bfa9',visible:true},
-      // Cheek-framing bob locks
-      {id:'rh_side_l',root:{azimuth:62,elevation:42},points:[[0.22,-0.55,0.12],[0.26,-1.18,0.10],[0.16,-1.68,0.14]],section:'lens',width:0.26,thickness:0.52,taper:0.65,twist:0,form:'soft',group:1,color:'#d2b7a0',visible:true},
-      {id:'rh_side_r',root:{azimuth:-62,elevation:42},points:[[-0.22,-0.55,0.12],[-0.26,-1.18,0.10],[-0.16,-1.68,0.14]],section:'lens',width:0.26,thickness:0.52,taper:0.65,twist:0,form:'soft',group:1,color:'#d2b7a0',visible:true},
-      // Layered rear bob mass tapering cleanly at nape
-      {id:'rh_back_l',root:{azimuth:118,elevation:38},points:[[0.24,-0.62,-0.12],[0.28,-1.28,-0.18],[0.18,-1.72,-0.08]],section:'lens',width:0.38,thickness:0.58,taper:0.62,twist:0,form:'soft',group:2,color:'#ccb098',visible:true},
-      {id:'rh_back_r',root:{azimuth:-118,elevation:38},points:[[-0.24,-0.62,-0.12],[-0.28,-1.28,-0.18],[-0.18,-1.72,-0.08]],section:'lens',width:0.38,thickness:0.58,taper:0.62,twist:0,form:'soft',group:2,color:'#ccb098',visible:true},
-      {id:'rh_back_c',root:{azimuth:180,elevation:36},points:[[0,-0.65,-0.18],[0,-1.32,-0.24],[0,-1.74,-0.14]],section:'lens',width:0.44,thickness:0.62,taper:0.60,twist:0,form:'soft',group:2,color:'#c6a990',visible:true},
+      // Broad, softly parted sculpted bangs with natural rhythm and clean eye clearance (fixed group 0)
+      {id:'rh_bang_c',root:{azimuth:10,elevation:62},points:[[0.05,-0.36,0.35],[0.09,-0.80,0.42]],section:'lens',width:0.34,thickness:0.21,taper:0.38,twist:4,form:'soft',group:0,color:'#dcc4ae',visible:true},
+      {id:'rh_bang_r1',root:{azimuth:-20,elevation:62},points:[[-0.04,-0.35,0.35],[-0.08,-0.78,0.41]],section:'lens',width:0.30,thickness:0.21,taper:0.40,twist:-4,form:'soft',group:0,color:'#dac1ab',visible:true},
+      {id:'rh_bang_wisp',root:{azimuth:-4,elevation:63},points:[[0.02,-0.34,0.36],[0.04,-0.74,0.43]],section:'ribbon',width:0.18,thickness:0.30,taper:0.56,twist:2,form:'soft',group:0,color:'#e0c8b3',visible:true},
+      {id:'rh_bang_l1',root:{azimuth:34,elevation:58},points:[[0.12,-0.38,0.28],[0.17,-0.82,0.31]],section:'lens',width:0.25,thickness:0.22,taper:0.50,twist:8,form:'soft',group:0,color:'#d8bfa9',visible:true},
+      {id:'rh_bang_r2',root:{azimuth:-38,elevation:58},points:[[-0.12,-0.38,0.28],[-0.17,-0.82,0.31]],section:'lens',width:0.25,thickness:0.22,taper:0.50,twist:-8,form:'soft',group:0,color:'#d8bfa9',visible:true},
+      // Cheek-framing and primary side bob shells curving softly inward at jaw (fixed group 1)
+      {id:'rh_cheek_l',root:{azimuth:54,elevation:50},points:[[0.22,-0.46,0.16],[0.24,-1.08,0.16],[0.07,-1.66,0.15]],section:'lens',width:0.23,thickness:0.25,taper:0.58,twist:8,form:'soft',group:1,color:'#d5bba4',visible:true},
+      {id:'rh_cheek_r',root:{azimuth:-54,elevation:50},points:[[-0.22,-0.46,0.16],[-0.24,-1.08,0.16],[-0.07,-1.66,0.15]],section:'lens',width:0.23,thickness:0.25,taper:0.58,twist:-8,form:'soft',group:1,color:'#d5bba4',visible:true},
+      {id:'rh_side_l',root:{azimuth:80,elevation:50},points:[[0.22,-0.48,0.04],[0.22,-1.10,0.04],[0.06,-1.65,0.06]],section:'lens',width:0.35,thickness:0.25,taper:0.42,twist:3,form:'soft',group:1,color:'#d1b69f',visible:true},
+      {id:'rh_side_r',root:{azimuth:-80,elevation:50},points:[[-0.22,-0.48,0.04],[-0.22,-1.10,0.04],[-0.06,-1.65,0.06]],section:'lens',width:0.35,thickness:0.25,taper:0.42,twist:-3,form:'soft',group:1,color:'#d1b69f',visible:true},
+      // Sleek layered rear bob canopy tapering cleanly into the nape without coplanar overlap (dynamic group 2)
+      {id:'rh_rear_side_l',root:{azimuth:110,elevation:52},points:[[0.22,-0.48,-0.14],[0.22,-1.08,-0.16],[0.06,-1.60,-0.04]],section:'lens',width:0.38,thickness:0.25,taper:0.42,twist:0,form:'soft',group:2,color:'#ceb29a',visible:true},
+      {id:'rh_rear_side_r',root:{azimuth:-110,elevation:52},points:[[-0.22,-0.48,-0.14],[-0.22,-1.08,-0.16],[-0.06,-1.60,-0.04]],section:'lens',width:0.38,thickness:0.25,taper:0.42,twist:0,form:'soft',group:2,color:'#ceb29a',visible:true},
+      {id:'rh_back_l',root:{azimuth:144,elevation:53},points:[[0.14,-0.48,-0.23],[0.14,-1.08,-0.23],[0.04,-1.58,-0.05]],section:'lens',width:0.40,thickness:0.26,taper:0.42,twist:0,form:'soft',group:2,color:'#cbaf97',visible:true},
+      {id:'rh_back_r',root:{azimuth:-144,elevation:53},points:[[-0.14,-0.48,-0.23],[-0.14,-1.08,-0.23],[-0.04,-1.58,-0.05]],section:'lens',width:0.40,thickness:0.26,taper:0.42,twist:0,form:'soft',group:2,color:'#cbaf97',visible:true},
+      {id:'rh_back_c',root:{azimuth:180,elevation:54},points:[[0,-0.48,-0.29],[0,-1.08,-0.29],[0,-1.58,-0.10]],section:'lens',width:0.44,thickness:0.27,taper:0.40,twist:0,form:'soft',group:2,color:'#c8ab93',visible:true},
     ],
   });
 }

@@ -78,7 +78,7 @@ export function mountHairEditor(host:HTMLElement,onChange:()=>void) {
         ${num('Part','part',recipe.coverage.part,-1,1,.05)}
         ${num('Front hem','frontHem',recipe.coverage.frontHem,-.4,.65,.05)}
         ${num('Rear hem','backHem',recipe.coverage.backHem,-1.3,.15,.05)}
-        ${num('Volume','volume',recipe.coverage.volume,1.16,1.55,.01)}
+        ${num('Volume','volume',recipe.coverage.volume,0.95,1.55,.01)}
       </div>`:''}
       <label class="editor-label">Selected guide
         <select data-field="guide">${recipe.guides.length?recipe.guides.map(x=>`<option value="${x.id}" ${x.id===selected?'selected':''}>${x.id}${x.visible?'':' (hidden)'}</option>`).join(''):'<option>No guides</option>'}</select>

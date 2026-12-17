@@ -298,21 +298,18 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
           if (m.uniforms.uPainterlyMode) {
             m.uniforms.uPainterlyMode.value = project.material.preset === 'painterly_anime' ? 1.0 : 0.0;
           }
-          if (isClay && m.uniforms.uLightDir) {
-            const p = VIEWPORT_LIGHTING_PRESETS.neutral_clay;
+          if (m.uniforms.uLightDir) {
+            const p = VIEWPORT_LIGHTING_PRESETS[lightingMode];
             m.uniforms.uLightDir.value.set(...p.keyDir).normalize();
-            m.uniforms.uKeyColor.value.set(p.keyColor);
-            m.uniforms.uKeyIntensity.value = p.keyIntensity;
-            m.uniforms.uHemiSky.value.set(p.hemiSky);
-            m.uniforms.uHemiGround.value.set(p.hemiGround);
-            m.uniforms.uHemiIntensity.value = p.hemiIntensity;
-            if (m.uniforms.uToonBands) m.uniforms.uToonBands.value = 5;
-          }
-          if (isClay && m.uniforms.uBaseColor && m !== bundle.primary && m !== bundle.secondary && m !== bundle.accent) {
-            m.uniforms.uBaseColor.value.set('#b8bcc4');
-            if (m.uniforms.uMotifColorA) m.uniforms.uMotifColorA.value.set('#b8bcc4');
-            if (m.uniforms.uMotifColorB) m.uniforms.uMotifColorB.value.set('#aeb3bc');
-            if (m.uniforms.uRimIntensity) m.uniforms.uRimIntensity.value = 0.06;
+            if (m.uniforms.uKeyColor) m.uniforms.uKeyColor.value.set(p.keyColor);
+            if (m.uniforms.uKeyIntensity) m.uniforms.uKeyIntensity.value = p.keyIntensity;
+            if (m.uniforms.uHemiSky) m.uniforms.uHemiSky.value.set(p.hemiSky);
+            if (m.uniforms.uHemiGround) m.uniforms.uHemiGround.value.set(p.hemiGround);
+            if (m.uniforms.uHemiIntensity) m.uniforms.uHemiIntensity.value = p.hemiIntensity;
+            if (m.uniforms.uRimBoost) m.uniforms.uRimBoost.value = p.rimBoost;
+            if (m.uniforms.uToonBands) {
+              m.uniforms.uToonBands.value = isClay ? 5 : project.material.toonBands;
+            }
           }
         }
       }

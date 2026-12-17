@@ -75,6 +75,9 @@ export function assembleProceduralCharacter(
         customMat.uniforms.uHemiGround.value.copy(src.uHemiGround.value);
         customMat.uniforms.uHemiIntensity.value = src.uHemiIntensity.value;
         customMat.uniforms.uRimBoost.value = src.uRimBoost.value;
+        customMat.uniforms.uClayMode.value = src.uClayMode.value;
+        customMat.uniforms.uPainterlyMode.value = src.uPainterlyMode.value;
+        customMat.uniforms.uToonBands.value = src.uToonBands.value;
       };
       syncMat();
       customMat.userData.syncLighting = syncMat;
@@ -96,6 +99,9 @@ export function assembleProceduralCharacter(
           capMat.uniforms.uHemiGround.value.copy(src.uHemiGround.value);
           capMat.uniforms.uHemiIntensity.value = src.uHemiIntensity.value;
           capMat.uniforms.uRimBoost.value = src.uRimBoost.value;
+          capMat.uniforms.uClayMode.value = src.uClayMode.value;
+          capMat.uniforms.uPainterlyMode.value = src.uPainterlyMode.value;
+          capMat.uniforms.uToonBands.value = src.uToonBands.value;
         };
         capMat.userData.syncLighting();
         customMaterials.push(capMat);
@@ -135,8 +141,24 @@ export function assembleProceduralCharacter(
       authoredHair.group.position.copy(scalpFrame.center).sub(headRest);
       authoredHair.group.scale.copy(scalpFrame.scale);
       authoredHair.group.traverse((c) => {
-        if (c instanceof THREE.Mesh && c.material instanceof THREE.ShaderMaterial && c.material.uniforms.uPainterlyMode) {
-          c.material.uniforms.uPainterlyMode.value = project.material.preset === 'painterly_anime' ? 1.0 : 0.0;
+        if (c instanceof THREE.Mesh && c.material instanceof THREE.ShaderMaterial) {
+          const hMat = c.material;
+          const syncHairLighting = () => {
+            const src = bundle.primary.uniforms;
+            if (hMat.uniforms.uLightDir) hMat.uniforms.uLightDir.value.copy(src.uLightDir.value);
+            if (hMat.uniforms.uKeyColor) hMat.uniforms.uKeyColor.value.copy(src.uKeyColor.value);
+            if (hMat.uniforms.uKeyIntensity) hMat.uniforms.uKeyIntensity.value = src.uKeyIntensity.value;
+            if (hMat.uniforms.uHemiSky) hMat.uniforms.uHemiSky.value.copy(src.uHemiSky.value);
+            if (hMat.uniforms.uHemiGround) hMat.uniforms.uHemiGround.value.copy(src.uHemiGround.value);
+            if (hMat.uniforms.uHemiIntensity) hMat.uniforms.uHemiIntensity.value = src.uHemiIntensity.value;
+            if (hMat.uniforms.uRimBoost) hMat.uniforms.uRimBoost.value = src.uRimBoost.value;
+            if (hMat.uniforms.uClayMode) hMat.uniforms.uClayMode.value = src.uClayMode.value;
+            if (hMat.uniforms.uPainterlyMode) hMat.uniforms.uPainterlyMode.value = src.uPainterlyMode.value;
+            if (hMat.uniforms.uToonBands) hMat.uniforms.uToonBands.value = src.uToonBands.value;
+          };
+          syncHairLighting();
+          hMat.userData.syncLighting = syncHairLighting;
+          customMaterials.push(hMat);
         }
       });
       rig.bones.head.add(authoredHair.group);
@@ -201,6 +223,9 @@ export function assembleProceduralCharacter(
         wMat.uniforms.uHemiGround.value.copy(src.uHemiGround.value);
         wMat.uniforms.uHemiIntensity.value = src.uHemiIntensity.value;
         wMat.uniforms.uRimBoost.value = src.uRimBoost.value;
+        wMat.uniforms.uClayMode.value = src.uClayMode.value;
+        wMat.uniforms.uPainterlyMode.value = src.uPainterlyMode.value;
+        wMat.uniforms.uToonBands.value = src.uToonBands.value;
       };
       syncMat();
       wMat.userData.syncLighting = syncMat;

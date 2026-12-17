@@ -341,7 +341,7 @@ const FRAG_SHADER = /* glsl */ `
 
     // Stepped toon directional key light
     float ndotl = dot(N, L) * 0.5 + 0.5;
-    float bands = max(2.0, uToonBands);
+    float bands = uClayMode > 0.5 ? 5.0 : max(2.0, uToonBands);
     float stepped = floor(ndotl * bands) / (bands - 0.5);
     stepped = clamp(stepped, 0.12, 1.0);
 
@@ -351,31 +351,36 @@ const FRAG_SHADER = /* glsl */ `
 
     vec3 keyLight = uKeyColor * (stepped * uKeyIntensity);
     vec3 baseAlbedo = uBaseColor;
-    #ifdef WRENCH_BODY_MOTIF
-      if (uMotifMode < 0.5) {
-        baseAlbedo = uMotifColorA;
-      } else if (uMotifMode < 1.5) {
-        vec2 p = vBodyUV * uMotifScale;
-        vec2 f = abs(fract(p) - 0.5);
-        float d = f.x + f.y;
-        float aa = max(fwidth(d), 0.01);
-        float mask = smoothstep(0.5 - aa, 0.5 + aa, d);
-        baseAlbedo = mix(uMotifColorA, uMotifColorB, mask);
-      } else {
-        float s = abs(fract(vBodyUV.y * uMotifScale) - 0.5);
-        float aa = max(fwidth(vBodyUV.y * uMotifScale), 0.01);
-        float mask = smoothstep(0.25 - aa, 0.25 + aa, s);
-        baseAlbedo = mix(uMotifColorA, uMotifColorB, mask);
-      }
-    #endif
+    if (uClayMode > 0.5) {
+      baseAlbedo = vec3(0.7216, 0.7373, 0.7686);
+    } else {
+      #ifdef WRENCH_BODY_MOTIF
+        if (uMotifMode < 0.5) {
+          baseAlbedo = uMotifColorA;
+        } else if (uMotifMode < 1.5) {
+          vec2 p = vBodyUV * uMotifScale;
+          vec2 f = abs(fract(p) - 0.5);
+          float d = f.x + f.y;
+          float aa = max(fwidth(d), 0.01);
+          float mask = smoothstep(0.5 - aa, 0.5 + aa, d);
+          baseAlbedo = mix(uMotifColorA, uMotifColorB, mask);
+        } else {
+          float s = abs(fract(vBodyUV.y * uMotifScale) - 0.5);
+          float aa = max(fwidth(vBodyUV.y * uMotifScale), 0.01);
+          float mask = smoothstep(0.25 - aa, 0.25 + aa, s);
+          baseAlbedo = mix(uMotifColorA, uMotifColorB, mask);
+        }
+      #endif
+    }
     vec3 litColor = baseAlbedo * (keyLight + hemiLight);
 
     // Fresnel rim light (Wrench Noir Layer Weight equivalent)
     float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.6);
     float rimStep = smoothstep(0.30, 0.55, fresnel);
-    vec3 rim = uRimColor * rimStep * uRimIntensity * uRimBoost;
+    float effectiveRimIntensity = uClayMode > 0.5 ? 0.06 : uRimIntensity;
+    vec3 rim = uRimColor * rimStep * effectiveRimIntensity * uRimBoost;
 
-    vec3 finalColor = litColor + rim + (uBaseColor * uEmissive);
+    vec3 finalColor = litColor + rim + (uClayMode > 0.5 ? vec3(0.0) : (uBaseColor * uEmissive));
     if (uPainterlyMode > 0.5 && uClayMode < 0.5) {
       // Painterly Anime: broad matte 2-3 value groups, warm palette-dependent shadows,
       // subtle low-frequency surface-anchored variation, negligible gloss, selective accents.
@@ -486,6 +491,7 @@ export function createStylizedMaterialBundle(cfg: MaterialStyleConfig): Stylized
       mat.uniforms.uRimColor.value.set(next.rimColor);
       mat.uniforms.uRimIntensity.value = next.rimIntensity;
       mat.uniforms.uToonBands.value = next.toonBands;
+      mat.uniforms.uClayMode.value = lightingMode === 'neutral_clay' ? 1.0 : 0.0;
       mat.uniforms.uPainterlyMode.value = next.preset === 'painterly_anime' ? 1.0 : 0.0;
       mat.uniforms.uPs1Snap.value = next.ps1Snap;
       mat.uniforms.uLightDir.value.set(...preset.keyDir).normalize();
@@ -649,6 +655,7 @@ export function createBodyMotifShader(
   mat.uniforms.uHemiGround.value.set(p.hemiGround);
   mat.uniforms.uHemiIntensity.value = p.hemiIntensity;
   mat.uniforms.uRimBoost.value = p.rimBoost;
+  mat.uniforms.uClayMode.value = lightingMode === 'neutral_clay' ? 1.0 : 0.0;
   mat.uniforms.uMotifMode = { value: motif.kind === 'solid' ? 0 : motif.kind === 'diamond' ? 1 : 2 };
   mat.uniforms.uMotifColorA = { value: new THREE.Color(motif.valueA) };
   mat.uniforms.uMotifColorB = { value: new THREE.Color(motif.valueB) };

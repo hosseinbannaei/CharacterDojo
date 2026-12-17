@@ -4,13 +4,16 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { createPreviewGroom, type PreviewStyle } from './groom';
 import { createBob, type HairForm } from './bob';
 import { createHairRuntime } from '../engine/hair/runtime';
-import { createDollHairRecipe } from '../engine/hair/recipe';
+import { createDollHairRecipe, createRegularHumanHairRecipe } from '../engine/hair/recipe';
 import { scalpRoot } from '../engine/hair/scalp';
 import { mountHairEditor, createGuideOverlay } from './editor';
 import { createHairPreviewHead } from '../engine/hair/head';
+import { buildNormalizedHeadMesh } from '../engine/head/headMesh';
+import { neutralHumanHeadRecipe } from '../engine/head/headRecipe';
+import { createHeadStudyShader } from '../engine/shaders/noirToonMaterial';
 import './style.css';
 
-type Preset = PreviewStyle | 'custom' | 'doll';
+type Preset = PreviewStyle | 'custom' | 'doll' | 'regular';
 type Quality = 'low' | 'high';
 
 const rootElement = document.querySelector<HTMLDivElement>('#hair-preview-root');
@@ -36,8 +39,9 @@ root.innerHTML = `
         <p class="intro">Procedural hair on a study head.</p>
         <div class="rule"></div>
         <fieldset class="control-group"><legend>Silhouette</legend><div class="segmented" role="group" aria-label="Hair silhouette">
-          <button type="button" data-preset="bob" class="selected" aria-pressed="true">Bob</button><button type="button" data-preset="doll" aria-pressed="false">Doll</button><button type="button" data-preset="harlequin" aria-pressed="false">Harlequin</button><button type="button" data-preset="cascade" aria-pressed="false">Cascade</button><button type="button" data-preset="custom" aria-pressed="false">Custom</button>
+          <button type="button" data-preset="regular" class="selected" aria-pressed="true">Regular</button><button type="button" data-preset="bob" aria-pressed="false">Bob</button><button type="button" data-preset="doll" aria-pressed="false">Doll</button><button type="button" data-preset="harlequin" aria-pressed="false">Harlequin</button><button type="button" data-preset="cascade" aria-pressed="false">Cascade</button><button type="button" data-preset="custom" aria-pressed="false">Custom</button>
         </div></fieldset>
+        <button type="button" class="reset-button" data-edit-regular>Edit Regular Hair</button>
         <button type="button" class="reset-button" data-edit-doll hidden>Edit Doll Hair</button>
         <fieldset class="control-group study-only"><legend>Form</legend><div class="segmented" role="group" aria-label="Hair form">
           <button type="button" data-form="angular" class="selected" aria-pressed="true">Angular</button><button type="button" data-form="soft" aria-pressed="false">Soft</button>
@@ -108,10 +112,33 @@ ground.rotation.x = -Math.PI / 2;
 ground.position.y = -1.72;
 ground.receiveShadow = true;
 scene.add(ground);
-const head = createHairPreviewHead();
-const rig = new THREE.Group(); scene.add(rig); rig.add(head.group);
+function createRegularPreviewHead() {
+  const group = new THREE.Group();
+  const material = createHeadStudyShader();
+  const built = buildNormalizedHeadMesh(neutralHumanHeadRecipe());
+  group.add(new THREE.Mesh(built.geometry, material));
+  const neck = new THREE.CylinderGeometry(.32, .43, .73, 8);
+  const neckMesh = new THREE.Mesh(neck, material);
+  neckMesh.position.set(0, -1.32, -.13);
+  group.add(neckMesh);
+  return {
+    group,
+    dispose() {
+      group.removeFromParent();
+      group.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
+      material.dispose();
+    },
+  };
+}
 
-let preset: Preset = 'bob';
+const studyHead = createHairPreviewHead();
+const regularHead = createRegularPreviewHead();
+const rig = new THREE.Group(); scene.add(rig);
+rig.add(studyHead.group);
+rig.add(regularHead.group);
+studyHead.group.visible = false;
+
+let preset: Preset = 'regular';
 let form: HairForm = 'angular';
 let quality: Quality = 'high';
 let hairlineHeight = .42;
@@ -132,6 +159,13 @@ const trianglesEl = root.querySelector<HTMLElement>('[data-triangles]')!;
 const batchesEl = root.querySelector<HTMLElement>('[data-batches]')!;
 const qualityEl = root.querySelector<HTMLElement>('[data-quality-label]')!;
 
+const editRegularBtn = root.querySelector<HTMLButtonElement>('[data-edit-regular]')!;
+editRegularBtn.addEventListener('click', () => {
+  editor.loadRecipe(createRegularHumanHairRecipe());
+  selectButtons('[data-preset]', 'preset', 'custom');
+  setGroom('custom', quality);
+});
+
 const editDollBtn = root.querySelector<HTMLButtonElement>('[data-edit-doll]')!;
 editDollBtn.addEventListener('click', () => {
   editor.loadRecipe(createDollHairRecipe());
@@ -144,9 +178,14 @@ function setGroom(nextPreset = preset, nextQuality = quality) {
   if (groom) scene.remove(groom.group);
   overlay?.dispose(); overlay=undefined;
   editorHost.hidden=nextPreset!=='custom';
+  editRegularBtn.hidden = nextPreset !== 'regular';
   editDollBtn.hidden = nextPreset !== 'doll';
+  const useRegularHead = nextPreset === 'regular' || (nextPreset === 'custom' && editor.recipe.id === 'regular_human_bob_v1');
+  regularHead.group.visible = useRegularHead;
+  studyHead.group.visible = !useRegularHead;
   root.classList.toggle('custom-mode',nextPreset==='custom');
   groom = nextPreset === 'custom' ? createHairRuntime(editor.recipe,nextQuality)
+    : nextPreset === 'regular' ? createHairRuntime(createRegularHumanHairRecipe(), nextQuality)
     : nextPreset === 'doll' ? createHairRuntime(createDollHairRecipe(), nextQuality)
     : nextPreset === 'bob' ? createBob(form, nextQuality, hairlineHeight) : createPreviewGroom(nextPreset, nextQuality, hairlineHeight, form);
   if(nextPreset==='custom') {
@@ -290,7 +329,7 @@ root.querySelector('.loading')?.classList.add('hidden');
 animationFrame = requestAnimationFrame(render);
 
 function dispose() {
-  cancelAnimationFrame(animationFrame); resizeObserver.disconnect(); controls.dispose(); groom?.dispose(); overlay?.dispose(); head.dispose();
+  cancelAnimationFrame(animationFrame); resizeObserver.disconnect(); controls.dispose(); groom?.dispose(); overlay?.dispose(); studyHead.dispose(); regularHead.dispose();
   ground.geometry.dispose(); ground.material.dispose();
   renderer.dispose(); renderer.domElement.remove();
 }

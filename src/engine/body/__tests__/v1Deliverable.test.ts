@@ -4,13 +4,15 @@ import regularHumanFixture from '../../../../docs/fixtures/regular-human-v1.char
 import { createRegularHumanPreset } from '../starters';
 import { compileHairRecipe } from '../../hair/compiler';
 import { createFloatingDollProject, makeCharacterDocument, readCharacterDocument, createProceduralActor } from '../../procedural/runtime';
+import { assembleProceduralCharacter } from '../../procedural/assemble';
+import { createCanonicalRig } from '../../rig/canonicalRig';
 import { compileProceduralBody, proceduralBaseId } from '../../procedural/body';
 import {
   compileWardrobeLayers,
   createDefaultFittedTopLayer,
   createDefaultStructuredSkirtLayer,
 } from '../../procedural/wardrobe';
-import { MATERIAL_PRESETS } from '../../shaders/noirToonMaterial';
+import { createStylizedMaterialBundle, MATERIAL_PRESETS } from '../../shaders/noirToonMaterial';
 import { CharacterProjectV1Schema } from '../../schema/characterSchema';
 
 describe('CharacterDojo Human-First V1 delivery contracts', () => {
@@ -186,5 +188,88 @@ describe('CharacterDojo Human-First V1 delivery contracts', () => {
 
     expect(bodyTris).toBeLessThanOrEqual(2200);
     expect(readCharacterDocument(JSON.parse(json)).project.id).toBe('regular_human_v1');
+  });
+
+  it('seats neck into head base, bridges fitted-top shoulders/sleeves, suppresses clay motifs, and restores material colors across lighting switches', () => {
+    const human = createRegularHumanPreset();
+    const top = createDefaultFittedTopLayer('r3_top');
+    const skirt = createDefaultStructuredSkirtLayer('r3_skirt');
+    const project = CharacterProjectV1Schema.parse({
+      id: 'regular_human_round3',
+      name: 'Regular Human Round 3',
+      buildMode: 'procedural',
+      proportions: human.proportions,
+      proceduralBody: { ...human.proceduralBody, wardrobe: [top, skirt] },
+      material: human.material,
+      faceMask: human.faceMask,
+      parts: human.parts,
+    });
+
+    // 1. Fitted top includes watertight shoulder yokes + upper sleeves bridging bodice to arms
+    const wParts = compileWardrobeLayers([top, skirt], project.proceduralBody, project.proportions);
+    const pieceIds = wParts.map((p) => p.pieceId);
+    expect(pieceIds).toContain('r3_top.shoulder_L');
+    expect(pieceIds).toContain('r3_top.shoulder_R');
+    expect(pieceIds).toContain('r3_top.sleeve_upper_L');
+    expect(pieceIds).toContain('r3_top.sleeve_upper_R');
+    for (const p of wParts) {
+      expect(p.diagnostics.unpairedEdges, p.pieceId).toBe(0);
+      expect(p.diagnostics.signedVolume, p.pieceId).toBeGreaterThan(0);
+      p.geometry.dispose();
+    }
+
+    // 2. Neck seats cleanly into skull base (no floating head / rear neck gap) & clay/lighting round-trip preserves colors
+    const rig = createCanonicalRig();
+    const bundle = createStylizedMaterialBundle(project.material);
+    bundle.update(project.material, 'dusk_arena');
+    const assembled = assembleProceduralCharacter(rig, project, bundle, false);
+    try {
+      rig.rootGroup.updateMatrixWorld(true);
+      const neckMesh = rig.skinnedRoot.children.find((c) => c.userData.regionId === 'neck') as THREE.SkinnedMesh;
+      const headMesh = rig.skinnedRoot.children.find((c) => c.name === 'procedural_head') as THREE.SkinnedMesh;
+      expect(neckMesh).toBeDefined();
+      expect(headMesh).toBeDefined();
+      neckMesh.geometry.computeBoundingBox();
+      headMesh.geometry.computeBoundingBox();
+      expect(neckMesh.geometry.boundingBox!.max.y).toBeGreaterThan(headMesh.geometry.boundingBox!.min.y + 0.05);
+
+      const skirtMesh = rig.skinnedRoot.children.find((c) => c.userData.wardrobeLayerId === 'r3_skirt') as THREE.SkinnedMesh;
+      const skirtMat = skirtMesh.material as THREE.ShaderMaterial;
+      const origA = skirtMat.uniforms.uMotifColorA.value.getHexString();
+      const origB = skirtMat.uniforms.uMotifColorB.value.getHexString();
+
+      // Switch to neutral_clay -> uClayMode === 1, original motif colors preserved
+      bundle.update(project.material, 'neutral_clay');
+      assembled.update(1 / 60);
+      expect(skirtMat.uniforms.uClayMode.value).toBe(1.0);
+      expect(skirtMat.uniforms.uMotifColorA.value.getHexString()).toBe(origA);
+      expect(skirtMat.uniforms.uMotifColorB.value.getHexString()).toBe(origB);
+
+      // Switch back to dusk_arena and sunlit_field -> uClayMode === 0, colors intact
+      bundle.update(project.material, 'dusk_arena');
+      assembled.update(1 / 60);
+      expect(skirtMat.uniforms.uClayMode.value).toBe(0.0);
+      expect(skirtMat.uniforms.uMotifColorA.value.getHexString()).toBe(origA);
+      expect(skirtMat.uniforms.uMotifColorB.value.getHexString()).toBe(origB);
+
+      bundle.update(project.material, 'sunlit_field');
+      assembled.update(1 / 60);
+      expect(skirtMat.uniforms.uClayMode.value).toBe(0.0);
+      expect(skirtMat.uniforms.uMotifColorA.value.getHexString()).toBe(origA);
+    } finally {
+      assembled.dispose();
+      bundle.dispose();
+      rig.helper.dispose();
+      rig.skeleton.dispose();
+    }
+
+    // 3. Older saved regular-human-v1 fixture still loads, compiles, and animates cleanly
+    const legacyFixtureActor = createProceduralActor(readCharacterDocument(regularHumanFixture), 'sunlit_field');
+    try {
+      expect(legacyFixtureActor.rig.skinnedRoot.children.length).toBeGreaterThan(0);
+      legacyFixtureActor.update(1 / 60, 'walk');
+    } finally {
+      legacyFixtureActor.dispose();
+    }
   });
 });

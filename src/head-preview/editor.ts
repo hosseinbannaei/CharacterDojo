@@ -99,12 +99,12 @@ export function mountHeadEditor(
   host: HTMLElement,
   onChange: (recipe: HeadRecipe, sheet?: CharacterSheetAnalysis | null) => void,
 ): HeadEditorAPI {
-  let recipe: HeadRecipe = animeHeroineHeadRecipe();
+  let recipe: HeadRecipe = neutralHumanHeadRecipe();
   try {
     const saved = localStorage.getItem(HEAD_LAB_RECIPE_STORAGE_KEY);
     if (saved) recipe = parseHeadRecipe(saved);
   } catch {
-    // Keep anime heroine preset
+    // Keep Regular Human head preset
   }
 
   const undo: HeadRecipe[] = [];
@@ -217,10 +217,10 @@ export function mountHeadEditor(
           <span class="topbar-meta">${recipe.id}</span>
         </div>
         <div class="btn-row">
-          <button type="button" class="btn accent" data-preset="anime">Anime Heroine</button>
-          <button type="button" class="btn" data-preset="doll">Doll</button>
-          <button type="button" class="btn" data-preset="comic">Comic</button>
-          <button type="button" class="btn" data-preset="human">Human</button>
+          <button type="button" class="btn ${recipe.style === 'stylized_human' ? 'accent' : ''}" data-preset="human">Regular Human</button>
+          <button type="button" class="btn ${recipe.style === 'anime' ? 'accent' : ''}" data-preset="anime">Anime Heroine</button>
+          <button type="button" class="btn ${recipe.style === 'doll' ? 'accent' : ''}" data-preset="doll">Doll</button>
+          <button type="button" class="btn ${recipe.style === 'comic' ? 'accent' : ''}" data-preset="comic">Comic</button>
         </div>
         <div class="btn-row">
           <button type="button" class="btn" data-action="undo" ${undo.length ? '' : 'disabled'}>Undo (${undo.length})</button>

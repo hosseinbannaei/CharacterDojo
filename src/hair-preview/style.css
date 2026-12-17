@@ -49,7 +49,7 @@ button { font: inherit; }
 .segmented:has([data-preset]) { grid-template-columns: repeat(4,1fr); }
 .segmented:has([data-preset]) button { padding: 8px 3px; }
 .custom-mode .study-only { display: none; }
-.hair-editor[hidden] { display: none; }
+.hair-editor[hidden], .reset-button[hidden] { display: none; }
 .hair-editor { padding: 14px 0; border-top: 1px solid #dedcd7; border-bottom: 1px solid #dedcd7; margin-bottom: 18px; }
 .editor-heading, .editor-actions, .editor-grid { display: flex; gap: 6px; align-items: center; }
 .editor-heading { justify-content: space-between; margin-bottom: 12px; }

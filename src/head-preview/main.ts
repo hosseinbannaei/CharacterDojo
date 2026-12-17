@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { createCrimsonAcademyPreset } from '../engine/body/starters';
+import { createCrimsonAcademyPreset, createRegularHumanPreset } from '../engine/body/starters';
 import { createHairRuntime } from '../engine/hair/runtime';
 import { createDollHairRecipe } from '../engine/hair/recipe';
 import { buildNormalizedHeadMesh } from '../engine/head/headMesh';
@@ -110,8 +110,9 @@ scene.add(headGroup);
 const refPlaneGroup = new THREE.Group();
 scene.add(refPlaneGroup);
 
+const regularHumanPreset = createRegularHumanPreset();
 const crimsonPreset = createCrimsonAcademyPreset();
-const defaultMatCfg = crimsonPreset.material;
+const defaultMatCfg = regularHumanPreset.material;
 const matBundle = createStylizedMaterialBundle(defaultMatCfg);
 
 let viewMode: ViewMode = 'three_quarter';
@@ -347,17 +348,23 @@ const rebuildHead = (recipe: HeadRecipe, sheet?: CharacterSheetAnalysis | null) 
     }
   }
 
-  if (showHair && (recipe.style === 'doll' || crimsonPreset.proceduralBody.hairRecipe)) {
+  if (showHair) {
     const hairRecipe = recipe.style === 'doll'
       ? createDollHairRecipe()
-      : structuredClone(crimsonPreset.proceduralBody.hairRecipe!);
-    if (recipe.style !== 'doll' && lastSheet?.palette.hair) {
-      hairRecipe.guides.forEach((g) => {
-        if (g.id !== 'crimson_streak') g.color = lastSheet!.palette.hair;
-      });
+      : recipe.style === 'stylized_human' && regularHumanPreset.proceduralBody.hairRecipe
+        ? structuredClone(regularHumanPreset.proceduralBody.hairRecipe)
+        : crimsonPreset.proceduralBody.hairRecipe
+          ? structuredClone(crimsonPreset.proceduralBody.hairRecipe)
+          : null;
+    if (hairRecipe) {
+      if (recipe.style !== 'doll' && lastSheet?.palette.hair) {
+        hairRecipe.guides.forEach((g) => {
+          if (g.id !== 'crimson_streak') g.color = lastSheet!.palette.hair;
+        });
+      }
+      activeHairRuntime = createHairRuntime(hairRecipe, 'high');
+      headGroup.add(activeHairRuntime.group);
     }
-    activeHairRuntime = createHairRuntime(hairRecipe, 'high');
-    headGroup.add(activeHairRuntime.group);
   }
 
   if (showPoints) {

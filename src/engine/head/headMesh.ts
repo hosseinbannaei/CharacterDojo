@@ -72,6 +72,17 @@ export function buildNormalizedHeadMesh(recipe: HeadRecipe = animeHeroineHeadRec
     return right;
   };
 
+  const isStylizedHuman = r.style === 'stylized_human';
+  const subnasaleZ = isStylizedHuman
+    ? chZ * 0.45 + (browZ + r.noseTipForward * 0.5) * 0.55 + r.lipProjection * 0.4
+    : chZ + 0.04 + r.lipProjection * 0.6;
+  const lipZ = isStylizedHuman
+    ? chZ * 0.68 + browZ * 0.32 + r.lipProjection
+    : chZ + 0.065 + r.lipProjection;
+  const mentolabialZ = isStylizedHuman
+    ? chZ * 0.84 + browZ * 0.16 + r.lipProjection * 0.25
+    : chZ + 0.01 + r.lipProjection * 0.25;
+
   // 7 half-ring columns on +X side:
   // 0: center sagittal (x=0)
   // 1: inner eye / philtrum / nose wing / chin edge
@@ -83,113 +94,113 @@ export function buildNormalizedHeadMesh(recipe: HeadRecipe = animeHeroineHeadRec
   const rows: Vec3[][] = [
     // Row 0: Submental base & neck socket (sits behind chin, slopes up to nape)
     [
-      [0, -0.88, chZ - 0.16],
-      [chW * 0.72, -0.86, chZ - 0.18],
-      [jw * 0.54, -0.78, 0.22],
-      [jw * 0.66, -0.68, -0.06],
-      [jw * 0.56, -0.62, -0.26],
-      [cw * 0.32, -0.56, -0.44],
-      applyOff('nape', [0, -0.52, -0.54], true),
+      [0, isStylizedHuman ? -0.94 : -0.88, chZ - (isStylizedHuman ? 0.24 : 0.16)],
+      [chW * (isStylizedHuman ? 0.88 : 0.72), isStylizedHuman ? -0.90 : -0.86, chZ - (isStylizedHuman ? 0.24 : 0.18)],
+      [jw * (isStylizedHuman ? 0.58 : 0.54), isStylizedHuman ? -0.80 : -0.78, 0.22],
+      [jw * (isStylizedHuman ? 0.68 : 0.66), -0.68, -0.06],
+      [jw * (isStylizedHuman ? 0.58 : 0.56), -0.62, -0.26],
+      [cw * 0.34, -0.58, -0.44],
+      applyOff('nape', [0, isStylizedHuman ? -0.56 : -0.52, -0.52], true),
     ],
     // Row 1: Chin tip & mandible underside
     [
       applyOff('chin', [0, -1.0 - r.chinPoint, chZ], true),
-      [chW, -0.94, chZ - 0.04],
-      [jw * 0.64, -0.78, 0.34],
-      [jw * 0.84, -0.64, 0.04],
-      [cw * 0.56, -0.55, -0.32],
-      [cw * 0.36, -0.47, -0.55],
-      [0, -0.43, -0.64],
+      [chW, isStylizedHuman ? -0.93 : -0.94, chZ - (isStylizedHuman ? 0.06 : 0.04)],
+      [jw * (isStylizedHuman ? 0.68 : 0.64), isStylizedHuman ? -0.79 : -0.78, isStylizedHuman ? 0.36 : 0.34],
+      [jw * (isStylizedHuman ? 0.86 : 0.84), -0.65, 0.02],
+      [cw * 0.58, -0.56, -0.34],
+      [cw * 0.38, -0.48, -0.56],
+      [0, -0.44, -0.66],
     ],
     // Row 2: Mentolabial chin-dip / lower mandible
     [
-      [0, -0.82, chZ + 0.01 + r.lipProjection * 0.25],
-      [chW * 1.18, -0.80, chZ - 0.02],
-      [fpw * 0.52, -0.70, cbd * 0.68],
+      [0, -0.81, mentolabialZ],
+      [chW * (isStylizedHuman ? 1.32 : 1.18), -0.79, mentolabialZ - 0.04],
+      [isStylizedHuman ? Math.max(fpw * 0.68, jw * 0.78) : fpw * 0.52, isStylizedHuman ? -0.68 : -0.70, cbd * (isStylizedHuman ? 0.74 : 0.68)],
       applyOff('jawCorner', [jw, r.jawCornerY, r.jawAngleZ]),
-      [cw * 0.65, -0.44, -0.35],
-      [cw * 0.42, -0.34, -0.66],
-      [0, -0.30, -occ * 0.76],
+      [cw * 0.66, -0.44, -0.36],
+      [cw * 0.44, -0.36, -0.66],
+      [0, -0.33, -occ * 0.78],
     ],
     // Row 3: Lip muzzle / lower cheek / lower ear hinge
     [
-      applyOff('lips', [0, -0.64, chZ + 0.065 + r.lipProjection], true),
-      [chW * 1.42, -0.64, chZ + 0.025 + r.lipProjection * 0.65],
-      applyOff('innerLowerFace', [fpw * 0.64, -0.58, cbd * 0.76]),
-      applyOff('outerLowerFace', [jw * 1.10, -0.46, 0.09]),
-      [cw * 0.70, -0.34, -0.36],
-      [cw * 0.46, -0.24, -0.72],
-      [0, -0.20, -occ * 0.88],
+      applyOff('lips', [0, -0.63, lipZ], true),
+      [isStylizedHuman ? fpw * 0.46 : chW * 1.42, -0.63, lipZ - 0.05],
+      applyOff('innerLowerFace', [isStylizedHuman ? Math.max(fpw * 0.78, jw * 0.88) : fpw * 0.64, isStylizedHuman ? -0.55 : -0.58, cbd * (isStylizedHuman ? 0.82 : 0.76)]),
+      applyOff('outerLowerFace', [isStylizedHuman ? Math.min(cw * 0.86, jw * 1.12) : jw * 1.10, -0.45, 0.08]),
+      [cw * 0.72, -0.34, -0.38],
+      [cw * 0.48, -0.25, -0.72],
+      [0, -0.21, -occ * 0.89],
     ],
     // Row 4: Subnasale (tuck right beneath nose) / cheek / ear mid
     [
-      [0, -0.48, chZ + 0.04 + r.lipProjection * 0.6],
-      [fpw * 0.30, -0.48, cbd * 0.98],
-      applyOff('innerCheek', [cbw * 0.78, -0.43, cbd * 0.84]),
-      [cw * 0.82, -0.32, 0.08],
-      [cw * 0.76, -0.22, -0.36],
-      [cw * 0.50, -0.14, -0.76],
-      [0, -0.10, -occ * 0.94],
+      [0, -0.48, subnasaleZ],
+      [fpw * (isStylizedHuman ? 0.44 : 0.30), -0.47, isStylizedHuman ? subnasaleZ - 0.05 : cbd * 0.98],
+      applyOff('innerCheek', [cbw * (isStylizedHuman ? 0.84 : 0.78), -0.41, cbd * (isStylizedHuman ? 0.88 : 0.84)]),
+      [cw * (isStylizedHuman ? 0.86 : 0.82), -0.31, 0.08],
+      [cw * 0.78, -0.22, -0.38],
+      [cw * 0.52, -0.14, -0.76],
+      [0, -0.11, -occ * 0.95],
     ],
     // Row 5: Nose tip / orbital lower rim / malar cheekbone / mid occiput
     [
       applyOff('noseTip', [0, r.noseTipY, browZ + r.noseTipForward], true),
-      [fpw * 0.24, r.noseTipY - 0.01, cbd * 1.07],
-      applyOff('cheekbone', [cbw * 0.92, -0.24, cbd * 0.94]),
-      applyOff('outerCheek', [cw * 0.90, -0.16, 0.11]),
-      [cw * 0.82, -0.08, -0.34],
-      [cw * 0.54, -0.02, -0.78],
+      [fpw * (isStylizedHuman ? 0.40 : 0.24), r.noseTipY + (isStylizedHuman ? 0.01 : -0.01), isStylizedHuman ? browZ + r.noseTipForward * 0.28 : cbd * 1.07],
+      applyOff('cheekbone', [cbw * (isStylizedHuman ? 0.94 : 0.92), -0.24, cbd * (isStylizedHuman ? 0.95 : 0.94)]),
+      applyOff('outerCheek', [cw * (isStylizedHuman ? 0.92 : 0.90), -0.16, 0.10]),
+      [cw * 0.84, -0.08, -0.36],
+      [cw * 0.56, -0.02, -0.78],
       [0, 0.0, -occ * 0.98],
     ],
     // Row 6: Eye socket recess / nose bridge / temple plane turn / occiput peak
     [
-      applyOff('noseBridge', [0, -0.03, browZ + r.noseBridge], true),
-      applyOff('eyeSocket', [fpw * 0.43, -0.03, browZ - eyeDepth]),
-      [cbw * 0.98, -0.03, cbd * 0.93],
-      [cw * 0.96, 0.0, 0.14],
-      [cw * 0.86, 0.04, -0.34],
-      [cw * 0.56, 0.08, -0.78],
-      applyOff('occiput', [0, 0.10, -occ], true),
+      applyOff('noseBridge', [0, -0.04, browZ + r.noseBridge], true),
+      applyOff('eyeSocket', [fpw * (isStylizedHuman ? 0.48 : 0.43), -0.03, browZ - eyeDepth]),
+      [cbw * 0.98, -0.02, isStylizedHuman ? browZ * 0.82 : cbd * 0.93],
+      [cw * 0.97, 0.02, 0.12],
+      [cw * 0.88, 0.06, -0.36],
+      [cw * 0.58, 0.10, -0.80],
+      applyOff('occiput', [0, isStylizedHuman ? 0.16 : 0.10, -occ], true),
     ],
     // Row 7: Supraorbital brow ridge / temple corner / parietal
     [
       applyOff('brow', [0, 0.24, browZ + 0.025], true),
-      [fpw * 0.54, 0.24, browZ * 0.99],
-      [cw * 0.82, 0.24, browZ * 0.81],
-      applyOff('temple', [cw, 0.24, 0.16]),
-      [cw * 0.90, 0.26, -0.34],
-      [cw * 0.60, 0.26, -0.76],
-      [0, 0.26, -occ * 0.96],
+      [fpw * 0.54, 0.24, browZ * 0.97],
+      [cw * 0.82, 0.25, browZ * 0.80],
+      applyOff('temple', [cw, 0.25, 0.12]),
+      [cw * 0.92, 0.28, -0.36],
+      [cw * 0.62, 0.29, -0.78],
+      [0, isStylizedHuman ? 0.30 : 0.26, -occ * 0.98],
     ],
     // Row 8: Forehead / upper cranium
     [
-      applyOff('forehead', [0, 0.62, browZ + fSlope], true),
-      applyOff('innerForehead', [fpw * 0.50, 0.62, (browZ + fSlope) * 0.94]),
-      [cw * 0.78, 0.60, (browZ + fSlope) * 0.72],
-      applyOff('outerForehead', [cw * 0.94, 0.58, 0.12]),
-      [cw * 0.84, 0.56, -0.34],
-      [cw * 0.56, 0.54, -0.68],
-      [0, 0.54, -cd * 0.90],
+      applyOff('forehead', [0, 0.61, browZ + fSlope], true),
+      applyOff('innerForehead', [fpw * 0.50, 0.60, (browZ + fSlope) * 0.92]),
+      [cw * 0.78, 0.59, (browZ + fSlope) * 0.72],
+      applyOff('outerForehead', [cw * 0.94, 0.57, 0.08]),
+      [cw * 0.86, 0.56, -0.36],
+      [cw * 0.58, 0.55, -0.72],
+      [0, 0.56, -cd * 0.92],
     ],
     // Row 9: Upper dome ring
     [
-      [0, 0.88, 0.42 + fSlope * 0.5],
-      [cw * 0.30, 0.88, 0.38],
-      [cw * 0.52, 0.87, 0.24],
-      [cw * 0.64, 0.86, -0.02],
-      [cw * 0.56, 0.85, -0.32],
-      [cw * 0.34, 0.85, -0.54],
-      [0, 0.85, -0.62],
+      [0, 0.87, (isStylizedHuman ? 0.40 : 0.42) + fSlope * 0.4],
+      [cw * 0.34, 0.87, 0.36],
+      [cw * 0.56, 0.86, 0.20],
+      [cw * 0.68, 0.85, -0.04],
+      [cw * 0.60, 0.85, -0.36],
+      [cw * 0.38, 0.84, -0.58],
+      [0, 0.85, -cd * 0.72],
     ],
     // Row 10: Crown cap ring
     [
-      applyOff('crown', [0, 1.0, 0.06], true),
-      [cw * 0.14, 0.99, 0.04],
-      [cw * 0.24, 0.99, -0.02],
-      [cw * 0.26, 0.98, -0.10],
-      [cw * 0.22, 0.98, -0.20],
-      [cw * 0.12, 0.98, -0.28],
-      [0, 0.99, -0.31],
+      applyOff('crown', [0, 1.0, isStylizedHuman ? -0.04 : 0.06], true),
+      [cw * 0.16, 0.99, isStylizedHuman ? -0.05 : 0.04],
+      [cw * 0.26, 0.99, isStylizedHuman ? -0.10 : -0.02],
+      [cw * 0.28, 0.98, isStylizedHuman ? -0.18 : -0.10],
+      [cw * 0.24, 0.98, isStylizedHuman ? -0.26 : -0.20],
+      [cw * 0.14, 0.98, isStylizedHuman ? -0.34 : -0.28],
+      [0, 0.99, isStylizedHuman ? -0.36 : -0.31],
     ],
   ];
 
@@ -220,7 +231,7 @@ export function buildNormalizedHeadMesh(recipe: HeadRecipe = animeHeroineHeadRec
       const uvB0: [number, number] = [i / n, vB];
       const uvB1: [number, number] = [(i + 1) / n, vB];
 
-      const isNoseCenter = r.style !== 'doll' && (rIdx === 4 || rIdx === 5) && (i === 0 || i === n - 1);
+      const isNoseCenter = (r.style === 'anime' || r.style === 'comic') && (rIdx === 4 || rIdx === 5) && (i === 0 || i === n - 1);
       const isJawRim = rIdx === 0;
       const hard = isJawRim;
 
@@ -353,9 +364,10 @@ export function fitAnimeHeadToBounds(
   const scale = new THREE.Vector3(uniform, uniform, uniform);
 
   const targetCenter = targetBounds.getCenter(new THREE.Vector3());
+  const chinSeatOffset = recipe.style === 'stylized_human' ? -0.014 : 0.008;
   const center = new THREE.Vector3(
     targetCenter.x - sourceBounds.getCenter(new THREE.Vector3()).x * scale.x,
-    targetBounds.min.y + 0.008 - sourceBounds.min.y * scale.y,
+    targetBounds.min.y + chinSeatOffset - sourceBounds.min.y * scale.y,
     targetCenter.z - sourceBounds.getCenter(new THREE.Vector3()).z * scale.z,
   );
 

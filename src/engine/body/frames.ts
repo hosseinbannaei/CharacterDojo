@@ -246,7 +246,7 @@ export function resolveBodyRegionFrames(
     'neck',
     'neck',
     pt('neck', 0, -0.045, 0),
-    pt('head', 0, -0.012, 0),
+    pt('head', 0, 0.046 * head, 0),
     0.058 * head,
     0.048 * head,
     0.92,

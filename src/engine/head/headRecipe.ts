@@ -137,35 +137,35 @@ export function comicStylizedHeadRecipe(): HeadRecipe {
   });
 }
 
-/** Balanced human-proportioned low-poly head. */
+/** Regular Human low-poly head fitted to Jumper_06.blend proportions and clean planar profile. */
 export function neutralHumanHeadRecipe(): HeadRecipe {
   return headRecipeSchema.parse({
     version: 1,
     id: 'human_lowpoly_v1',
     style: 'stylized_human',
-    craniumWidth: 0.73,
-    craniumDepth: 0.85,
-    occiputBulge: 0.95,
-    foreheadSlope: -0.04,
-    browProjection: 0.74,
-    facePlaneWidth: 0.55,
-    eyeSocketDepth: 0.042,
-    cheekboneWidth: 0.65,
-    cheekDepth: 0.63,
-    noseBridge: 0.07,
-    noseTipForward: 0.145,
-    noseTipY: -0.33,
-    lipProjection: 0.055,
-    jawWidth: 0.45,
-    jawCornerY: -0.55,
-    jawAngleZ: 0.05,
-    chinWidth: 0.15,
-    chinForward: 0.63,
-    chinPoint: 0.015,
+    craniumWidth: 0.79,
+    craniumDepth: 0.90,
+    occiputBulge: 0.92,
+    foreheadSlope: -0.09,
+    browProjection: 0.82,
+    facePlaneWidth: 0.58,
+    eyeSocketDepth: 0.024,
+    cheekboneWidth: 0.70,
+    cheekDepth: 0.68,
+    noseBridge: 0.025,
+    noseTipForward: 0.078,
+    noseTipY: -0.36,
+    lipProjection: 0.016,
+    jawWidth: 0.56,
+    jawCornerY: -0.57,
+    jawAngleZ: 0.02,
+    chinWidth: 0.20,
+    chinForward: 0.62,
+    chinPoint: 0.0,
     controlOffsets: {},
-    showEars: true,
-    earScale: 0.98,
-    creaseAngleDeg: 42,
+    showEars: false,
+    earScale: 0.92,
+    creaseAngleDeg: 78,
   });
 }
 

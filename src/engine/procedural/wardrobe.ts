@@ -88,13 +88,22 @@ export function createDefaultStructuredSkirtLayer(id = 'structured_skirt_1'): Wa
       primaryColor: '#1c1f2b',
       secondaryColor: '#2e3447',
       motif: 'stripe',
-      motifScale: 10,
+      motifScale: 12,
     },
   };
 }
 
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
+}
+
+function clamp01(t: number): number {
+  return Math.max(0, Math.min(1, t));
+}
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = clamp01((x - edge0) / Math.max(1e-6, edge1 - edge0));
+  return t * t * (3 - 2 * t);
 }
 
 function sampleRegionEnvelope(
@@ -316,28 +325,86 @@ function buildFittedTopParts(
     diagnostics: bodiceFinal.diagnostics,
   });
 
-  // 2. Sleeves on L/R arms when sleeveLength > 0.08
+  // 2. Shoulder yokes + sleeves on L/R arms when sleeveLength > 0.08
   if (sleeveLength > 0.08) {
+    const iChest = CANONICAL_BONES.indexOf('chest');
     for (const side of ['L', 'R'] as const) {
+      const shoulderId = `shoulder.${side}` as BodyRegionId;
       const upperId = `upperArm.${side}` as BodyRegionId;
       const lowerId = `lowerArm.${side}` as BodyRegionId;
+      const shoulderStack = Math.max(chestStack, stackOffset[shoulderId] ?? 0);
       const armStack = Math.max(stackOffset[upperId] ?? 0, stackOffset[lowerId] ?? 0);
       const sleeveCuffEase = 0.004 + flare * 0.025;
 
-      // Upper sleeve covering shoulder-deltoid cap down to min(1, sleeveLength * 1.85)
+      // Shoulder yoke bridging bodice chest across clavicle/acromion into the sleeve head
+      const sFrame = frames[shoulderId];
+      const sRegion = regions?.[shoulderId];
+      const sSamples = [0.06, 0.42, 0.78, 0.98];
+      const sInner: Vec3[][] = [];
+      const sOuter: Vec3[][] = [];
+      for (let i = 0; i < sSamples.length; i++) {
+        const extra = shoulderStack + clearance * (i === sSamples.length - 1 ? 1.05 : 0.95);
+        sInner.push(sampleRegionEnvelope(sFrame, sRegion, sSamples[i], sides, extra).ring);
+        sOuter.push(sampleRegionEnvelope(sFrame, sRegion, sSamples[i], sides, extra + thickness).ring);
+      }
+      const sTris: RawBodyTri[] = [];
+      const sMeta: TriMeta = { pieceId: `${layer.id}.shoulder_${side}`, layerId: layer.id, materialRole: 'base' };
+      emitThickShellFromRings(sOuter, sInner, sTris, sMeta);
+      const iShoulder = CANONICAL_BONES.indexOf(`shoulder.${side}`);
+      const sStartX = sFrame.start[0];
+      const sEndX = sFrame.end[0];
+      const sFinal = finalizeGeometry(sTris, 44, (x) => {
+        const a = clamp01((x - sStartX) / ((sEndX - sStartX) || 1e-5));
+        const wShoulder = smoothstep(0.15, 0.75, a);
+        if (wShoulder <= 1e-4) return { bones: [iChest, 0, 0, 0], weights: [1, 0, 0, 0] };
+        if (wShoulder >= 1 - 1e-4) return { bones: [iShoulder, 0, 0, 0], weights: [1, 0, 0, 0] };
+        return { bones: [iChest, iShoulder, 0, 0], weights: [1 - wShoulder, wShoulder, 0, 0] };
+      });
+      parts.push({
+        layerId: layer.id,
+        pieceId: sMeta.pieceId,
+        kind: layer.kind,
+        anchors: [shoulderId],
+        bone: `shoulder.${side}`,
+        geometry: sFinal.geometry,
+        motif,
+        diagnostics: sFinal.diagnostics,
+      });
+
+      // Upper sleeve with rounded deltoid sleeve head covering down to min(1, sleeveLength * 1.85)
+      const uFrame = frames[upperId];
+      const uRegion = regions?.[upperId];
       const upperEnd = Math.min(1.0, Math.max(0.25, sleeveLength * 1.85));
       const uSamples = [0.02, lerp(0.02, upperEnd, 0.45), upperEnd];
       const uInner: Vec3[][] = [];
       const uOuter: Vec3[][] = [];
+
+      // Add a tapered sleeve-head dome above the proximal ring so the sleeve wraps over
+      // the deltoid crown and nests cleanly into the shoulder yoke without an abrupt ledge.
+      const baseInner = sampleRegionEnvelope(uFrame, uRegion, 0.0, sides, armStack + clearance);
+      const baseOuter = sampleRegionEnvelope(uFrame, uRegion, 0.0, sides, armStack + clearance + thickness);
+      const domeR = Math.min(baseInner.halfW, baseInner.halfD);
+      const negAlong: Vec3 = [-uFrame.along[0], -uFrame.along[1], -uFrame.along[2]];
+      const scaleRing = (ring: Vec3[], center: Vec3, radialScale: number, axialOffset: number): Vec3[] =>
+        ring.map((p) => [
+          center[0] + (p[0] - center[0]) * radialScale + negAlong[0] * axialOffset,
+          center[1] + (p[1] - center[1]) * radialScale + negAlong[1] * axialOffset,
+          center[2] + (p[2] - center[2]) * radialScale + negAlong[2] * axialOffset,
+        ]);
+      uInner.push(scaleRing(baseInner.ring, baseInner.center, 0.54, domeR * 0.56));
+      uOuter.push(scaleRing(baseOuter.ring, baseOuter.center, 0.56, domeR * 0.60));
+      uInner.push(scaleRing(baseInner.ring, baseInner.center, 0.84, domeR * 0.28));
+      uOuter.push(scaleRing(baseOuter.ring, baseOuter.center, 0.86, domeR * 0.30));
+
       for (let i = 0; i < uSamples.length; i++) {
         const extra = armStack + clearance + (i === uSamples.length - 1 && sleeveLength <= 0.54 ? sleeveCuffEase : 0);
-        uInner.push(sampleRegionEnvelope(frames[upperId], regions?.[upperId], uSamples[i], sides, extra).ring);
-        uOuter.push(sampleRegionEnvelope(frames[upperId], regions?.[upperId], uSamples[i], sides, extra + thickness).ring);
+        uInner.push(sampleRegionEnvelope(uFrame, uRegion, uSamples[i], sides, extra).ring);
+        uOuter.push(sampleRegionEnvelope(uFrame, uRegion, uSamples[i], sides, extra + thickness).ring);
       }
       const uTris: RawBodyTri[] = [];
       const uMeta: TriMeta = { pieceId: `${layer.id}.sleeve_upper_${side}`, layerId: layer.id, materialRole: 'base' };
       emitThickShellFromRings(uOuter, uInner, uTris, uMeta);
-      const uFinal = finalizeGeometry(uTris, 34, makeRigidSkinFn(`upperArm.${side}`));
+      const uFinal = finalizeGeometry(uTris, 44, makeRigidSkinFn(`upperArm.${side}`));
       parts.push({
         layerId: layer.id,
         pieceId: uMeta.pieceId,
@@ -383,57 +450,188 @@ function buildFittedTopParts(
   return parts;
 }
 
+function emitSkirtRingStrip(
+  tris: RawBodyTri[],
+  ringA: Vec3[],
+  ringB: Vec3[],
+  uA: number,
+  uB: number,
+  options: { hard?: boolean; constantV?: number; meta: TriMeta },
+): void {
+  const n = ringA.length;
+  if (n < 3 || ringB.length !== n) return;
+  const hard = options.hard ?? false;
+
+  for (let i = 0; i < n; i++) {
+    const next = (i + 1) % n;
+    const a0 = ringA[i];
+    const a1 = ringA[next];
+    const b0 = ringB[i];
+    const b1 = ringB[next];
+
+    // Map circumferential wrap onto UV.y (v) so shader stripe motif (fract(v * scale))
+    // runs vertically along the pleats instead of creating horizontal bands,
+    // and use (i + 1) / n on the closing quad to avoid UV seam smearing.
+    const v0 = options.constantV ?? i / n;
+    const v1 = options.constantV ?? (i + 1) / n;
+    const ua0: UV = [uA, v0];
+    const ua1: UV = [uA, v1];
+    const ub0: UV = [uB, v0];
+    const ub1: UV = [uB, v1];
+
+    const d02 = (a0[0] - b1[0]) ** 2 + (a0[1] - b1[1]) ** 2 + (a0[2] - b1[2]) ** 2;
+    const d13 = (a1[0] - b0[0]) ** 2 + (a1[1] - b0[1]) ** 2 + (a1[2] - b0[2]) ** 2;
+    const useAlternate = d13 + 1e-9 < d02;
+
+    if (!useAlternate) {
+      tris.push(
+        { a: a0, b: b0, c: b1, uvA: ua0, uvB: ub0, uvC: ub1, hard, ...options.meta },
+        { a: a0, b: b1, c: a1, uvA: ua0, uvB: ub1, uvC: ua1, hard, ...options.meta },
+      );
+    } else {
+      tris.push(
+        { a: a0, b: b0, c: a1, uvA: ua0, uvB: ub0, uvC: ua1, hard, ...options.meta },
+        { a: a1, b: b0, c: b1, uvA: ua1, uvB: ub0, uvC: ub1, hard, ...options.meta },
+      );
+    }
+  }
+}
+
+function emitSkirtThickShellFromRings(
+  outerRings: Vec3[][],
+  innerRings: Vec3[][],
+  ringFracsFromBottom: number[],
+  tris: RawBodyTri[],
+  meta: TriMeta,
+): void {
+  // Outer surface (facing outward, vertical UV.x, circumferential UV.y for vertical pleat stripes)
+  for (let i = 0; i < outerRings.length - 1; i++) {
+    emitSkirtRingStrip(tris, outerRings[i], outerRings[i + 1], ringFracsFromBottom[i], ringFracsFromBottom[i + 1], { meta });
+  }
+  // Inner lining (facing inward, constant UV.y = 0.5 for solid dark interior shadow)
+  for (let i = innerRings.length - 1; i > 0; i--) {
+    emitSkirtRingStrip(tris, innerRings[i], innerRings[i - 1], ringFracsFromBottom[i], ringFracsFromBottom[i - 1], { constantV: 0.5, meta });
+  }
+  // Hem bridge (bottom) and waistband top rim bridge
+  emitSkirtRingStrip(tris, innerRings[0], outerRings[0], 0, 0.04, { hard: true, meta });
+  const last = outerRings.length - 1;
+  emitSkirtRingStrip(tris, outerRings[last], innerRings[last], 0.96, 1, { hard: true, meta });
+}
+
+function makeSkirtSkinFn(topY: number, hemY: number, legLeftX: number, legRightX: number) {
+  const iHips = CANONICAL_BONES.indexOf('hips');
+  const iLegL = CANONICAL_BONES.indexOf('upperLeg.L');
+  const iLegR = CANONICAL_BONES.indexOf('upperLeg.R');
+  const heightSpan = Math.max(1e-5, topY - hemY);
+  const legSpan = legLeftX - legRightX;
+
+  return (x: number, y: number) => {
+    const fracFromTop = clamp01((topY - y) / heightSpan);
+    // Keep waistband and upper hip yoke locked to hips; blend gentle thigh follow toward hem
+    const legInfluence = 0.24 * smoothstep(0.24, 1.0, fracFromTop);
+    if (legInfluence <= 1e-4 || Math.abs(legSpan) < 1e-5) {
+      return {
+        bones: [iHips, 0, 0, 0] as [number, number, number, number],
+        weights: [1, 0, 0, 0] as [number, number, number, number],
+      };
+    }
+
+    const sideRaw = clamp01((x - legRightX) / legSpan);
+    const leftShare = smoothstep(0.15, 0.85, sideRaw);
+    const wL = legInfluence * leftShare;
+    const wR = legInfluence * (1 - leftShare);
+    const wHips = Math.max(0, 1 - wL - wR);
+    return {
+      bones: [iHips, iLegL, iLegR, 0] as [number, number, number, number],
+      weights: [wHips, wL, wR, 0] as [number, number, number, number],
+    };
+  };
+}
+
 function buildStructuredSkirtPart(
   layer: WardrobeLayer,
   frames: Record<BodyRegionId, RegionFrame>,
   regions: Partial<Record<BodyRegionId, BodyRegionRecipe>> | undefined,
   stackOffset: Record<string, number>,
-  sides: number,
+  _sides: number,
   proportions: ProportionsConfig,
 ): CompiledWardrobePart {
   const { clearance, thickness, length, flare, hipEase, waistOffset } = layer.fit;
   const pelvisStack = stackOffset.pelvis ?? 0;
   const waistStack = stackOffset.waist ?? 0;
   const sharedStack = Math.max(pelvisStack, waistStack);
-  const skirtSides = Math.max(sides, 12);
 
-  // Waist attachment anchored relative to top of pelvis / bottom of waist
-  const waistBaseEnv = sampleRegionEnvelope(frames.waist, regions?.waist, 0.12, skirtSides, waistStack + clearance);
-  const pelvisMidEnv = sampleRegionEnvelope(frames.pelvis, regions?.pelvis, 0.55, skirtSides, sharedStack + clearance + hipEase);
+  // 12 tailored knife pleats (24 circumferential vertices: alternating outer ridge & inner fold)
+  const pleatCount = 12;
+  const skirtSides = pleatCount * 2;
+  const angleStep = (Math.PI * 2) / skirtSides;
+
+  // Waistband anchored at natural waist (meeting default fitted top hem), plus upper/mid/low pelvis envelopes for full hip clearance
+  const waistBaseEnv = sampleRegionEnvelope(frames.waist, regions?.waist, 0.16, skirtSides, waistStack + clearance);
+  const pelvisHighEnv = sampleRegionEnvelope(frames.pelvis, regions?.pelvis, 0.78, skirtSides, sharedStack + clearance + hipEase * 0.75);
+  const pelvisMidEnv = sampleRegionEnvelope(frames.pelvis, regions?.pelvis, 0.45, skirtSides, sharedStack + clearance + hipEase);
+  const pelvisLowEnv = sampleRegionEnvelope(frames.pelvis, regions?.pelvis, 0.12, skirtSides, sharedStack + clearance + hipEase);
+
+  const hipHalfW = Math.max(waistBaseEnv.halfW, pelvisHighEnv.halfW, pelvisMidEnv.halfW, pelvisLowEnv.halfW);
+  const hipHalfD = Math.max(waistBaseEnv.halfD, pelvisHighEnv.halfD, pelvisMidEnv.halfD, pelvisLowEnv.halfD);
 
   const topCenter = waistBaseEnv.center;
   const topY = topCenter[1] + waistOffset;
   const skirtLen = length * proportions.legLength;
-  const numRings = 4;
+  const hemY = topY - skirtLen;
+
+  // Non-uniform rings from hem (0) to waistband top (1): dense through waistband + hip yoke, clean drape to hem
+  const ringFracsFromTop = [1.0, 0.80, 0.60, 0.42, 0.25, 0.11, 0.0];
+  const ringFracsFromBottom = ringFracsFromTop.map((f) => 1 - f);
 
   const outerRings: Vec3[][] = [];
   const innerRings: Vec3[][] = [];
 
-  for (let r = 0; r < numRings; r++) {
-    // r = 0 at hem (bottom), r = numRings - 1 at waistband (top) so outer ring winding matches upward Y axis!
-    const fracFromBottom = r / (numRings - 1);
-    const fracFromTop = 1 - fracFromBottom;
+  for (let r = 0; r < ringFracsFromTop.length; r++) {
+    const fracFromTop = ringFracsFromTop[r];
     const y = topY - skirtLen * fracFromTop;
 
-    // Interpolate waist->hip->flare profile
-    const rxBase = lerp(waistBaseEnv.halfW, Math.max(waistBaseEnv.halfW, pelvisMidEnv.halfW), Math.min(1, fracFromTop * 1.8));
-    const rzBase = lerp(waistBaseEnv.halfD, Math.max(waistBaseEnv.halfD, pelvisMidEnv.halfD), Math.min(1, fracFromTop * 1.8));
-    const flareAdd = flare * Math.pow(fracFromTop, 1.15);
-    const rxIn = rxBase + flareAdd;
-    const rzIn = rzBase + flareAdd * 0.92;
-    const rxOut = rxIn + thickness;
-    const rzOut = rzIn + thickness;
+    // 1. Snug waistband (0..0.11), smooth anatomical hip contour reaching full pelvis clearance by hip height
+    const hipCurve = smoothstep(0.05, 0.34, fracFromTop);
+    const rxHip = lerp(waistBaseEnv.halfW, hipHalfW, hipCurve);
+    const rzHip = lerp(waistBaseEnv.halfD, hipHalfD, hipCurve);
+
+    // 2. Continuous tailored A-line flare from below waistband to hem (gentle drape, avoids rigid hoop cone or hip shelf)
+    const flareT = smoothstep(0.12, 1.0, fracFromTop);
+    const drapeCurve = Math.pow(flareT, 1.02);
+    const flareX = flare * 0.29 * drapeCurve;
+    const flareZ = flare * 0.27 * drapeCurve;
+
+    const rxBase = rxHip + flareX;
+    const rzBase = rzHip + flareZ;
+
+    // 3. Knife pleats pressed flat at the waistband, opening smoothly below the hip yoke
+    const pleatOpen = smoothstep(0.10, 0.85, fracFromTop);
+    const ridgeAmp = (0.042 + flare * 0.075) * pleatOpen;
+    const valleyAmp = (0.032 + flare * 0.055) * pleatOpen;
+
+    // Guarantee inner valley still clears hip envelope at pelvis height
+    const minInnerX = rxHip + flareX * 0.55;
+    const minInnerZ = rzHip + flareZ * 0.55;
+
+    // Follow pelvis center Z rearward at hip level for gluteal clearance
+    const centerZ = lerp(topCenter[2], pelvisMidEnv.center[2], smoothstep(0.05, 0.48, fracFromTop));
 
     const ringIn: Vec3[] = [];
     const ringOut: Vec3[] = [];
     for (let i = 0; i < skirtSides; i++) {
-      const angle = (i / skirtSides) * Math.PI * 2;
-      // Subtle geometric pleat ridges intensifying toward hem
-      const pleat = 1 + (i % 2 === 0 ? 0.035 : -0.025) * fracFromTop;
-      const cx = Math.cos(angle) * pleat;
-      const cz = Math.sin(angle) * pleat;
-      // Offset Z slightly rearward at hip level for gluteal clearance
-      const centerZ = lerp(topCenter[2], pelvisMidEnv.center[2], Math.min(1, fracFromTop * 1.4));
+      const isValley = i % 2 === 1;
+      // Asymmetric knife-pleat angular skew creates a broad lit panel and crisp shadow fold
+      const angle = i * angleStep + (isValley ? 0.18 * angleStep * pleatOpen : 0);
+      const radialScale = isValley ? 1 - valleyAmp : 1 + ridgeAmp;
+
+      const rxIn = Math.max(minInnerX, rxBase * radialScale);
+      const rzIn = Math.max(minInnerZ, rzBase * radialScale);
+      const rxOut = rxIn + thickness;
+      const rzOut = rzIn + thickness;
+
+      const cx = Math.cos(angle);
+      const cz = Math.sin(angle);
       ringIn.push([topCenter[0] + cx * rxIn, y, centerZ + cz * rzIn]);
       ringOut.push([topCenter[0] + cx * rxOut, y, centerZ + cz * rzOut]);
     }
@@ -443,11 +641,16 @@ function buildStructuredSkirtPart(
 
   const tris: RawBodyTri[] = [];
   const meta: TriMeta = { pieceId: `${layer.id}.skirt`, layerId: layer.id, materialRole: 'base' };
-  emitThickShellFromRings(outerRings, innerRings, tris, meta);
-  // Also close a subtle waistband cap if needed? Thick closed shell already has bottom hem bridge + top waist bridge,
-  // so it is watertight with unpairedEdges === 0 and positive signed volume!
+  emitSkirtThickShellFromRings(outerRings, innerRings, ringFracsFromBottom, tris, meta);
 
-  const final = finalizeGeometry(tris, 28, makeRigidSkinFn('hips'));
+  // Crease angle 24 deg keeps vertical drape smooth along each pleat while crisply splitting vertical pleat folds
+  const skinFn = makeSkirtSkinFn(
+    topY,
+    hemY,
+    frames['upperLeg.L'].start[0],
+    frames['upperLeg.R'].start[0],
+  );
+  const final = finalizeGeometry(tris, 24, skinFn);
   return {
     layerId: layer.id,
     pieceId: meta.pieceId,

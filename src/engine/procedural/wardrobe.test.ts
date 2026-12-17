@@ -113,4 +113,116 @@ describe('editable layered wardrobe (fitted top & structured skirt)', () => {
       actor.dispose();
     }
   });
+
+  it('orients skirt UVs vertically for pleat stripes, forms readable pleats with tailored A-line profile, preserves waist/hip clearance, and blends hem skinning to thighs', () => {
+    const human = createRegularHumanPreset();
+    const top = createDefaultFittedTopLayer('top_diag');
+    const skirt = createDefaultStructuredSkirtLayer('skirt_diag');
+    const parts = compileWardrobeLayers([top, skirt], human.proceduralBody, human.proportions);
+    const skirtPart = parts.find((p) => p.layerId === 'skirt_diag')!;
+    const geom = skirtPart.geometry;
+    const pos = geom.getAttribute('position') as THREE.BufferAttribute;
+    const uv = geom.getAttribute('uv') as THREE.BufferAttribute;
+    const skinIdx = geom.getAttribute('skinIndex') as THREE.BufferAttribute;
+    const skinW = geom.getAttribute('skinWeight') as THREE.BufferAttribute;
+
+    try {
+      expect(skirtPart.diagnostics.unpairedEdges).toBe(0);
+      expect(skirtPart.diagnostics.signedVolume).toBeGreaterThan(0);
+
+      geom.computeBoundingBox();
+      const box = geom.boundingBox!;
+      const yMin = box.min.y;
+      const yMax = box.max.y;
+      const ySpan = yMax - yMin;
+
+      // Tailored A-line width (not an oversized hoop-skirt cone > 0.72m wide)
+      const totalWidth = box.max.x - box.min.x;
+      expect(totalWidth).toBeGreaterThan(0.36);
+      expect(totalWidth).toBeLessThan(0.68);
+
+      // Measure waist vs hem radial ranges & verify distinct pleats at hem while waistband stays smooth
+      const waistRadii: number[] = [];
+      const hemRadii: number[] = [];
+      let outerVertsWithVerticalU = 0;
+      let outerVertCount = 0;
+      let waistOnlyHips = true;
+      let hemHasLegBlend = false;
+
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i);
+        const y = pos.getY(i);
+        const z = pos.getZ(i);
+        const r = Math.hypot(x, z);
+        const u = uv.getX(i);
+        const v = uv.getY(i);
+
+        if (y > yMax - ySpan * 0.03) {
+          waistRadii.push(r);
+          // Waistband vertices must stay rigidly weighted to hips (bone 0 or hips weight 1)
+          const w0 = skinW.getX(i);
+          const w1 = skinW.getY(i);
+          const w2 = skinW.getZ(i);
+          if (Math.abs(w0 - 1) > 1e-4 || w1 > 1e-4 || w2 > 1e-4) {
+            waistOnlyHips = false;
+          }
+        }
+        if (y < yMin + ySpan * 0.03) {
+          hemRadii.push(r);
+          const wSum = skinW.getX(i) + skinW.getY(i) + skinW.getZ(i) + skinW.getW(i);
+          expect(wSum).toBeCloseTo(1, 4);
+          if (skinW.getY(i) > 0.05 || skinW.getZ(i) > 0.05) {
+            hemHasLegBlend = true;
+          }
+        }
+
+        // Check outer-surface vertices (v !== 0.5 constant lining) correlate UV.x with height
+        if (Math.abs(v - 0.5) > 1e-5) {
+          outerVertCount++;
+          const expectedU = (y - yMin) / Math.max(1e-5, ySpan);
+          if (Math.abs(u - expectedU) < 0.08) {
+            outerVertsWithVerticalU++;
+          }
+        }
+      }
+
+      // UV.x tracks vertical height (so shader stripe motif on UV.y runs vertically along pleats, never horizontally)
+      expect(outerVertCount).toBeGreaterThan(0);
+      expect(outerVertsWithVerticalU / outerVertCount).toBeGreaterThan(0.95);
+
+      // Waistband stays snug and narrower than hem; hem shows crisp alternating pleat ridges & valleys
+      const waistMax = Math.max(...waistRadii);
+      const hemMin = Math.min(...hemRadii);
+      const hemMax = Math.max(...hemRadii);
+      expect(hemMax).toBeGreaterThan(waistMax * 1.35);
+      expect((hemMax - hemMin) / hemMax).toBeGreaterThan(0.08);
+
+      // Skinning: waist locked to hips, hem blends smoothly with thighs for walk motion
+      expect(waistOnlyHips).toBe(true);
+      expect(hemHasLegBlend).toBe(true);
+      expect(skinIdx.count).toBe(pos.count);
+
+      // Hip clearance: compare skirt bounding width at pelvis height against Regular Human pelvis body part
+      const bodyParts = compileProceduralBody(human.proceduralBody, human.proportions);
+      try {
+        const pelvisPart = bodyParts.find((p) => p.regionId === 'pelvis')!;
+        pelvisPart.geometry.computeBoundingBox();
+        const pelvisBox = pelvisPart.geometry.boundingBox!;
+        const pelvisMidY = (pelvisBox.min.y + pelvisBox.max.y) * 0.5;
+        const pelvisHalfX = (pelvisBox.max.x - pelvisBox.min.x) * 0.5;
+        let skirtMinXAtPelvis = Infinity;
+        for (let i = 0; i < pos.count; i++) {
+          const y = pos.getY(i);
+          if (Math.abs(y - pelvisMidY) < 0.04 && Math.abs(pos.getZ(i)) < 0.05) {
+            skirtMinXAtPelvis = Math.min(skirtMinXAtPelvis, Math.abs(pos.getX(i)));
+          }
+        }
+        expect(skirtMinXAtPelvis).toBeGreaterThan(pelvisHalfX);
+      } finally {
+        bodyParts.forEach((p) => p.geometry.dispose());
+      }
+    } finally {
+      parts.forEach((p) => p.geometry.dispose());
+    }
+  });
 });

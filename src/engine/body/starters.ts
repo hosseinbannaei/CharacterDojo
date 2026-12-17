@@ -943,12 +943,124 @@ export function createCrimsonAcademyPreset(): FullCharacterPreset {
 }
 
 /**
+ * Smooth 8-gon cross-section with a fuller anterior plane (+y) and tapered posterior spine (-y)
+ * for organic chest and neck transitions on Regular Human.
+ */
+function makeRegularHumanTorsoPolygon(): Array<{ x: number; y: number }> {
+  return [
+    { x: 0.98, y: 0.12 },
+    { x: 0.72, y: 0.74 },
+    { x: 0.0, y: 0.96 },
+    { x: -0.72, y: 0.74 },
+    { x: -0.98, y: 0.12 },
+    { x: -0.76, y: -0.64 },
+    { x: 0.0, y: -0.94 },
+    { x: 0.76, y: -0.64 },
+  ];
+}
+
+/**
+ * Smooth 10-gon oval cross-section for the neck and deltoid/upper-arm column
+ * so curved anatomical transitions shade cleanly without stovepipe faceting.
+ */
+function makeRegularHumanOvalPolygon(sides = 10, backFullness = 0.96): Array<{ x: number; y: number }> {
+  return Array.from({ length: sides }, (_, i) => {
+    const a = ((i + 0.5) / sides) * Math.PI * 2;
+    const x = Math.cos(a);
+    const rawY = Math.sin(a);
+    const y = rawY < 0 ? rawY * backFullness : rawY;
+    return { x: Number(x.toFixed(4)), y: Number(y.toFixed(4)) };
+  });
+}
+
+/**
+ * Dedicated Regular Human body recipe derived from Jumper_06.blend + Wrench_Female_Base_01.blend
+ * neutral torso/neck/deltoid transitions. Preserves pelvis, waist, legs, feet, forearm, and hand
+ * while refining chest collar slope, neck trapezius/cervical taper, shoulder deltoid bridge,
+ * and upper-arm continuity for both rest and raised-arm poses.
+ */
+export function createRegularHumanBodyRecipe(): BodyGuideRecipe {
+  const base = structuredClone(createPlainFigureRecipe());
+  const torsoPoly = makeRegularHumanTorsoPolygon();
+  const neckPoly = makeRegularHumanOvalPolygon(10, 0.94);
+  const shoulderPoly = makeRegularHumanOvalPolygon(10, 0.96);
+  const armPoly = makeRegularHumanOvalPolygon(10, 0.96);
+
+  // Chest: sloped clavicle/trapezius shelf that hands off cleanly into neck, shoulders, and waist
+  base.regions.chest = {
+    ...base.regions.chest!,
+    creaseAngleDeg: 56,
+    sections: [
+      { id: 'rib_lower', t: 0, widthRatio: 0.78, depthRatio: 0.92, offsetU: 0, offsetV: 0.05, rollDeg: 0, bevel: 0, polygon: torsoPoly, creaseEdges: [] },
+      { id: 'sternum', t: 0.40, widthRatio: 1.04, depthRatio: 1.15, offsetU: 0, offsetV: 0.10, rollDeg: 0, bevel: 0, polygon: torsoPoly, creaseEdges: [] },
+      { id: 'pectoral_upper', t: 0.68, widthRatio: 1.18, depthRatio: 1.06, offsetU: 0, offsetV: 0.04, rollDeg: 0, bevel: 0, polygon: torsoPoly, creaseEdges: [] },
+      { id: 'clavicle_slope', t: 0.88, widthRatio: 1.08, depthRatio: 0.90, offsetU: 0, offsetV: -0.02, rollDeg: 0, bevel: 0, polygon: torsoPoly, creaseEdges: [] },
+      { id: 'collar_top', t: 1, widthRatio: 0.78, depthRatio: 0.80, offsetU: 0, offsetV: -0.04, rollDeg: 0, bevel: 0, polygon: torsoPoly, creaseEdges: [] },
+    ],
+  };
+
+  // Neck: organic 5-section trapezius flare -> slender mid-column -> gentle forward cervical tilt into skull base
+  base.regions.neck = {
+    ...base.regions.neck!,
+    creaseAngleDeg: 68,
+    sections: [
+      { id: 'trapezius_root', t: 0, widthRatio: 1.62, depthRatio: 1.18, offsetU: 0, offsetV: -0.05, rollDeg: 0, bevel: 0, polygon: neckPoly, creaseEdges: [] },
+      { id: 'clavicle_flare', t: 0.22, widthRatio: 1.18, depthRatio: 1.02, offsetU: 0, offsetV: -0.03, rollDeg: 0, bevel: 0, polygon: neckPoly, creaseEdges: [] },
+      { id: 'neck_waist', t: 0.48, widthRatio: 0.80, depthRatio: 0.86, offsetU: 0, offsetV: -0.01, rollDeg: 0, bevel: 0, polygon: neckPoly, creaseEdges: [] },
+      { id: 'upper_throat', t: 0.72, widthRatio: 0.84, depthRatio: 0.94, offsetU: 0, offsetV: 0.02, rollDeg: 0, bevel: 0, polygon: neckPoly, creaseEdges: [] },
+      { id: 'jaw_seat', t: 1, widthRatio: 0.88, depthRatio: 0.98, offsetU: 0, offsetV: 0.04, rollDeg: 0, bevel: 0, polygon: neckPoly, creaseEdges: [] },
+    ],
+  };
+
+  // Shoulder.L: smooth clavicle/trapezius bridge sloping gently down (+u is down in shoulder.L frame)
+  // into a rounded acromion/socket core that nests cleanly inside the upperArm deltoid crown
+  const shoulderL: BodyRegionRecipe = {
+    ...base.regions['shoulder.L']!,
+    creaseAngleDeg: 64,
+    capStart: 'poleFree',
+    capEnd: 'poleFree',
+    sections: [
+      { id: 'clavicle_root', t: 0, widthRatio: 0.88, depthRatio: 0.94, offsetU: 0.14, offsetV: -0.02, rollDeg: 0, bevel: 0, polygon: shoulderPoly, creaseEdges: [] },
+      { id: 'trapezius_mid', t: 0.36, widthRatio: 0.86, depthRatio: 0.94, offsetU: 0.11, offsetV: 0.0, rollDeg: 0, bevel: 0, polygon: shoulderPoly, creaseEdges: [] },
+      { id: 'acromion_blend', t: 0.72, widthRatio: 0.82, depthRatio: 0.90, offsetU: 0.10, offsetV: 0.0, rollDeg: 0, bevel: 0, polygon: shoulderPoly, creaseEdges: [] },
+      { id: 'deltoid_socket', t: 0.92, widthRatio: 0.76, depthRatio: 0.84, offsetU: 0.12, offsetV: 0.0, rollDeg: 0, bevel: 0, polygon: shoulderPoly, creaseEdges: [] },
+      { id: 'deltoid_tip', t: 1, widthRatio: 0.66, depthRatio: 0.74, offsetU: 0.14, offsetV: 0.0, rollDeg: 0, bevel: 0, polygon: shoulderPoly, creaseEdges: [] },
+    ],
+    overlays: [],
+  };
+
+  // UpperArm.L: rounded deltoid crown (+u is medial/inward in upperArm.L frame) that wraps the shoulder
+  // pivot cleanly in both rest and raised-arm poses, then tapers naturally into bicep and elbow
+  const upperArmL: BodyRegionRecipe = {
+    ...base.regions['upperArm.L']!,
+    creaseAngleDeg: 62,
+    capStart: 'poleFree',
+    capEnd: 'poleFree',
+    sections: [
+      { id: 'deltoid_crown', t: 0, widthRatio: 0.72, depthRatio: 0.75, offsetU: 0.08, offsetV: 0.0, rollDeg: 0, bevel: 0, polygon: armPoly, creaseEdges: [] },
+      { id: 'deltoid_upper', t: 0.08, widthRatio: 0.76, depthRatio: 0.78, offsetU: 0.06, offsetV: 0.01, rollDeg: 0, bevel: 0, polygon: armPoly, creaseEdges: [] },
+      { id: 'deltoid_cap', t: 0.22, widthRatio: 0.78, depthRatio: 0.80, offsetU: 0.03, offsetV: 0.02, rollDeg: 0, bevel: 0, polygon: armPoly, creaseEdges: [] },
+      { id: 'bicep_mid', t: 0.58, widthRatio: 0.76, depthRatio: 0.78, offsetU: 0.0, offsetV: 0.02, rollDeg: 0, bevel: 0, polygon: armPoly, creaseEdges: [] },
+      { id: 'elbow_top', t: 1, widthRatio: 0.82, depthRatio: 0.82, offsetU: 0.0, offsetV: -0.03, rollDeg: 0, bevel: 0, polygon: armPoly, creaseEdges: [] },
+    ],
+    overlays: [],
+  };
+
+  base.regions['shoulder.L'] = shoulderL;
+  base.regions['shoulder.R'] = mirrorRegionRecipe(shoulderL, 'shoulder.R');
+  base.regions['upperArm.L'] = upperArmL;
+  base.regions['upperArm.R'] = mirrorRegionRecipe(upperArmL, 'upperArm.R');
+
+  return bodyGuideRecipeSchema.parse(base);
+}
+
+/**
  * Regular Human V1 starter fitted to Jumper_06.blend + BlenderNext neutral parts:
  * segmented low-poly human body, separate face controls, one editable bob hairstyle,
  * and clean neutral proportions (no baked meshes, no pre-attached outfit).
  */
 export function createRegularHumanPreset(): FullCharacterPreset {
-  const guideRecipe = createPlainFigureRecipe();
+  const guideRecipe = createRegularHumanBodyRecipe();
   const headRecipe = neutralHumanHeadRecipe();
   const hairRecipe = createRegularHumanHairRecipe();
   const proportions = ProportionsSchema.parse({

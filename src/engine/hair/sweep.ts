@@ -25,7 +25,7 @@ export function appendHairSweep(out:HairBuffers, points:number[][], width:number
     const normal=new THREE.Vector3().crossVectors(across,tangent).normalize();
     const angle=THREE.MathUtils.degToRad(opt.twist??0)*t;
     across.applyAxisAngle(tangent,angle); normal.applyAxisAngle(tangent,angle);
-    const w=width*Math.pow(Math.max(.00001,Math.sin(Math.PI*(.12+.88*t))),opt.taper??.68);
+    const w=width*Math.pow(Math.max(.00001,Math.sin(Math.PI*(.22+.78*t))),opt.taper??.68);
     for(let j=0;j<sides;j++) {
       const a=j/sides*Math.PI*2, u=Math.cos(a);
       let depth=Math.sin(a);
