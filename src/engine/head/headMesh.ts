@@ -74,14 +74,20 @@ export function buildNormalizedHeadMesh(recipe: HeadRecipe = animeHeroineHeadRec
 
   const isStylizedHuman = r.style === 'stylized_human';
   const subnasaleZ = isStylizedHuman
-    ? chZ * 0.45 + (browZ + r.noseTipForward * 0.5) * 0.55 + r.lipProjection * 0.4
+    ? browZ - 0.055 + r.lipProjection * 0.25
     : chZ + 0.04 + r.lipProjection * 0.6;
-  const lipZ = isStylizedHuman
-    ? chZ * 0.68 + browZ * 0.32 + r.lipProjection
+  const upperLipZ = isStylizedHuman
+    ? subnasaleZ + r.lipProjection * 0.90
     : chZ + 0.065 + r.lipProjection;
+  const lowerLipZ = isStylizedHuman
+    ? subnasaleZ + r.lipProjection * 0.62
+    : chZ + 0.052 + r.lipProjection * 0.78;
   const mentolabialZ = isStylizedHuman
-    ? chZ * 0.84 + browZ * 0.16 + r.lipProjection * 0.25
+    ? Math.min(lowerLipZ - 0.055, chZ - 0.025)
     : chZ + 0.01 + r.lipProjection * 0.25;
+  const nasionZ = isStylizedHuman
+    ? browZ - 0.028 + r.noseBridge
+    : browZ + r.noseBridge;
 
   // 7 half-ring columns on +X side:
   // 0: center sagittal (x=0)
@@ -94,10 +100,10 @@ export function buildNormalizedHeadMesh(recipe: HeadRecipe = animeHeroineHeadRec
   const rows: Vec3[][] = [
     // Row 0: Submental base & neck socket (sits behind chin, slopes up to nape)
     [
-      [0, isStylizedHuman ? -0.94 : -0.88, chZ - (isStylizedHuman ? 0.24 : 0.16)],
-      [chW * (isStylizedHuman ? 0.88 : 0.72), isStylizedHuman ? -0.90 : -0.86, chZ - (isStylizedHuman ? 0.24 : 0.18)],
-      [jw * (isStylizedHuman ? 0.58 : 0.54), isStylizedHuman ? -0.80 : -0.78, 0.22],
-      [jw * (isStylizedHuman ? 0.68 : 0.66), -0.68, -0.06],
+      [0, isStylizedHuman ? -0.96 : -0.88, chZ - (isStylizedHuman ? 0.22 : 0.16)],
+      [chW * (isStylizedHuman ? 0.88 : 0.72), isStylizedHuman ? -0.93 : -0.86, chZ - (isStylizedHuman ? 0.22 : 0.18)],
+      [jw * (isStylizedHuman ? 0.58 : 0.54), isStylizedHuman ? -0.83 : -0.78, isStylizedHuman ? 0.26 : 0.22],
+      [jw * (isStylizedHuman ? 0.68 : 0.66), isStylizedHuman ? -0.70 : -0.68, isStylizedHuman ? -0.04 : -0.06],
       [jw * (isStylizedHuman ? 0.58 : 0.56), -0.62, -0.26],
       [cw * 0.34, -0.58, -0.44],
       applyOff('nape', [0, isStylizedHuman ? -0.56 : -0.52, -0.52], true),
@@ -105,9 +111,9 @@ export function buildNormalizedHeadMesh(recipe: HeadRecipe = animeHeroineHeadRec
     // Row 1: Chin tip & mandible underside
     [
       applyOff('chin', [0, -1.0 - r.chinPoint, chZ], true),
-      [chW, isStylizedHuman ? -0.93 : -0.94, chZ - (isStylizedHuman ? 0.06 : 0.04)],
-      [jw * (isStylizedHuman ? 0.68 : 0.64), isStylizedHuman ? -0.79 : -0.78, isStylizedHuman ? 0.36 : 0.34],
-      [jw * (isStylizedHuman ? 0.86 : 0.84), -0.65, 0.02],
+      [chW, isStylizedHuman ? -0.95 : -0.94, chZ - (isStylizedHuman ? 0.055 : 0.04)],
+      [jw * (isStylizedHuman ? 0.70 : 0.64), isStylizedHuman ? -0.82 : -0.78, isStylizedHuman ? chZ * 0.54 : 0.34],
+      [jw * (isStylizedHuman ? 0.86 : 0.84), isStylizedHuman ? -0.69 : -0.65, isStylizedHuman ? 0.04 : 0.02],
       [cw * 0.58, -0.56, -0.34],
       [cw * 0.38, -0.48, -0.56],
       [0, -0.44, -0.66],
@@ -115,84 +121,94 @@ export function buildNormalizedHeadMesh(recipe: HeadRecipe = animeHeroineHeadRec
     // Row 2: Mentolabial chin-dip / lower mandible
     [
       [0, -0.81, mentolabialZ],
-      [chW * (isStylizedHuman ? 1.32 : 1.18), -0.79, mentolabialZ - 0.04],
-      [isStylizedHuman ? Math.max(fpw * 0.68, jw * 0.78) : fpw * 0.52, isStylizedHuman ? -0.68 : -0.70, cbd * (isStylizedHuman ? 0.74 : 0.68)],
+      [chW * (isStylizedHuman ? 1.24 : 1.18), -0.79, mentolabialZ - (isStylizedHuman ? 0.05 : 0.04)],
+      [isStylizedHuman ? Math.max(fpw * 0.68, jw * 0.78) : fpw * 0.52, isStylizedHuman ? -0.70 : -0.70, cbd * (isStylizedHuman ? 0.75 : 0.68)],
       applyOff('jawCorner', [jw, r.jawCornerY, r.jawAngleZ]),
-      [cw * 0.66, -0.44, -0.36],
+      [cw * 0.66, -0.45, -0.36],
       [cw * 0.44, -0.36, -0.66],
       [0, -0.33, -occ * 0.78],
     ],
-    // Row 3: Lip muzzle / lower cheek / lower ear hinge
+    // Row 3: Lower lip fullness / lower cheek
     [
-      applyOff('lips', [0, -0.63, lipZ], true),
-      [isStylizedHuman ? fpw * 0.46 : chW * 1.42, -0.63, lipZ - 0.05],
-      applyOff('innerLowerFace', [isStylizedHuman ? Math.max(fpw * 0.78, jw * 0.88) : fpw * 0.64, isStylizedHuman ? -0.55 : -0.58, cbd * (isStylizedHuman ? 0.82 : 0.76)]),
-      applyOff('outerLowerFace', [isStylizedHuman ? Math.min(cw * 0.86, jw * 1.12) : jw * 1.10, -0.45, 0.08]),
-      [cw * 0.72, -0.34, -0.38],
-      [cw * 0.48, -0.25, -0.72],
-      [0, -0.21, -occ * 0.89],
+      [0, -0.68, lowerLipZ],
+      [isStylizedHuman ? fpw * 0.35 : chW * 1.32, -0.68, lowerLipZ - (isStylizedHuman ? 0.065 : 0.048)],
+      [isStylizedHuman ? Math.max(fpw * 0.72, jw * 0.83) : fpw * 0.59, isStylizedHuman ? -0.62 : -0.64, cbd * (isStylizedHuman ? 0.79 : 0.72)],
+      [isStylizedHuman ? Math.min(cw * 0.84, jw * 1.07) : jw * 1.06, isStylizedHuman ? -0.52 : -0.50, isStylizedHuman ? 0.06 : 0.07],
+      [cw * 0.69, -0.39, -0.37],
+      [cw * 0.46, -0.30, -0.69],
+      [0, -0.27, -occ * 0.84],
     ],
-    // Row 4: Subnasale (tuck right beneath nose) / cheek / ear mid
+    // Row 4: Upper lip muzzle / lower cheek / lower ear hinge
     [
-      [0, -0.48, subnasaleZ],
-      [fpw * (isStylizedHuman ? 0.44 : 0.30), -0.47, isStylizedHuman ? subnasaleZ - 0.05 : cbd * 0.98],
-      applyOff('innerCheek', [cbw * (isStylizedHuman ? 0.84 : 0.78), -0.41, cbd * (isStylizedHuman ? 0.88 : 0.84)]),
-      [cw * (isStylizedHuman ? 0.86 : 0.82), -0.31, 0.08],
+      applyOff('lips', [0, isStylizedHuman ? -0.57 : -0.60, upperLipZ], true),
+      [isStylizedHuman ? fpw * 0.38 : chW * 1.42, isStylizedHuman ? -0.58 : -0.60, upperLipZ - (isStylizedHuman ? 0.068 : 0.05)],
+      applyOff('innerLowerFace', [isStylizedHuman ? Math.max(fpw * 0.76, jw * 0.86) : fpw * 0.64, isStylizedHuman ? -0.53 : -0.56, cbd * (isStylizedHuman ? 0.84 : 0.76)]),
+      applyOff('outerLowerFace', [isStylizedHuman ? Math.min(cw * 0.86, jw * 1.15) : jw * 1.10, -0.44, 0.08]),
+      [cw * 0.72, -0.33, -0.38],
+      [cw * 0.48, -0.24, -0.72],
+      [0, -0.20, -occ * 0.89],
+    ],
+    // Row 5: Subnasale (tuck right beneath nose) / cheek / ear mid
+    [
+      [0, isStylizedHuman ? -0.45 : -0.48, subnasaleZ],
+      [fpw * (isStylizedHuman ? 0.34 : 0.30), isStylizedHuman ? -0.45 : -0.47, isStylizedHuman ? subnasaleZ - 0.032 : cbd * 0.98],
+      applyOff('innerCheek', [cbw * (isStylizedHuman ? 0.85 : 0.78), -0.41, cbd * (isStylizedHuman ? 0.90 : 0.84)]),
+      [cw * (isStylizedHuman ? 0.84 : 0.82), -0.31, 0.08],
       [cw * 0.78, -0.22, -0.38],
       [cw * 0.52, -0.14, -0.76],
       [0, -0.11, -occ * 0.95],
     ],
-    // Row 5: Nose tip / orbital lower rim / malar cheekbone / mid occiput
+    // Row 6: Nose tip / orbital lower rim / malar cheekbone / mid occiput
     [
       applyOff('noseTip', [0, r.noseTipY, browZ + r.noseTipForward], true),
-      [fpw * (isStylizedHuman ? 0.40 : 0.24), r.noseTipY + (isStylizedHuman ? 0.01 : -0.01), isStylizedHuman ? browZ + r.noseTipForward * 0.28 : cbd * 1.07],
-      applyOff('cheekbone', [cbw * (isStylizedHuman ? 0.94 : 0.92), -0.24, cbd * (isStylizedHuman ? 0.95 : 0.94)]),
+      [fpw * (isStylizedHuman ? 0.30 : 0.24), r.noseTipY + (isStylizedHuman ? 0.03 : -0.01), isStylizedHuman ? browZ - 0.025 + r.noseTipForward * 0.14 : cbd * 1.07],
+      applyOff('cheekbone', [cbw * (isStylizedHuman ? 0.95 : 0.92), -0.24, cbd * (isStylizedHuman ? 0.97 : 0.94)]),
       applyOff('outerCheek', [cw * (isStylizedHuman ? 0.92 : 0.90), -0.16, 0.10]),
       [cw * 0.84, -0.08, -0.36],
       [cw * 0.56, -0.02, -0.78],
       [0, 0.0, -occ * 0.98],
     ],
-    // Row 6: Eye socket recess / nose bridge / temple plane turn / occiput peak
+    // Row 7: Eye socket recess / nasion & nose bridge / temple plane turn / occiput peak
     [
-      applyOff('noseBridge', [0, -0.04, browZ + r.noseBridge], true),
-      applyOff('eyeSocket', [fpw * (isStylizedHuman ? 0.48 : 0.43), -0.03, browZ - eyeDepth]),
-      [cbw * 0.98, -0.02, isStylizedHuman ? browZ * 0.82 : cbd * 0.93],
+      applyOff('noseBridge', [0, isStylizedHuman ? 0.02 : -0.04, nasionZ], true),
+      applyOff('eyeSocket', [fpw * (isStylizedHuman ? 0.46 : 0.43), isStylizedHuman ? 0.01 : -0.03, browZ - eyeDepth]),
+      [cbw * (isStylizedHuman ? 0.96 : 0.98), isStylizedHuman ? 0.0 : -0.02, isStylizedHuman ? browZ * 0.82 : cbd * 0.93],
       [cw * 0.97, 0.02, 0.12],
       [cw * 0.88, 0.06, -0.36],
       [cw * 0.58, 0.10, -0.80],
       applyOff('occiput', [0, isStylizedHuman ? 0.16 : 0.10, -occ], true),
     ],
-    // Row 7: Supraorbital brow ridge / temple corner / parietal
+    // Row 8: Supraorbital brow ridge / temple corner / parietal
     [
-      applyOff('brow', [0, 0.24, browZ + 0.025], true),
-      [fpw * 0.54, 0.24, browZ * 0.97],
-      [cw * 0.82, 0.25, browZ * 0.80],
+      applyOff('brow', [0, isStylizedHuman ? 0.22 : 0.24, browZ + (isStylizedHuman ? 0.022 : 0.025)], true),
+      [fpw * 0.54, isStylizedHuman ? 0.23 : 0.24, browZ * (isStylizedHuman ? 0.985 : 0.97)],
+      [cw * 0.82, isStylizedHuman ? 0.24 : 0.25, browZ * (isStylizedHuman ? 0.82 : 0.80)],
       applyOff('temple', [cw, 0.25, 0.12]),
       [cw * 0.92, 0.28, -0.36],
       [cw * 0.62, 0.29, -0.78],
       [0, isStylizedHuman ? 0.30 : 0.26, -occ * 0.98],
     ],
-    // Row 8: Forehead / upper cranium
+    // Row 9: Forehead / upper cranium
     [
-      applyOff('forehead', [0, 0.61, browZ + fSlope], true),
-      applyOff('innerForehead', [fpw * 0.50, 0.60, (browZ + fSlope) * 0.92]),
-      [cw * 0.78, 0.59, (browZ + fSlope) * 0.72],
+      applyOff('forehead', [0, isStylizedHuman ? 0.58 : 0.61, browZ + fSlope], true),
+      applyOff('innerForehead', [fpw * (isStylizedHuman ? 0.52 : 0.50), isStylizedHuman ? 0.57 : 0.60, (browZ + fSlope) * (isStylizedHuman ? 0.94 : 0.92)]),
+      [cw * 0.78, isStylizedHuman ? 0.56 : 0.59, (browZ + fSlope) * (isStylizedHuman ? 0.74 : 0.72)],
       applyOff('outerForehead', [cw * 0.94, 0.57, 0.08]),
       [cw * 0.86, 0.56, -0.36],
       [cw * 0.58, 0.55, -0.72],
       [0, 0.56, -cd * 0.92],
     ],
-    // Row 9: Upper dome ring
+    // Row 10: Upper dome ring
     [
-      [0, 0.87, (isStylizedHuman ? 0.40 : 0.42) + fSlope * 0.4],
-      [cw * 0.34, 0.87, 0.36],
-      [cw * 0.56, 0.86, 0.20],
+      [0, isStylizedHuman ? 0.86 : 0.87, (isStylizedHuman ? 0.48 : 0.42) + fSlope * (isStylizedHuman ? 0.5 : 0.4)],
+      [cw * (isStylizedHuman ? 0.36 : 0.34), isStylizedHuman ? 0.86 : 0.87, isStylizedHuman ? 0.42 : 0.36],
+      [cw * (isStylizedHuman ? 0.58 : 0.56), isStylizedHuman ? 0.85 : 0.86, isStylizedHuman ? 0.24 : 0.20],
       [cw * 0.68, 0.85, -0.04],
       [cw * 0.60, 0.85, -0.36],
       [cw * 0.38, 0.84, -0.58],
       [0, 0.85, -cd * 0.72],
     ],
-    // Row 10: Crown cap ring
+    // Row 11: Crown cap ring
     [
       applyOff('crown', [0, 1.0, isStylizedHuman ? -0.04 : 0.06], true),
       [cw * 0.16, 0.99, isStylizedHuman ? -0.05 : 0.04],
@@ -231,7 +247,7 @@ export function buildNormalizedHeadMesh(recipe: HeadRecipe = animeHeroineHeadRec
       const uvB0: [number, number] = [i / n, vB];
       const uvB1: [number, number] = [(i + 1) / n, vB];
 
-      const isNoseCenter = (r.style === 'anime' || r.style === 'comic') && (rIdx === 4 || rIdx === 5) && (i === 0 || i === n - 1);
+      const isNoseCenter = (r.style === 'anime' || r.style === 'comic') && (rIdx === 5 || rIdx === 6) && (i === 0 || i === n - 1);
       const isJawRim = rIdx === 0;
       const hard = isJawRim;
 
@@ -293,7 +309,7 @@ export function buildNormalizedHeadMesh(recipe: HeadRecipe = animeHeroineHeadRec
   // horizontal toon/painterly shadow bands along low-poly facial loops
   // (brow->socket, nose->subnasale, lip->chin-dip) while keeping chin underside
   // and side-plane shadows intact. Vertex positions and outline normals are unchanged.
-  const faceNormalBlend = r.style === 'comic' ? 0.55 : 0.85;
+  const faceNormalBlend = r.style === 'comic' ? 0.55 : r.style === 'stylized_human' ? 0.74 : 0.85;
   const smoothstep = (edge0: number, edge1: number, x: number): number => {
     const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
     return t * t * (3 - 2 * t);
@@ -343,24 +359,24 @@ export function buildNormalizedHeadMesh(recipe: HeadRecipe = animeHeroineHeadRec
   const box = geometry.boundingBox!;
 
   const controls: Record<HeadControlId, Vec3> = {
-    crown: rows[10][0],
-    forehead: rows[8][0],
-    innerForehead: rows[8][1],
-    outerForehead: rows[8][3],
-    brow: rows[7][0],
-    noseBridge: rows[6][0],
-    noseTip: rows[5][0],
-    lips: rows[3][0],
+    crown: rows[11][0],
+    forehead: rows[9][0],
+    innerForehead: rows[9][1],
+    outerForehead: rows[9][3],
+    brow: rows[8][0],
+    noseBridge: rows[7][0],
+    noseTip: rows[6][0],
+    lips: rows[4][0],
     chin: rows[1][0],
-    eyeSocket: rows[6][1],
-    cheekbone: rows[5][2],
-    innerCheek: rows[4][2],
-    outerCheek: rows[5][3],
-    innerLowerFace: rows[3][2],
-    outerLowerFace: rows[3][3],
-    temple: rows[7][3],
+    eyeSocket: rows[7][1],
+    cheekbone: rows[6][2],
+    innerCheek: rows[5][2],
+    outerCheek: rows[6][3],
+    innerLowerFace: rows[4][2],
+    outerLowerFace: rows[4][3],
+    temple: rows[8][3],
     jawCorner: rows[2][3],
-    occiput: rows[6][6],
+    occiput: rows[7][6],
     nape: rows[0][6],
   };
 
@@ -371,10 +387,10 @@ export function buildNormalizedHeadMesh(recipe: HeadRecipe = animeHeroineHeadRec
       max: box.max.toArray() as Vec3,
     },
     landmarks: {
-      crown: rows[10][0],
+      crown: rows[11][0],
       chin: rows[1][0],
-      noseTip: rows[5][0],
-      occiput: rows[6][6],
+      noseTip: rows[6][0],
+      occiput: rows[7][6],
       jawCornerL: rows[2][3],
       jawCornerR: [-rows[2][3][0], rows[2][3][1], rows[2][3][2]],
       neckAnchor: [0, -0.70, -0.15],

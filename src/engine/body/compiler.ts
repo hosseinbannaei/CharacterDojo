@@ -21,6 +21,7 @@ import {
   type Vec2,
   type Vec3,
 } from './kernel';
+import { emitProceduralHandPiece } from './handGeometry';
 import type { BodyGuideRecipe, BodyOverlay, BodyRegionRecipe, BodySection } from './recipe';
 import type { CanonicalBoneName, ProceduralBody, ProportionsConfig } from '../schema/characterSchema';
 
@@ -246,6 +247,36 @@ function emitBaseLoftPiece(
   const rings = samples.map((s) => buildRingPoints(frame, s, 0, 1, twistOffsetDeg * (s.t - tStart)));
   const uvs = samples.map((s) => makeUvRow(s.polygon.length, (s.t - tStart) / Math.max(1e-5, tEnd - tStart)));
 
+  const proxJointId = tStart <= 0.01 ? REGION_PROXIMAL_JOINT[region.id] : undefined;
+  const distJointId = tEnd >= 0.99 ? REGION_DISTAL_JOINT[region.id] : undefined;
+  const proxJoint = proxJointId ? recipe.joints[proxJointId] : undefined;
+  const distJoint = distJointId ? recipe.joints[distJointId] : undefined;
+
+  if ((region.id === 'hand.L' || region.id === 'hand.R') && tStart <= 0.01 && tEnd >= 0.99) {
+    const handTris = emitProceduralHandPiece({
+      frame,
+      region,
+      handMode: recipe.handMode,
+      proxJoint,
+      meta,
+    });
+    if (proxJoint?.mode === 'ballCup' && proxJoint.owner === 'child') {
+      const r = Math.min(rings[0].halfW, rings[0].halfD) * proxJoint.sizeRatio;
+      emitJointBall(
+        handTris,
+        frame.start,
+        frame.across,
+        frame.along,
+        frame.forward,
+        r,
+        r,
+        r * 0.96,
+        { pieceId: `${region.id}.jointBall`, layerId: 'base', materialRole: 'accent' },
+      );
+    }
+    return handTris;
+  }
+
   for (let i = 0; i < rings.length - 1; i++) {
     emitLoftRingStrip(tris, rings[i].pts, rings[i + 1].pts, uvs[i], uvs[i + 1], {
       diagonal: region.diagonal,
@@ -255,10 +286,6 @@ function emitBaseLoftPiece(
   }
 
   const negAlong: Vec3 = [-frame.along[0], -frame.along[1], -frame.along[2]];
-  const proxJointId = tStart <= 0.01 ? REGION_PROXIMAL_JOINT[region.id] : undefined;
-  const distJointId = tEnd >= 0.99 ? REGION_DISTAL_JOINT[region.id] : undefined;
-  const proxJoint = proxJointId ? recipe.joints[proxJointId] : undefined;
-  const distJoint = distJointId ? recipe.joints[distJointId] : undefined;
 
   // Proximal end treatment
   if (tStart > 0.01) {
@@ -342,28 +369,6 @@ function emitBaseLoftPiece(
       r * 0.96,
       { pieceId: `${region.id}.jointBall`, layerId: 'base', materialRole: 'accent' },
     );
-  }
-
-  // Hand thumb wedge for open/grip silhouette clarity
-  if ((region.id === 'hand.L' || region.id === 'hand.R') && tStart <= 0.01 && tEnd >= 0.99) {
-    const isLeft = region.id === 'hand.L';
-    const thumbSignU = isLeft ? -1 : 1; // lateral/thumb side in right-handed hand frame
-    const baseW = frame.neutralHalfWidthStart * 0.42;
-    const baseD = frame.neutralHalfDepthStart * 0.42;
-    const tCenter0 = resolveRegionPoint(frame, 0.14, thumbSignU * baseW * 1.45, frame.neutralHalfDepthStart * 0.55);
-    const tCenter1 = resolveRegionPoint(frame, 0.52, thumbSignU * baseW * 2.15, frame.neutralHalfDepthStart * 0.95);
-    const makeThumbRing = (c: Vec3, scale: number): Vec3[] => [
-      [c[0] + frame.across[0] * baseW * scale, c[1] + frame.across[1] * baseW * scale, c[2] + frame.across[2] * baseW * scale],
-      [c[0] + frame.forward[0] * baseD * scale, c[1] + frame.forward[1] * baseD * scale, c[2] + frame.forward[2] * baseD * scale],
-      [c[0] - frame.across[0] * baseW * scale, c[1] - frame.across[1] * baseW * scale, c[2] - frame.across[2] * baseW * scale],
-      [c[0] - frame.forward[0] * baseD * scale, c[1] - frame.forward[1] * baseD * scale, c[2] - frame.forward[2] * baseD * scale],
-    ];
-    const tr0 = makeThumbRing(tCenter0, 1.0);
-    const tr1 = makeThumbRing(tCenter1, 0.65);
-    const tMeta: TriMeta = { pieceId: `${region.id}.thumb`, layerId: 'base', materialRole: 'base' };
-    emitLoftRingStrip(tris, tr0, tr1, makeUvRow(4, 0), makeUvRow(4, 1), { hard: true, meta: tMeta });
-    emitPoleFreeCap(tris, tr0, negAlong, 0.002, true, tMeta);
-    emitPoleFreeCap(tris, tr1, frame.along, 0.003, true, tMeta);
   }
 
   return tris;

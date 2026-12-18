@@ -166,4 +166,52 @@ describe('anatomical low-poly anime/stylized head mesh', () => {
     expect(minChinNy).toBeLessThan(-0.4);
     built.geometry.dispose();
   });
+
+  it('sculpts distinct adult facial profile landmarks on the stylized human head (forehead, orbital recess, nasion, nose, lips, mentolabial fold, chin)', () => {
+    const human = neutralHumanHeadRecipe();
+    const built = buildNormalizedHeadMesh(human);
+    const { forehead, brow, noseBridge, eyeSocket, noseTip, lips, chin, outerCheek, outerLowerFace, jawCorner } = built.controls;
+
+    // Gentle adult forehead curvature into brow (no steep backward slab)
+    expect(brow[2] - forehead[2]).toBeGreaterThan(0.02);
+    expect(brow[2] - forehead[2]).toBeLessThan(0.08);
+
+    // Readable nasion indent beneath brow and orbital socket recess behind brow plane
+    expect(noseBridge[2]).toBeLessThan(brow[2] - 0.015);
+    expect(eyeSocket[2]).toBeLessThan(brow[2] - 0.055);
+
+    // Sculpted nasal bridge-to-tip projection ahead of nasion and brow
+    expect(noseTip[2] - noseBridge[2]).toBeGreaterThan(0.08);
+    expect(noseTip[2]).toBeGreaterThan(brow[2] + 0.05);
+
+    // Distinct upper/lower lip projection, subnasale tuck, mentolabial groove, and chin eminence
+    const pos = built.geometry.getAttribute('position');
+    const sagittalZAtY = (targetY: number, tol = 0.03): number => {
+      let bestZ = -Infinity;
+      for (let i = 0; i < pos.count; i++) {
+        if (Math.abs(pos.getX(i)) < 1e-4 && Math.abs(pos.getY(i) - targetY) <= tol) {
+          bestZ = Math.max(bestZ, pos.getZ(i));
+        }
+      }
+      return bestZ;
+    };
+    const subnasaleZ = sagittalZAtY(-0.45);
+    const lowerLipZ = sagittalZAtY(-0.68);
+    const mentolabialZ = sagittalZAtY(-0.81);
+
+    expect(subnasaleZ).toBeLessThan(noseTip[2] - 0.10);
+    expect(lips[2]).toBeGreaterThan(subnasaleZ + 0.025);
+    expect(lowerLipZ).toBeGreaterThan(mentolabialZ + 0.04);
+    expect(lowerLipZ).toBeLessThan(lips[2]);
+    expect(chin[2]).toBeGreaterThan(mentolabialZ + 0.015);
+    expect(chin[2]).toBeLessThan(lips[2]);
+
+    // Smooth monotonic front cheek-to-jaw taper (no abrupt mid-cheek pinch)
+    expect(outerCheek[0]).toBeGreaterThan(outerLowerFace[0]);
+    expect(outerLowerFace[0]).toBeGreaterThan(jawCorner[0]);
+    expect(outerCheek[0] - outerLowerFace[0]).toBeLessThan(0.14);
+    expect(outerLowerFace[0] - jawCorner[0]).toBeLessThan(0.12);
+
+    built.geometry.dispose();
+  });
 });

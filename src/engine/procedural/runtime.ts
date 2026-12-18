@@ -17,6 +17,12 @@ export {
   createFloatingDollProject,
 } from './dollProject';
 export type { DollVariantPreset, DollVariantOverrides, CreateDollProjectOptions } from './dollProject';
+export {
+  createMidnightDuchessBodyRecipe,
+  createMidnightDuchessWardrobe,
+  createMidnightDuchessProject,
+} from './midnightDuchessProject';
+export type { CreateMidnightDuchessOptions } from './midnightDuchessProject';
 
 /** Consume a native character document in a Three scene without React, loaders, or DOM. */
 export function createProceduralActor(data: unknown, lighting?: ViewportLightingMode) {

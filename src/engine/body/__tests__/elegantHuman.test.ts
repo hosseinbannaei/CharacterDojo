@@ -19,6 +19,7 @@ import {
   createDefaultFittedTopLayer,
   createDefaultStructuredSkirtLayer,
 } from '../../procedural/wardrobe';
+import { createMidnightDuchessProject } from '../../procedural/midnightDuchessProject';
 
 function skinnedWorldBoundingBox(mesh: THREE.SkinnedMesh): THREE.Box3 {
   const pos = mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -354,6 +355,126 @@ describe('Elegant Human body preset', () => {
     } finally {
       assembled.dispose();
       bundle.dispose();
+    }
+  });
+
+  it('sculpts a natural anatomical side S-curve and preserves Midnight Duchess wardrobe clearance', () => {
+    const preset = createElegantHumanPreset();
+    const duchess = createMidnightDuchessProject();
+    const recipe = preset.proceduralBody.guideRecipe!;
+    const frames = resolveBodyRegionFrames(preset.proportions, preset.proceduralBody.profile);
+
+    const sampleRegionFB = (regionId: 'pelvis' | 'waist' | 'chest' | 'neck' | 'upperLeg.L' | 'lowerLeg.L', t: number) => {
+      const frame = frames[regionId];
+      const secs = recipe.regions[regionId]!.sections;
+      let a = secs[0];
+      let b = secs[secs.length - 1];
+      let alpha = 0;
+      if (t <= a.t) {
+        b = a;
+      } else if (t >= b.t) {
+        a = b;
+      } else {
+        for (let i = 0; i < secs.length - 1; i++) {
+          if (t >= secs[i].t && t <= secs[i + 1].t) {
+            a = secs[i];
+            b = secs[i + 1];
+            alpha = (t - a.t) / Math.max(1e-6, b.t - a.t);
+            break;
+          }
+        }
+      }
+      const nd = frame.neutralHalfDepthStart + (frame.neutralHalfDepthEnd - frame.neutralHalfDepthStart) * t;
+      const dRatio = a.depthRatio + (b.depthRatio - a.depthRatio) * alpha;
+      const offV = (a.offsetV + (b.offsetV - a.offsetV) * alpha) * nd;
+      const maxY = Math.max(...a.polygon.map((p) => p.y));
+      const minY = Math.min(...a.polygon.map((p) => p.y));
+      const baseZ = frame.start[2] + (frame.end[2] - frame.start[2]) * t;
+      return {
+        center: baseZ + offV,
+        front: baseZ + nd * dRatio * maxY + offV,
+        back: baseZ + nd * dRatio * minY + offV,
+        halfDepth: nd * dRatio,
+      };
+    };
+
+    // 1. Natural spinal S-curve: thoracic back -> inward lumbar hollow -> rounded gluteal sweep
+    const thoracicBack = sampleRegionFB('chest', 0.48).back;
+    const lumbarBack = sampleRegionFB('waist', 0.48).back;
+    const gluteBack = sampleRegionFB('pelvis', 0.38).back;
+    expect(lumbarBack - thoracicBack).toBeGreaterThan(0.025);
+    expect(lumbarBack - gluteBack).toBeGreaterThan(0.045);
+
+    // 2. Sculpted chest profile: bust projects smoothly past lower ribs and upper clavicle
+    const ribFront = sampleRegionFB('chest', 0.08).front;
+    const bustFront = sampleRegionFB('chest', 0.48).front;
+    const clavicleFront = sampleRegionFB('chest', 0.86).front;
+    expect(bustFront - ribFront).toBeGreaterThan(0.01);
+    expect(bustFront - clavicleFront).toBeGreaterThan(0.03);
+
+    // 3. Relaxed standing leg counter-curve and smooth subgluteal-to-thigh continuity
+    const thighRoot = sampleRegionFB('upperLeg.L', 0.0);
+    const quadMid = sampleRegionFB('upperLeg.L', 0.36);
+    const calfPeak = sampleRegionFB('lowerLeg.L', 0.34);
+    expect(quadMid.center - thighRoot.center).toBeGreaterThan(0.01);
+    expect(quadMid.center - calfPeak.center).toBeGreaterThan(0.018);
+
+    // 4. Relaxed arm carry returns to offsetV === 0 at wrist for seamless hand attachment
+    const lowerArmSecs = recipe.regions['lowerArm.L']!.sections;
+    expect(lowerArmSecs[0].offsetV).toBeLessThan(-0.05);
+    expect(lowerArmSecs[lowerArmSecs.length - 1].offsetV).toBe(0);
+
+    // 5. Midnight Duchess fitted top clears chest & waist front/back across full bodice chords
+    const wardrobe = duchess.proceduralBody.wardrobe;
+    if (!wardrobe) throw new Error('Midnight Duchess requires a wardrobe');
+    const duchessTop = wardrobe.find((w) => w.kind === 'fitted_top')!;
+    const duchessSkirt = wardrobe.find((w) => w.kind === 'structured_skirt')!;
+    const topClear = duchessTop.fit.clearance;
+    const chestTEnd = Math.max(0.55, Math.min(0.98, 0.96 - duchessTop.fit.neckline * 0.65));
+    const c08 = sampleRegionFB('chest', 0.08);
+    const c50 = sampleRegionFB('chest', 0.50);
+    const cEnd = sampleRegionFB('chest', chestTEnd);
+    for (const tCheck of [0.22, 0.34, 0.46]) {
+      const a = (tCheck - 0.08) / (0.50 - 0.08);
+      const bare = sampleRegionFB('chest', tCheck);
+      expect(c08.front + topClear + (c50.front - c08.front) * a).toBeGreaterThan(bare.front + 0.002);
+      expect(c08.back - topClear + (c50.back - c08.back) * a).toBeLessThan(bare.back - 0.002);
+    }
+    for (const tCheck of [0.58, 0.68, 0.76]) {
+      const a = (tCheck - 0.50) / (chestTEnd - 0.50);
+      const bare = sampleRegionFB('chest', tCheck);
+      expect(c50.front + topClear + (cEnd.front - c50.front) * a).toBeGreaterThan(bare.front + 0.002);
+      expect(c50.back - topClear + (cEnd.back - c50.back) * a).toBeLessThan(bare.back - 0.002);
+    }
+
+    // 6. Neck trapezius root stays tucked inside Midnight Duchess front & back neckline (no poke-through)
+    const neckRoot = sampleRegionFB('neck', 0.0);
+    expect(neckRoot.back).toBeGreaterThan(cEnd.back - topClear + 0.004);
+    expect(neckRoot.front).toBeLessThan(cEnd.front + topClear - 0.004);
+
+    // 7. Midnight Duchess structured skirt clears pelvis gluteal peak and anterior hip cleanly
+    const pelvisMid = sampleRegionFB('pelvis', 0.45);
+    const pelvisPeak = sampleRegionFB('pelvis', 0.38);
+    const skirtHipHalfD = pelvisMid.halfDepth + duchessSkirt.fit.clearance + duchessSkirt.fit.hipEase;
+    const skirtHipBack = pelvisMid.center - skirtHipHalfD;
+    const skirtHipFront = pelvisMid.center + skirtHipHalfD;
+    expect(skirtHipBack).toBeLessThan(pelvisPeak.back - 0.015);
+    expect(skirtHipFront).toBeGreaterThan(pelvisPeak.front + 0.015);
+
+    // Midnight Duchess full wardrobe compiles watertight with positive volume
+    const duchessWardrobe = compileWardrobeLayers(
+      duchess.proceduralBody.wardrobe,
+      duchess.proceduralBody,
+      duchess.proportions,
+    );
+    try {
+      expect(duchessWardrobe.length).toBeGreaterThanOrEqual(6);
+      for (const part of duchessWardrobe) {
+        expect(part.diagnostics.unpairedEdges).toBe(0);
+        expect(part.diagnostics.signedVolume).toBeGreaterThan(0);
+      }
+    } finally {
+      duchessWardrobe.forEach((p) => p.geometry.dispose());
     }
   });
 });

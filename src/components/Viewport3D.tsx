@@ -559,7 +559,7 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
       <div ref={containerRef} className="h-full w-full" />
 
       {/* Minimal Top-Right Viewport Controls */}
-      <div className="absolute top-4 right-4 flex items-center gap-2 rounded-xl border border-zinc-800/80 bg-zinc-900/85 p-1.5 backdrop-blur-md">
+      <div className="absolute top-4 right-4 flex max-w-[calc(100%-2rem)] flex-wrap items-center justify-end gap-1.5 rounded-xl border border-zinc-800/80 bg-zinc-900/85 p-1.5 backdrop-blur-md">
         <div className="flex items-center gap-1 border-r border-zinc-800 pr-2">
           <Camera className="ml-1 h-3.5 w-3.5 text-zinc-400" />
           {(

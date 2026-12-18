@@ -100,6 +100,38 @@ export function createRegularHumanHairRecipe():HairRecipe {
     ],
   });
 }
+
+const PLATINUM_BOB_COLORS: Record<string, string> = {
+  rh_bang_c: '#eceff6',
+  rh_bang_r1: '#e8ecf4',
+  rh_bang_wisp: '#f2f4fa',
+  rh_bang_l1: '#e3e7f1',
+  rh_bang_r2: '#e3e7f1',
+  rh_cheek_l: '#dde2ee',
+  rh_cheek_r: '#dde2ee',
+  rh_side_l: '#d7dce9',
+  rh_side_r: '#d7dce9',
+  rh_rear_side_l: '#d0d6e5',
+  rh_rear_side_r: '#d0d6e5',
+  rh_back_l: '#cad1e1',
+  rh_back_r: '#cad1e1',
+  rh_back_c: '#c4cbdc',
+};
+
+export function createMidnightDuchessHairRecipe():HairRecipe {
+  const base = createRegularHumanHairRecipe();
+  return hairRecipeSchema.parse({
+    ...base,
+    id: 'midnight_duchess_bob_v1',
+    seed: 148,
+    rimColor: '#f5f7ff',
+    rimStrength: 0.34,
+    guides: base.guides.map((guide) => ({
+      ...guide,
+      color: PLATINUM_BOB_COLORS[guide.id] ?? '#dfe3ee',
+    })),
+  });
+}
 export function parseHairRecipe(json:string):HairRecipe {
   if(json.length>200000) throw new Error('Recipe exceeds the size limit');
   return hairRecipeSchema.parse(JSON.parse(json));

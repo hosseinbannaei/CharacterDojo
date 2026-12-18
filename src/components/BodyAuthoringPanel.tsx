@@ -16,6 +16,7 @@ import {
 } from '../engine/body/starters';
 import type { DollArmSideConfig } from '../engine/body/recipe';
 import { createDollProject, createFloatingDollProject } from '../engine/procedural/dollProject';
+import { createMidnightDuchessProject } from '../engine/procedural/midnightDuchessProject';
 import type { ProportionsConfig } from '../engine/schema/characterSchema';
 import { MATERIAL_PRESETS } from '../engine/shaders/noirToonMaterial';
 import { useCharacterStore } from '../store/useCharacterStore';
@@ -153,7 +154,13 @@ export function BodyAuthoringPanel() {
           onClick={() => {
             const human = createRegularHumanPreset();
             updateProportions(human.proportions);
-            updateBody(human.proceduralBody);
+            updateBody({
+              ...human.proceduralBody,
+              wardrobe: undefined,
+              faceConfig: undefined,
+              rootElevation: undefined,
+              correction: undefined,
+            });
             updateMaterial(human.material);
             updateFaceMask(human.faceMask);
             setPart('weapon', human.parts.weapon ?? 'weapon/none');
@@ -170,7 +177,13 @@ export function BodyAuthoringPanel() {
           onClick={() => {
             const elegant = createElegantHumanPreset();
             updateProportions(elegant.proportions);
-            updateBody(elegant.proceduralBody);
+            updateBody({
+              ...elegant.proceduralBody,
+              wardrobe: undefined,
+              faceConfig: undefined,
+              rootElevation: undefined,
+              correction: undefined,
+            });
             updateMaterial(elegant.material);
             updateFaceMask(elegant.faceMask);
             setPart('weapon', elegant.parts.weapon ?? 'weapon/none');
@@ -181,6 +194,18 @@ export function BodyAuthoringPanel() {
           className="rounded border border-violet-500/70 bg-violet-950/50 px-2.5 py-1 font-semibold text-violet-200 hover:bg-violet-900/60"
         >
           Elegant Human
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            loadProject(createMidnightDuchessProject({ id: project.id }));
+            setCameraPreset('front');
+            setStatusMessage('Loaded Midnight Duchess (Elegant Human + Gothic Crimson + platinum bob + dark tailored wardrobe).');
+            setIsError(false);
+          }}
+          className="rounded border border-rose-500/70 bg-rose-950/50 px-2.5 py-1 font-semibold text-rose-200 hover:bg-rose-900/60"
+        >
+          Midnight Duchess
         </button>
         <button
           type="button"
@@ -247,12 +272,18 @@ export function BodyAuthoringPanel() {
             type="button"
             aria-pressed={project.material.preset === 'noir_ps1'}
             onClick={() => {
+              const { rimColor, rimIntensity, outlineColor, outlineWidth, toonBands, flatShading, ps1Snap } = MATERIAL_PRESETS.noir_ps1;
               updateMaterial({
                 preset: 'noir_ps1',
-                ...MATERIAL_PRESETS.noir_ps1,
-                primaryColor: project.proceduralBody.guideRecipe?.id === 'plain_figure_v1' ? '#d8c2b6' : MATERIAL_PRESETS.noir_ps1.primaryColor,
+                rimColor,
+                rimIntensity: project.proceduralBody.guideRecipe?.id === 'midnight_duchess_v1' ? 0.42 : rimIntensity,
+                outlineColor,
+                outlineWidth: project.proceduralBody.guideRecipe?.id === 'midnight_duchess_v1' ? 0.010 : outlineWidth,
+                toonBands,
+                flatShading: project.proceduralBody.guideRecipe?.id === 'midnight_duchess_v1' ? false : flatShading,
+                ps1Snap: project.proceduralBody.guideRecipe?.id === 'midnight_duchess_v1' ? 0.0 : ps1Snap,
               });
-              setStatusMessage('Switched look to Noir PS1 (same model & outfit).');
+              setStatusMessage('Switched look to Noir PS1 (same model, palette & outfit).');
               setIsError(false);
             }}
             className="rounded px-2 py-0.5 text-[11px] text-zinc-300 aria-pressed:bg-zinc-700 aria-pressed:text-white"
@@ -263,8 +294,18 @@ export function BodyAuthoringPanel() {
             type="button"
             aria-pressed={project.material.preset === 'painterly_anime'}
             onClick={() => {
-              updateMaterial({ preset: 'painterly_anime', ...MATERIAL_PRESETS.painterly_anime });
-              setStatusMessage('Switched look to Painterly Anime (same model & outfit).');
+              const { rimColor, rimIntensity, outlineColor, outlineWidth, toonBands, flatShading, ps1Snap } = MATERIAL_PRESETS.painterly_anime;
+              updateMaterial({
+                preset: 'painterly_anime',
+                rimColor,
+                rimIntensity,
+                outlineColor,
+                outlineWidth,
+                toonBands,
+                flatShading,
+                ps1Snap,
+              });
+              setStatusMessage('Switched look to Painterly Anime (same model, palette & outfit).');
               setIsError(false);
             }}
             className="rounded px-2 py-0.5 text-[11px] text-zinc-300 aria-pressed:bg-amber-500/25 aria-pressed:text-amber-200"
