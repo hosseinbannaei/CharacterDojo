@@ -22,8 +22,26 @@ import {
   type Vec3,
 } from './kernel';
 import { emitProceduralHandPiece } from './handGeometry';
+import {
+  buildContinuousKneeLeg,
+  canBuildContinuousKneeLeg,
+  type BodyCompileOptions as KneeBodyCompileOptions,
+  type KneeContinuityMode,
+} from './kneeContinuity';
+import {
+  buildContinuousElbowArm,
+  canBuildContinuousElbowArm,
+  type ElbowContinuityMode,
+} from './elbowContinuity';
 import type { BodyGuideRecipe, BodyOverlay, BodyRegionRecipe, BodySection } from './recipe';
 import type { CanonicalBoneName, ProceduralBody, ProportionsConfig } from '../schema/characterSchema';
+
+export interface BodyCompileOptions extends KneeBodyCompileOptions {
+  /** Opt-in experimental elbow continuity (default: 'none'). */
+  continuousElbows?: ElbowContinuityMode;
+}
+
+export type { ElbowContinuityMode, KneeContinuityMode };
 
 export interface CompiledBodyMotif {
   kind: 'solid' | 'diamond' | 'stripe';
@@ -41,6 +59,8 @@ export interface CompiledBodyPart {
   materialRole: BodyMaterialRole;
   hasInteriorGroup?: boolean;
   geometry: THREE.BufferGeometry;
+  skinIndices?: Uint16Array;
+  skinWeights?: Float32Array;
   motif?: CompiledBodyMotif;
   diagnostics: {
     triangleCount: number;
@@ -595,18 +615,68 @@ export function compileBodyGuideRecipe(
   recipe: BodyGuideRecipe,
   proportions: ProportionsConfig,
   profile: ProceduralBody['profile'] = 'neutral',
+  options?: BodyCompileOptions,
 ): CompiledBodyPart[] {
   const frames = resolveBodyRegionFrames(proportions, profile);
   const parts: CompiledBodyPart[] = [];
+  const continuousKneeSides = new Set<'L' | 'R'>();
+  if (canBuildContinuousKneeLeg(recipe, 'L', options)) continuousKneeSides.add('L');
+  if (canBuildContinuousKneeLeg(recipe, 'R', options)) continuousKneeSides.add('R');
+
+  const continuousElbowSides = new Set<'L' | 'R'>();
+  if (canBuildContinuousElbowArm(recipe, 'L', options)) continuousElbowSides.add('L');
+  if (canBuildContinuousElbowArm(recipe, 'R', options)) continuousElbowSides.add('R');
 
   for (const regionId of BODY_REGION_IDS) {
     const region = recipe.regions[regionId];
     if (!region) continue;
     const frame = frames[regionId];
 
-    // Base geometry (intact or fractured into explicit pieceIds)
+    const side = regionId.endsWith('.L') ? 'L' : regionId.endsWith('.R') ? 'R' : null;
+    const isContinuousUpperLeg = side !== null && regionId === `upperLeg.${side}` && continuousKneeSides.has(side);
+    const isContinuousLowerLeg = side !== null && regionId === `lowerLeg.${side}` && continuousKneeSides.has(side);
+    const isContinuousUpperArm = side !== null && regionId === `upperArm.${side}` && continuousElbowSides.has(side);
+    const isContinuousLowerArm = side !== null && regionId === `lowerArm.${side}` && continuousElbowSides.has(side);
+
+    // Base geometry (continuous knee leg / continuous elbow arm, intact, or fractured into explicit pieceIds)
     const fracture = region.fracture?.enabled ? region.fracture : null;
-    if (fracture) {
+    if ((isContinuousUpperLeg || isContinuousUpperArm) && side) {
+      const joined = isContinuousUpperLeg
+        ? buildContinuousKneeLeg(recipe, frames, side)
+        : buildContinuousElbowArm(recipe, frames, side);
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(joined.positions, 3));
+      geometry.setAttribute('normal', new THREE.Float32BufferAttribute(joined.normals, 3));
+      geometry.setAttribute('_outlineNormal', new THREE.Float32BufferAttribute(joined.outlineNormals, 3));
+      geometry.setAttribute('uv', new THREE.Float32BufferAttribute(joined.uvs, 2));
+      parts.push({
+        regionId: joined.regionId,
+        slot: joined.slot,
+        bone: joined.bone,
+        layerId: joined.layerId,
+        pieceId: joined.pieceId,
+        materialRole: joined.materialRole,
+        geometry,
+        skinIndices: joined.skinIndices,
+        skinWeights: joined.skinWeights,
+        diagnostics: joined.diagnostics,
+      });
+      if (joined.accentTris.length > 0) {
+        const { geometry: accentGeo, diagnostics } = toThreeGeometry(joined.accentTris, 15);
+        parts.push({
+          regionId,
+          slot: 'accessory',
+          bone: frame.bone,
+          layerId: 'base',
+          pieceId: `${region.id}.jointBall`,
+          materialRole: 'accent',
+          geometry: accentGeo,
+          diagnostics,
+        });
+      }
+    } else if (isContinuousLowerLeg || isContinuousLowerArm) {
+      // Base lower limb geometry is welded into upperLeg/upperArm.<side>; overlays below still compile on lower limb.<side>.
+    } else if (fracture) {
       for (let i = 0; i < fracture.intervals.length; i++) {
         const iv = fracture.intervals[i];
         const tris = emitBaseLoftPiece(

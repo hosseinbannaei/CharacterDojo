@@ -1,5 +1,26 @@
 import * as THREE from 'three';
 import type { MaterialStyleConfig } from '../schema/characterSchema';
+import {
+  DEFAULT_MATERIAL_ENHANCEMENTS,
+  RECOMMENDED_MATERIAL_ENHANCEMENTS,
+  SURFACE_CLASS_ID,
+  normalizeEnhancements,
+  setShaderEnhancements,
+  setShaderSurfaceClass,
+  syncCustomShaderFromBundle,
+  type StylizedMaterialEnhancements,
+  type SurfaceClass,
+} from './materialSurface';
+
+export {
+  DEFAULT_MATERIAL_ENHANCEMENTS,
+  RECOMMENDED_MATERIAL_ENHANCEMENTS,
+  setShaderEnhancements,
+  setShaderSurfaceClass,
+  syncCustomShaderFromBundle,
+  type StylizedMaterialEnhancements,
+  type SurfaceClass,
+};
 
 export const MATERIAL_PRESETS: Record<MaterialStyleConfig['preset'], Partial<MaterialStyleConfig>> = {
   noir_ps1: {
@@ -201,8 +222,10 @@ export interface StylizedMaterialBundle {
   secondary: THREE.ShaderMaterial;
   accent: THREE.ShaderMaterial;
   outline: THREE.ShaderMaterial;
+  outlineSkin: THREE.ShaderMaterial;
   silhouette: THREE.MeshBasicMaterial;
   update: (cfg: MaterialStyleConfig, lightingMode?: ViewportLightingMode) => void;
+  setEnhancements: (enhancements?: StylizedMaterialEnhancements) => void;
   dispose: () => void;
 }
 
@@ -268,6 +291,8 @@ const OUTLINE_VERT_SHADER = /* glsl */ `
   attribute vec3 _outlineNormal;
   uniform float uOutlineWidth;
   uniform float uPs1Snap;
+  uniform float uSelectiveOutlines;
+  uniform float uOutlineRoleScale;
 
   void main() {
     #include <skinbase_vertex>
@@ -279,7 +304,15 @@ const OUTLINE_VERT_SHADER = /* glsl */ `
       objectNormal = _outlineNormal;
     }
     #include <skinnormal_vertex>
-    transformed += normalize(objectNormal) * uOutlineWidth;
+    float distFactor = 1.0;
+    if (uSelectiveOutlines > 0.001) {
+      vec4 baseMv = modelViewMatrix * vec4(transformed, 1.0);
+      float viewDist = max(0.35, -baseMv.z);
+      float stabilized = clamp(viewDist * 0.36, 0.52, 1.15);
+      distFactor = mix(1.0, stabilized, clamp(uSelectiveOutlines, 0.0, 1.0));
+    }
+    float roleScale = mix(1.0, uOutlineRoleScale, clamp(uSelectiveOutlines, 0.0, 1.0));
+    transformed += normalize(objectNormal) * (uOutlineWidth * roleScale * distFactor);
     #include <skinning_vertex>
 
     vec4 clipPos = projectionMatrix * modelViewMatrix * vec4(transformed, 1.0);
@@ -295,8 +328,11 @@ const OUTLINE_VERT_SHADER = /* glsl */ `
 
 const OUTLINE_FRAG_SHADER = /* glsl */ `
   uniform vec3 uOutlineColor;
+  uniform vec3 uOutlineTintColor;
+  uniform float uOutlineTintMix;
   void main() {
-    gl_FragColor = vec4(uOutlineColor, 1.0);
+    vec3 finalOutline = mix(uOutlineColor, uOutlineTintColor, clamp(uOutlineTintMix, 0.0, 1.0));
+    gl_FragColor = vec4(finalOutline, 1.0);
   }
 `;
 
@@ -329,6 +365,9 @@ const FRAG_SHADER = /* glsl */ `
   uniform vec3 uHemiGround;
   uniform float uHemiIntensity;
   uniform float uRimBoost;
+  uniform float uSurfaceClass;
+  uniform float uWarmSkinShadow;
+  uniform float uDarkClothReadability;
 
   varying vec3 vNormalWorld;
   varying vec3 vViewDir;
@@ -379,6 +418,37 @@ const FRAG_SHADER = /* glsl */ `
     float rimStep = smoothstep(0.30, 0.55, fresnel);
     float effectiveRimIntensity = uClayMode > 0.5 ? 0.06 : uRimIntensity;
     vec3 rim = uRimColor * rimStep * effectiveRimIntensity * uRimBoost;
+
+    if (uClayMode < 0.5 && uPainterlyMode < 0.5) {
+      if (uSurfaceClass > 0.5 && uSurfaceClass < 1.5 && uWarmSkinShadow > 0.001) {
+        float skinAmt = clamp(uWarmSkinShadow, 0.0, 1.0);
+        float softNdotl = smoothstep(0.08, 0.92, ndotl) * 0.84 + 0.16;
+        float skinStep = mix(stepped, softNdotl, 0.24 * skinAmt);
+        float shadowMask = smoothstep(0.66, 0.14, ndotl);
+        float termBand = smoothstep(0.18, 0.48, ndotl) * (1.0 - smoothstep(0.48, 0.80, ndotl));
+        float skinLum = dot(baseAlbedo, vec3(0.2126, 0.7152, 0.0722));
+        float darkSkinBoost = 1.0 - smoothstep(0.06, 0.35, skinLum);
+        vec3 warmShadowBase = baseAlbedo * vec3(1.16, 0.84, 0.72) + vec3(0.030, 0.013, 0.008) * darkSkinBoost;
+        vec3 warmLit = baseAlbedo * (uKeyColor * (skinStep * uKeyIntensity) + hemiLight * mix(vec3(1.0), vec3(1.06, 0.94, 0.88), 0.45 * shadowMask));
+        vec3 shadowBounce = warmShadowBase * (0.40 + 0.32 * uHemiIntensity) * (0.68 + 0.32 * hemiFactor);
+        vec3 termScatter = (baseAlbedo * vec3(0.28, 0.09, 0.045) + vec3(0.022, 0.008, 0.004) * darkSkinBoost) * termBand * (0.80 + 0.30 * uKeyIntensity);
+        litColor = mix(litColor, mix(warmLit, shadowBounce, shadowMask * 0.56) + termScatter * 0.65, skinAmt);
+        rim *= mix(vec3(1.0), vec3(1.0, 0.90, 0.84) * 0.68, skinAmt);
+      } else if (uSurfaceClass > 1.5 && uSurfaceClass < 2.5 && uDarkClothReadability > 0.001) {
+        float albedoLum = dot(baseAlbedo, vec3(0.2126, 0.7152, 0.0722));
+        float darkness = 1.0 - smoothstep(0.025, 0.18, albedoLum);
+        float clothAmt = clamp(uDarkClothReadability, 0.0, 1.0) * darkness;
+        float foldDir = clamp(dot(N, L) * 0.5 + 0.5, 0.0, 1.0);
+        float foldFill = clamp(dot(N, normalize(vec3(-L.x, 0.45, L.z))) * 0.5 + 0.5, 0.0, 1.0);
+        float valleyKeep = smoothstep(0.14, 0.46, foldDir);
+        vec3 clothHue = max(baseAlbedo, vec3(0.014, 0.014, 0.024));
+        vec3 foldHighlight = (clothHue * vec3(1.90, 1.75, 2.20) + vec3(0.018, 0.017, 0.030)) * pow(foldDir, 1.45) * valleyKeep;
+        vec3 backFold = (clothHue * vec3(1.20, 1.12, 1.45) + vec3(0.009, 0.008, 0.016)) * pow(foldFill, 1.9) * 0.48;
+        float velvet = pow(1.0 - max(dot(N, V), 0.0), 2.1) * (0.30 + 0.70 * foldDir);
+        vec3 velvetSheen = mix(clothHue * 3.1 + vec3(0.042, 0.038, 0.064), uRimColor * 0.38, 0.36) * velvet * (0.58 + 0.42 * uRimBoost);
+        litColor += (foldHighlight * 0.88 + backFold * 0.58 + velvetSheen * 0.58) * clothAmt;
+      }
+    }
 
     vec3 finalColor = litColor + rim + (uClayMode > 0.5 ? vec3(0.0) : (uBaseColor * uEmissive));
     if (uPainterlyMode > 0.5 && uClayMode < 0.5) {
@@ -437,8 +507,15 @@ const FRAG_SHADER = /* glsl */ `
   }
 `;
 
-function makeToonShader(baseHex: string, cfg: MaterialStyleConfig, emissive = 0.0): THREE.ShaderMaterial {
+function makeToonShader(
+  baseHex: string,
+  cfg: MaterialStyleConfig,
+  emissive = 0.0,
+  surfaceClass: SurfaceClass = 'default',
+  enhancements?: StylizedMaterialEnhancements,
+): THREE.ShaderMaterial {
   const p = VIEWPORT_LIGHTING_PRESETS.dusk_arena;
+  const norm = normalizeEnhancements(enhancements);
   return new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
     vertexShader: VERT_SHADER,
@@ -459,16 +536,21 @@ function makeToonShader(baseHex: string, cfg: MaterialStyleConfig, emissive = 0.
       uHemiGround: { value: new THREE.Color(p.hemiGround) },
       uHemiIntensity: { value: p.hemiIntensity },
       uRimBoost: { value: p.rimBoost },
+      uSurfaceClass: { value: SURFACE_CLASS_ID[surfaceClass] },
+      uWarmSkinShadow: { value: norm.warmSkinShadow },
+      uDarkClothReadability: { value: norm.darkClothReadability },
     },
   });
 }
 
-export function createStylizedMaterialBundle(cfg: MaterialStyleConfig): StylizedMaterialBundle {
-  const primary = makeToonShader(cfg.primaryColor, cfg, 0.0);
-  const secondary = makeToonShader(cfg.secondaryColor, cfg, 0.0);
-  const accent = makeToonShader(cfg.accentColor, cfg, 0.35);
-
-  const outline = new THREE.ShaderMaterial({
+function makeOutlineShader(
+  cfg: MaterialStyleConfig,
+  roleScale: number,
+  tintColorHex: string,
+  tintMixScale: number,
+  selectiveOutlines: number,
+): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
     side: THREE.BackSide,
     vertexShader: OUTLINE_VERT_SHADER,
     fragmentShader: OUTLINE_FRAG_SHADER,
@@ -476,13 +558,41 @@ export function createStylizedMaterialBundle(cfg: MaterialStyleConfig): Stylized
       uOutlineColor: { value: new THREE.Color(cfg.outlineColor) },
       uOutlineWidth: { value: cfg.outlineWidth * 0.45 },
       uPs1Snap: { value: cfg.ps1Snap },
+      uSelectiveOutlines: { value: selectiveOutlines },
+      uOutlineRoleScale: { value: roleScale },
+      uOutlineTintColor: { value: new THREE.Color(tintColorHex) },
+      uOutlineTintMix: { value: tintMixScale * selectiveOutlines },
     },
   });
+}
+
+export function createStylizedMaterialBundle(
+  cfg: MaterialStyleConfig,
+  enhancements?: StylizedMaterialEnhancements,
+): StylizedMaterialBundle {
+  let currentEnhancements = normalizeEnhancements(enhancements);
+  const primary = makeToonShader(cfg.primaryColor, cfg, 0.0, 'default', currentEnhancements);
+  const secondary = makeToonShader(cfg.secondaryColor, cfg, 0.0, 'default', currentEnhancements);
+  const accent = makeToonShader(cfg.accentColor, cfg, 0.35, 'default', currentEnhancements);
+
+  const outline = makeOutlineShader(cfg, 1.0, cfg.outlineColor, 0.0, currentEnhancements.selectiveOutlines);
+  const outlineSkin = makeOutlineShader(cfg, 0.44, '#2c1f24', 0.55, currentEnhancements.selectiveOutlines);
 
   const silhouette = new THREE.MeshBasicMaterial({
     color: new THREE.Color('#09090b'),
     side: THREE.DoubleSide,
   });
+
+  const applyEnhancements = (nextEnhancements?: StylizedMaterialEnhancements) => {
+    currentEnhancements = normalizeEnhancements(nextEnhancements);
+    setShaderEnhancements(primary, currentEnhancements);
+    setShaderEnhancements(secondary, currentEnhancements);
+    setShaderEnhancements(accent, currentEnhancements);
+    outline.uniforms.uSelectiveOutlines.value = currentEnhancements.selectiveOutlines;
+    outline.uniforms.uOutlineTintMix.value = 0.0;
+    outlineSkin.uniforms.uSelectiveOutlines.value = currentEnhancements.selectiveOutlines;
+    outlineSkin.uniforms.uOutlineTintMix.value = 0.55 * currentEnhancements.selectiveOutlines;
+  };
 
   const update = (next: MaterialStyleConfig, lightingMode: ViewportLightingMode = 'dusk_arena') => {
     const preset = VIEWPORT_LIGHTING_PRESETS[lightingMode];
@@ -513,11 +623,15 @@ export function createStylizedMaterialBundle(cfg: MaterialStyleConfig): Stylized
       secondary.uniforms.uRimIntensity.value = 0.06;
       accent.uniforms.uRimIntensity.value = 0.06;
       outline.uniforms.uOutlineWidth.value = 0;
+      outlineSkin.uniforms.uOutlineWidth.value = 0;
     } else {
       outline.uniforms.uOutlineColor.value.set(next.outlineColor);
       outline.uniforms.uOutlineWidth.value = next.outlineWidth * 0.45;
+      outlineSkin.uniforms.uOutlineColor.value.set(next.outlineColor);
+      outlineSkin.uniforms.uOutlineWidth.value = next.outlineWidth * 0.45;
     }
     outline.uniforms.uPs1Snap.value = next.ps1Snap;
+    outlineSkin.uniforms.uPs1Snap.value = next.ps1Snap;
   };
 
   const dispose = () => {
@@ -525,10 +639,21 @@ export function createStylizedMaterialBundle(cfg: MaterialStyleConfig): Stylized
     secondary.dispose();
     accent.dispose();
     outline.dispose();
+    outlineSkin.dispose();
     silhouette.dispose();
   };
 
-  return { primary, secondary, accent, outline, silhouette, update, dispose };
+  return {
+    primary,
+    secondary,
+    accent,
+    outline,
+    outlineSkin,
+    silhouette,
+    update,
+    setEnhancements: applyEnhancements,
+    dispose,
+  };
 }
 
 /**
@@ -634,6 +759,8 @@ export interface BodyMotifShaderOptions {
   valueB: string;
   scale: number;
   tentacleWave?: boolean;
+  surfaceClass?: SurfaceClass;
+  enhancements?: StylizedMaterialEnhancements;
 }
 
 /** Procedural two-value UV motif material using Noir lighting with zero texture fetches. */
@@ -643,7 +770,13 @@ export function createBodyMotifShader(
   lightingMode: ViewportLightingMode = 'dusk_arena',
 ): THREE.ShaderMaterial {
   const p = VIEWPORT_LIGHTING_PRESETS[lightingMode];
-  const mat = makeToonShader(motif.valueA, cfg, 0.0);
+  const mat = makeToonShader(
+    motif.valueA,
+    cfg,
+    0.0,
+    motif.surfaceClass ?? 'default',
+    motif.enhancements,
+  );
   mat.defines = {
     WRENCH_BODY_MOTIF: 1,
     ...(motif.tentacleWave ? { WRENCH_TENTACLE_WAVE: 1 } : {}),

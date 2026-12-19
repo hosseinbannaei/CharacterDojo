@@ -15,7 +15,7 @@ import {
   type UV,
   type Vec3,
 } from '../body/kernel';
-import { makePolygonPreset, type BodyRegionRecipe, type BodySection } from '../body/recipe';
+import { makePolygonPreset, type BodyGuideRecipe, type BodyRegionRecipe, type BodySection } from '../body/recipe';
 import {
   CANONICAL_BONES,
   type CanonicalBoneName,
@@ -23,7 +23,12 @@ import {
   type ProportionsConfig,
   type WardrobeLayer,
 } from '../schema/characterSchema';
-import type { CompiledBodyMotif } from '../body/compiler';
+import type { BodyCompileOptions, CompiledBodyMotif } from '../body/compiler';
+import {
+  ELBOW_BLEND_SPAN,
+  canBuildContinuousElbowArm,
+  isElbowSideEnabled,
+} from '../body/elbowContinuity';
 
 export interface CompiledWardrobePart {
   layerId: string;
@@ -237,6 +242,64 @@ function finalizeGeometry(
   };
 }
 
+function rotateArray<T>(arr: T[], shift: number): T[] {
+  const n = arr.length;
+  if (n === 0 || shift % n === 0) return arr;
+  const s = ((shift % n) + n) % n;
+  return [...arr.slice(s), ...arr.slice(0, s)];
+}
+
+function keyFor(p: Vec3): string {
+  return `${Math.round(p[0] * 1e4)}|${Math.round(p[1] * 1e4)}|${Math.round(p[2] * 1e4)}`;
+}
+
+function findBestCyclicShift(refPts: Vec3[], candidatePts: Vec3[]): number {
+  const n = refPts.length;
+  if (candidatePts.length !== n || n === 0) return 0;
+  let bestShift = 0;
+  let bestDist = Infinity;
+  for (let shift = 0; shift < n; shift++) {
+    let sum = 0;
+    for (let i = 0; i < n; i++) {
+      const a = refPts[i];
+      const b = candidatePts[(i + shift) % n];
+      const dx = a[0] - b[0];
+      const dy = a[1] - b[1];
+      const dz = a[2] - b[2];
+      sum += dx * dx + dy * dy + dz * dz;
+    }
+    if (sum < bestDist) {
+      bestDist = sum;
+      bestShift = shift;
+    }
+  }
+  return bestShift;
+}
+
+function makeElbowSleeveSkinFn(
+  upperBone: CanonicalBoneName,
+  lowerBone: CanonicalBoneName,
+  weightLookup: Map<string, [number, number]>,
+) {
+  const iUpper = CANONICAL_BONES.indexOf(upperBone);
+  const iLower = CANONICAL_BONES.indexOf(lowerBone);
+  return (x: number, y: number, z: number) => {
+    const found = weightLookup.get(keyFor([x, y, z]));
+    const [uw, lw] = found ?? [1, 0];
+    if (lw <= 1e-6) {
+      return { bones: [iUpper, 0, 0, 0] as [number, number, number, number], weights: [1, 0, 0, 0] as [number, number, number, number] };
+    }
+    if (uw <= 1e-6) {
+      return { bones: [iLower, 0, 0, 0] as [number, number, number, number], weights: [1, 0, 0, 0] as [number, number, number, number] };
+    }
+    const sum = uw + lw;
+    return {
+      bones: [iUpper, iLower, 0, 0] as [number, number, number, number],
+      weights: [uw / sum, lw / sum, 0, 0] as [number, number, number, number],
+    };
+  };
+}
+
 function makeRigidSkinFn(bone: CanonicalBoneName) {
   const idx = CANONICAL_BONES.indexOf(bone);
   return () => ({
@@ -268,10 +331,12 @@ function makeTrunkSkinFn(hipsY: number, spineY: number, chestY: number) {
 function buildFittedTopParts(
   layer: WardrobeLayer,
   frames: Record<BodyRegionId, RegionFrame>,
-  regions: Partial<Record<BodyRegionId, BodyRegionRecipe>> | undefined,
+  guideRecipe: BodyGuideRecipe | undefined,
   stackOffset: Record<string, number>,
   sides: number,
+  options?: BodyCompileOptions,
 ): CompiledWardrobePart[] {
+  const regions = guideRecipe?.regions;
   const parts: CompiledWardrobePart[] = [];
   const { clearance, thickness, length, sleeveLength, neckline, flare } = layer.fit;
   const waistStack = stackOffset.waist ?? 0;
@@ -371,16 +436,15 @@ function buildFittedTopParts(
         diagnostics: sFinal.diagnostics,
       });
 
-      // Upper sleeve with rounded deltoid sleeve head covering down to min(1, sleeveLength * 1.85)
+      // Upper / continuous sleeve with rounded deltoid sleeve head
       const uFrame = frames[upperId];
       const uRegion = regions?.[upperId];
-      const upperEnd = Math.min(1.0, Math.max(0.25, sleeveLength * 1.85));
-      const uSamples = [0.02, lerp(0.02, upperEnd, 0.45), upperEnd];
-      const uInner: Vec3[][] = [];
-      const uOuter: Vec3[][] = [];
+      const lFrame = frames[lowerId];
+      const lRegion = regions?.[lowerId];
+      const elbowContinuous = guideRecipe
+        ? canBuildContinuousElbowArm(guideRecipe, side, options)
+        : isElbowSideEnabled(side, options);
 
-      // Add a tapered sleeve-head dome above the proximal ring so the sleeve wraps over
-      // the deltoid crown and nests cleanly into the shoulder yoke without an abrupt ledge.
       const baseInner = sampleRegionEnvelope(uFrame, uRegion, 0.0, sides, armStack + clearance);
       const baseOuter = sampleRegionEnvelope(uFrame, uRegion, 0.0, sides, armStack + clearance + thickness);
       const domeR = Math.min(baseInner.halfW, baseInner.halfD);
@@ -391,58 +455,226 @@ function buildFittedTopParts(
           center[1] + (p[1] - center[1]) * radialScale + negAlong[1] * axialOffset,
           center[2] + (p[2] - center[2]) * radialScale + negAlong[2] * axialOffset,
         ]);
-      uInner.push(scaleRing(baseInner.ring, baseInner.center, 0.54, domeR * 0.56));
-      uOuter.push(scaleRing(baseOuter.ring, baseOuter.center, 0.56, domeR * 0.60));
-      uInner.push(scaleRing(baseInner.ring, baseInner.center, 0.84, domeR * 0.28));
-      uOuter.push(scaleRing(baseOuter.ring, baseOuter.center, 0.86, domeR * 0.30));
 
-      for (let i = 0; i < uSamples.length; i++) {
-        const extra = armStack + clearance + (i === uSamples.length - 1 && sleeveLength <= 0.54 ? sleeveCuffEase : 0);
-        uInner.push(sampleRegionEnvelope(uFrame, uRegion, uSamples[i], sides, extra).ring);
-        uOuter.push(sampleRegionEnvelope(uFrame, uRegion, uSamples[i], sides, extra + thickness).ring);
-      }
-      const uTris: RawBodyTri[] = [];
-      const uMeta: TriMeta = { pieceId: `${layer.id}.sleeve_upper_${side}`, layerId: layer.id, materialRole: 'base' };
-      emitThickShellFromRings(uOuter, uInner, uTris, uMeta);
-      const uFinal = finalizeGeometry(uTris, 44, makeRigidSkinFn(`upperArm.${side}`));
-      parts.push({
-        layerId: layer.id,
-        pieceId: uMeta.pieceId,
-        kind: layer.kind,
-        anchors: [upperId],
-        bone: `upperArm.${side}`,
-        geometry: uFinal.geometry,
-        motif,
-        diagnostics: uFinal.diagnostics,
-      });
+      if (elbowContinuous && sleeveLength > 0.54) {
+        // Welded continuous long sleeve across the elbow matching elbowContinuity.ts 3-ring weights & olecranon bias
+        const tProxGuard = 1 - ELBOW_BLEND_SPAN;
+        const tDistGuard = ELBOW_BLEND_SPAN;
+        const lowerEnd = Math.min(0.92, Math.max(tDistGuard + 0.04, (sleeveLength - 0.5) * 1.85));
 
-      // Lower sleeve + folded cuff when sleeveLength > 0.54
-      if (sleeveLength > 0.54) {
-        const lowerEnd = Math.min(0.92, Math.max(0.18, (sleeveLength - 0.5) * 1.85));
-        const lSamples = [0.02, lerp(0.02, lowerEnd, 0.55), lowerEnd];
-        const lInner: Vec3[][] = [];
-        const lOuter: Vec3[][] = [];
-        for (let i = 0; i < lSamples.length; i++) {
-          const isCuff = i === lSamples.length - 1;
+        const sInner: Vec3[][] = [];
+        const sOuter: Vec3[][] = [];
+        const weightLookup = new Map<string, [number, number]>();
+        const recordRingWeights = (ring: Vec3[], uw: number, lw: number) => {
+          for (const p of ring) weightLookup.set(keyFor(p), [uw, lw]);
+        };
+        const pushRings = (inRing: Vec3[], outRing: Vec3[], uw: number, lw: number) => {
+          sInner.push(inRing);
+          sOuter.push(outRing);
+          recordRingWeights(inRing, uw, lw);
+          recordRingWeights(outRing, uw, lw);
+        };
+
+        pushRings(
+          scaleRing(baseInner.ring, baseInner.center, 0.54, domeR * 0.56),
+          scaleRing(baseOuter.ring, baseOuter.center, 0.56, domeR * 0.60),
+          1,
+          0,
+        );
+        pushRings(
+          scaleRing(baseInner.ring, baseInner.center, 0.84, domeR * 0.28),
+          scaleRing(baseOuter.ring, baseOuter.center, 0.86, domeR * 0.30),
+          1,
+          0,
+        );
+
+        const uShaftSamples = [0.02, lerp(0.02, tProxGuard, 0.5), tProxGuard];
+        for (let i = 0; i < uShaftSamples.length; i++) {
+          const isGuard = i === uShaftSamples.length - 1;
+          const extra = armStack + clearance;
+          const inEnv = sampleRegionEnvelope(uFrame, uRegion, uShaftSamples[i], sides, extra);
+          const outEnv = sampleRegionEnvelope(uFrame, uRegion, uShaftSamples[i], sides, extra + thickness);
+          pushRings(inEnv.ring, outEnv.ring, isGuard ? 0.85 : 1, isGuard ? 0.15 : 0);
+        }
+
+        const hingeExtra = armStack + clearance + 0.002;
+        const uEndIn = sampleRegionEnvelope(uFrame, uRegion, 1.0, sides, hingeExtra);
+        const uEndOut = sampleRegionEnvelope(uFrame, uRegion, 1.0, sides, hingeExtra + thickness);
+        const lStartIn = sampleRegionEnvelope(lFrame, lRegion, 0.0, sides, hingeExtra);
+        const lStartOut = sampleRegionEnvelope(lFrame, lRegion, 0.0, sides, hingeExtra + thickness);
+        const lowerShift = findBestCyclicShift(uEndIn.ring, lStartIn.ring);
+        const fwd = uFrame.forward;
+
+        const buildSleeveHingeRing = (
+          uEnv: { ring: Vec3[]; center: Vec3; halfD: number },
+          lEnv: { ring: Vec3[]; center: Vec3; halfD: number },
+        ): Vec3[] => {
+          const lRing = rotateArray(lEnv.ring, lowerShift);
+          const hingeCenter: Vec3 = [
+            (uEnv.center[0] + lEnv.center[0]) * 0.5,
+            (uEnv.center[1] + lEnv.center[1]) * 0.5,
+            (uEnv.center[2] + lEnv.center[2]) * 0.5,
+          ];
+          const hingeHalfD = (uEnv.halfD + lEnv.halfD) * 0.5;
+          return uEnv.ring.map((up, idx): Vec3 => {
+            const lo = lRing[idx];
+            const mx = (up[0] + lo[0]) * 0.5;
+            const my = (up[1] + lo[1]) * 0.5;
+            const mz = (up[2] + lo[2]) * 0.5;
+            const rx = mx - hingeCenter[0];
+            const ry = my - hingeCenter[1];
+            const rz = mz - hingeCenter[2];
+            const rLen = Math.hypot(rx, ry, rz) || 1;
+            const backDot = -(rx * fwd[0] + ry * fwd[1] + rz * fwd[2]) / rLen;
+            const olecranonBias = backDot > 0.15 ? backDot * 0.06 * hingeHalfD : 0;
+            return [
+              mx - fwd[0] * olecranonBias,
+              my - fwd[1] * olecranonBias,
+              mz - fwd[2] * olecranonBias,
+            ];
+          });
+        };
+
+        pushRings(
+          buildSleeveHingeRing(uEndIn, lStartIn),
+          buildSleeveHingeRing(uEndOut, lStartOut),
+          0.5,
+          0.5,
+        );
+
+        const lShaftSamples = [tDistGuard, lerp(tDistGuard, lowerEnd, 0.55), lowerEnd];
+        for (let i = 0; i < lShaftSamples.length; i++) {
+          const isGuard = i === 0;
+          const isCuff = i === lShaftSamples.length - 1;
           const extra = armStack + clearance + (isCuff ? sleeveCuffEase : 0.002);
           const thick = thickness + (isCuff ? 0.004 : 0);
-          lInner.push(sampleRegionEnvelope(frames[lowerId], regions?.[lowerId], lSamples[i], sides, extra).ring);
-          lOuter.push(sampleRegionEnvelope(frames[lowerId], regions?.[lowerId], lSamples[i], sides, extra + thick).ring);
+          const inEnv = sampleRegionEnvelope(lFrame, lRegion, lShaftSamples[i], sides, extra);
+          const outEnv = sampleRegionEnvelope(lFrame, lRegion, lShaftSamples[i], sides, extra + thick);
+          pushRings(
+            rotateArray(inEnv.ring, lowerShift),
+            rotateArray(outEnv.ring, lowerShift),
+            isGuard ? 0.15 : 0,
+            isGuard ? 0.85 : 1,
+          );
         }
-        const lTris: RawBodyTri[] = [];
-        const lMeta: TriMeta = { pieceId: `${layer.id}.sleeve_lower_${side}`, layerId: layer.id, materialRole: 'base' };
-        emitThickShellFromRings(lOuter, lInner, lTris, lMeta);
-        const lFinal = finalizeGeometry(lTris, 32, makeRigidSkinFn(`lowerArm.${side}`));
+
+        const cTris: RawBodyTri[] = [];
+        const cMeta: TriMeta = { pieceId: `${layer.id}.sleeve_upper_${side}`, layerId: layer.id, materialRole: 'base' };
+        emitThickShellFromRings(sOuter, sInner, cTris, cMeta);
+        const cFinal = finalizeGeometry(
+          cTris,
+          44,
+          makeElbowSleeveSkinFn(`upperArm.${side}`, `lowerArm.${side}`, weightLookup),
+        );
         parts.push({
           layerId: layer.id,
-          pieceId: lMeta.pieceId,
+          pieceId: cMeta.pieceId,
           kind: layer.kind,
-          anchors: [lowerId],
-          bone: `lowerArm.${side}`,
-          geometry: lFinal.geometry,
+          anchors: [upperId, lowerId],
+          bone: `upperArm.${side}`,
+          geometry: cFinal.geometry,
           motif,
-          diagnostics: lFinal.diagnostics,
+          diagnostics: cFinal.diagnostics,
         });
+      } else {
+        // Baseline segmented path (default elbows='none') OR continuous-elbow 3/4 sleeve (sleeveLength <= 0.54)
+        const upperEnd = Math.min(1.0, Math.max(0.25, sleeveLength * 1.85));
+        const tProxGuard = 1 - ELBOW_BLEND_SPAN;
+        const blend34Cuff = elbowContinuous && sleeveLength <= 0.54 && upperEnd > tProxGuard;
+        const uSamples = blend34Cuff
+          ? upperEnd > tProxGuard + 0.03
+            ? [0.02, lerp(0.02, tProxGuard, 0.5), tProxGuard, upperEnd]
+            : [0.02, lerp(0.02, upperEnd, 0.45), upperEnd]
+          : [0.02, lerp(0.02, upperEnd, 0.45), upperEnd];
+        const uInner: Vec3[][] = [];
+        const uOuter: Vec3[][] = [];
+        const weightLookup = new Map<string, [number, number]>();
+        const recordRingWeights = (ring: Vec3[], uw: number, lw: number) => {
+          for (const p of ring) weightLookup.set(keyFor(p), [uw, lw]);
+        };
+
+        const d0In = scaleRing(baseInner.ring, baseInner.center, 0.54, domeR * 0.56);
+        const d0Out = scaleRing(baseOuter.ring, baseOuter.center, 0.56, domeR * 0.60);
+        const d1In = scaleRing(baseInner.ring, baseInner.center, 0.84, domeR * 0.28);
+        const d1Out = scaleRing(baseOuter.ring, baseOuter.center, 0.86, domeR * 0.30);
+        uInner.push(d0In, d1In);
+        uOuter.push(d0Out, d1Out);
+        if (blend34Cuff) {
+          recordRingWeights(d0In, 1, 0);
+          recordRingWeights(d0Out, 1, 0);
+          recordRingWeights(d1In, 1, 0);
+          recordRingWeights(d1Out, 1, 0);
+        }
+
+        const cuffLowerW = blend34Cuff
+          ? lerp(0.15, 0.50, clamp01((upperEnd - tProxGuard) / ELBOW_BLEND_SPAN))
+          : 0;
+        for (let i = 0; i < uSamples.length; i++) {
+          const isCuff = i === uSamples.length - 1;
+          const extra = armStack + clearance + (isCuff && sleeveLength <= 0.54 ? sleeveCuffEase : 0);
+          const inRing = sampleRegionEnvelope(uFrame, uRegion, uSamples[i], sides, extra).ring;
+          const outRing = sampleRegionEnvelope(uFrame, uRegion, uSamples[i], sides, extra + thickness).ring;
+          uInner.push(inRing);
+          uOuter.push(outRing);
+          if (blend34Cuff) {
+            const lw = isCuff
+              ? cuffLowerW
+              : Math.abs(uSamples[i] - tProxGuard) < 1e-4
+                ? 0.15
+                : 0;
+            recordRingWeights(inRing, 1 - lw, lw);
+            recordRingWeights(outRing, 1 - lw, lw);
+          }
+        }
+        const uTris: RawBodyTri[] = [];
+        const uMeta: TriMeta = { pieceId: `${layer.id}.sleeve_upper_${side}`, layerId: layer.id, materialRole: 'base' };
+        emitThickShellFromRings(uOuter, uInner, uTris, uMeta);
+        const uFinal = finalizeGeometry(
+          uTris,
+          44,
+          blend34Cuff
+            ? makeElbowSleeveSkinFn(`upperArm.${side}`, `lowerArm.${side}`, weightLookup)
+            : makeRigidSkinFn(`upperArm.${side}`),
+        );
+        parts.push({
+          layerId: layer.id,
+          pieceId: uMeta.pieceId,
+          kind: layer.kind,
+          anchors: [upperId],
+          bone: `upperArm.${side}`,
+          geometry: uFinal.geometry,
+          motif,
+          diagnostics: uFinal.diagnostics,
+        });
+
+        // Lower sleeve + folded cuff when sleeveLength > 0.54
+        if (sleeveLength > 0.54) {
+          const lowerEnd = Math.min(0.92, Math.max(0.18, (sleeveLength - 0.5) * 1.85));
+          const lSamples = [0.02, lerp(0.02, lowerEnd, 0.55), lowerEnd];
+          const lInner: Vec3[][] = [];
+          const lOuter: Vec3[][] = [];
+          for (let i = 0; i < lSamples.length; i++) {
+            const isCuff = i === lSamples.length - 1;
+            const extra = armStack + clearance + (isCuff ? sleeveCuffEase : 0.002);
+            const thick = thickness + (isCuff ? 0.004 : 0);
+            lInner.push(sampleRegionEnvelope(lFrame, lRegion, lSamples[i], sides, extra).ring);
+            lOuter.push(sampleRegionEnvelope(lFrame, lRegion, lSamples[i], sides, extra + thick).ring);
+          }
+          const lTris: RawBodyTri[] = [];
+          const lMeta: TriMeta = { pieceId: `${layer.id}.sleeve_lower_${side}`, layerId: layer.id, materialRole: 'base' };
+          emitThickShellFromRings(lOuter, lInner, lTris, lMeta);
+          const lFinal = finalizeGeometry(lTris, 32, makeRigidSkinFn(`lowerArm.${side}`));
+          parts.push({
+            layerId: layer.id,
+            pieceId: lMeta.pieceId,
+            kind: layer.kind,
+            anchors: [lowerId],
+            bone: `lowerArm.${side}`,
+            geometry: lFinal.geometry,
+            motif,
+            diagnostics: lFinal.diagnostics,
+          });
+        }
       }
     }
   }
@@ -677,10 +909,12 @@ export function compileWardrobeLayers(
   layers: WardrobeLayer[] | undefined,
   body: ProceduralBody,
   proportions: ProportionsConfig,
+  options?: BodyCompileOptions,
 ): CompiledWardrobePart[] {
   if (!layers?.length) return [];
   const frames = resolveBodyRegionFrames(proportions, body.profile);
-  const regions = body.guideRecipe?.regions;
+  const guideRecipe = body.topology === 'continuous' ? undefined : body.guideRecipe;
+  const regions = guideRecipe?.regions;
   const sides = body.detail === 'isometric' ? 8 : body.detail === 'smooth' ? 12 : 16;
 
   const stackOffset: Record<string, number> = {};
@@ -690,7 +924,16 @@ export function compileWardrobeLayers(
     if (!layer.visible) continue;
 
     if (layer.kind === 'fitted_top') {
-      compiled.push(...buildFittedTopParts(layer, frames, regions, stackOffset, sides));
+      compiled.push(
+        ...buildFittedTopParts(
+          layer,
+          frames,
+          guideRecipe,
+          stackOffset,
+          sides,
+          body.topology === 'continuous' ? undefined : options,
+        ),
+      );
     } else if (layer.kind === 'structured_skirt') {
       compiled.push(buildStructuredSkirtPart(layer, frames, regions, stackOffset, sides, proportions));
     }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { BodyCompileOptions } from '../body/compiler';
 import { createDollArmModules, DOLL_HIDDEN_ARM_REGION_IDS, makeDollSkirtGeometry } from '../body/doll';
 import { createHairRuntime } from '../hair/runtime';
 import { resetRigToRest } from '../motion/proceduralMotion';
@@ -8,15 +9,41 @@ import type { CharacterProjectV1 } from '../schema/characterSchema';
 import {
   applyStylizedMaterialToObject,
   createBodyMotifShader,
+  setShaderSurfaceClass,
+  syncCustomShaderFromBundle,
   type StylizedMaterialBundle,
 } from '../shaders/noirToonMaterial';
 import { createProceduralAttachments } from './attachments';
 import { bindProceduralBody, compileProceduralBody, getProceduralHeadScale } from './body';
-import { createProceduralFace } from './face';
+import { createProceduralFace, type ProceduralFaceOptions } from './face';
 import { createFittedArmor } from './fittedWardrobe';
 import { createRuffleCostume } from './costume';
 import { createTwinTails } from './twinTails';
 import { compileWardrobeLayers } from './wardrobe';
+
+const SKIN_REGION_IDS = new Set([
+  'head',
+  'neck',
+  'shoulder.L',
+  'shoulder.R',
+  'upperArm.L',
+  'upperArm.R',
+  'lowerArm.L',
+  'lowerArm.R',
+  'hand.L',
+  'hand.R',
+  'upperLeg.L',
+  'upperLeg.R',
+  'lowerLeg.L',
+  'lowerLeg.R',
+  'foot.L',
+  'foot.R',
+]);
+
+const CLOTH_OVERLAY_IDS = new Set([
+  'duchess_choker_band',
+  'duchess_waist_ribbon',
+]);
 
 /** Build the same procedural character in the editor and game scene. Owns generated resources. */
 export function assembleProceduralCharacter(
@@ -24,14 +51,27 @@ export function assembleProceduralCharacter(
   project: CharacterProjectV1,
   bundle: StylizedMaterialBundle,
   silhouetteMode = false,
+  faceOptions?: ProceduralFaceOptions,
+  bodyOptions?: BodyCompileOptions,
 ) {
   applyProportions(rig, project.proportions);
   resetRigToRest(rig);
   rig.rootGroup.updateMatrixWorld(true);
   rig.skeleton.calculateInverses();
 
-  const rawBatch = compileProceduralBody(project.proceduralBody, project.proportions);
+  const rawBatch = compileProceduralBody(project.proceduralBody, project.proportions, bodyOptions);
   const hasDollArms = Boolean(project.proceduralBody.guideRecipe?.dollArms);
+  const isDollOrSpecter =
+    hasDollArms ||
+    project.proceduralBody.profile === 'specter' ||
+    Boolean(project.proceduralBody.guideRecipe?.dollSkirt);
+  if (!isDollOrSpecter) {
+    setShaderSurfaceClass(bundle.primary, 'skin');
+    setShaderSurfaceClass(bundle.secondary, 'dark_cloth');
+  } else {
+    setShaderSurfaceClass(bundle.primary, 'default');
+    setShaderSurfaceClass(bundle.secondary, 'default');
+  }
   const hiddenArmRegions = new Set<string>(DOLL_HIDDEN_ARM_REGION_IDS);
   const batch = hasDollArms
     ? rawBatch.filter((part) => {
@@ -58,26 +98,25 @@ export function assembleProceduralCharacter(
       (ov) => ov.id === part.layerId && ov.type === 'tentacle',
     ));
 
+    const isClothOverlay = Boolean(part.layerId && CLOTH_OVERLAY_IDS.has(part.layerId));
+    const isSkinOutlineMesh = () =>
+      !isDollOrSpecter &&
+      !isClothOverlay &&
+      (mesh.material === bundle.primary ||
+        (Array.isArray(mesh.material) && mesh.material[0] === bundle.primary) ||
+        (part.regionId ? SKIN_REGION_IDS.has(part.regionId) : false));
+
     if (!silhouetteMode && (part.motif || isTentacle || part.materialRole === 'interior' || part.hasInteriorGroup)) {
       const motifCfg = part.materialRole === 'interior'
         ? { kind: 'solid' as const, valueA: project.material.accentColor, valueB: project.material.accentColor, scale: 1 }
         : part.motif ?? { kind: 'solid' as const, valueA: project.material.secondaryColor, valueB: project.material.secondaryColor, scale: 1 };
+      const customSurfaceClass = !isDollOrSpecter && isClothOverlay ? 'dark_cloth' : 'default';
       const customMat = createBodyMotifShader(
-        { ...motifCfg, tentacleWave: isTentacle },
+        { ...motifCfg, tentacleWave: isTentacle, surfaceClass: customSurfaceClass },
         project.material,
       );
       const syncMat = () => {
-        const src = bundle.primary.uniforms;
-        customMat.uniforms.uLightDir.value.copy(src.uLightDir.value);
-        customMat.uniforms.uKeyColor.value.copy(src.uKeyColor.value);
-        customMat.uniforms.uKeyIntensity.value = src.uKeyIntensity.value;
-        customMat.uniforms.uHemiSky.value.copy(src.uHemiSky.value);
-        customMat.uniforms.uHemiGround.value.copy(src.uHemiGround.value);
-        customMat.uniforms.uHemiIntensity.value = src.uHemiIntensity.value;
-        customMat.uniforms.uRimBoost.value = src.uRimBoost.value;
-        customMat.uniforms.uClayMode.value = src.uClayMode.value;
-        customMat.uniforms.uPainterlyMode.value = src.uPainterlyMode.value;
-        customMat.uniforms.uToonBands.value = src.uToonBands.value;
+        syncCustomShaderFromBundle(customMat, bundle.primary);
       };
       syncMat();
       customMat.userData.syncLighting = syncMat;
@@ -91,17 +130,7 @@ export function assembleProceduralCharacter(
           project.material,
         );
         capMat.userData.syncLighting = () => {
-          const src = bundle.primary.uniforms;
-          capMat.uniforms.uLightDir.value.copy(src.uLightDir.value);
-          capMat.uniforms.uKeyColor.value.copy(src.uKeyColor.value);
-          capMat.uniforms.uKeyIntensity.value = src.uKeyIntensity.value;
-          capMat.uniforms.uHemiSky.value.copy(src.uHemiSky.value);
-          capMat.uniforms.uHemiGround.value.copy(src.uHemiGround.value);
-          capMat.uniforms.uHemiIntensity.value = src.uHemiIntensity.value;
-          capMat.uniforms.uRimBoost.value = src.uRimBoost.value;
-          capMat.uniforms.uClayMode.value = src.uClayMode.value;
-          capMat.uniforms.uPainterlyMode.value = src.uPainterlyMode.value;
-          capMat.uniforms.uToonBands.value = src.uToonBands.value;
+          syncCustomShaderFromBundle(capMat, bundle.primary);
         };
         capMat.userData.syncLighting();
         customMaterials.push(capMat);
@@ -114,7 +143,10 @@ export function assembleProceduralCharacter(
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       if (project.material.outlineWidth > 0.0005) {
-        const outlineMesh = new THREE.SkinnedMesh(mesh.geometry, bundle.outline);
+        const outlineMesh = new THREE.SkinnedMesh(
+          mesh.geometry,
+          isSkinOutlineMesh() ? bundle.outlineSkin : bundle.outline,
+        );
         outlineMesh.bind(mesh.skeleton, mesh.bindMatrix);
         outlineMesh.frustumCulled = false;
         outlineMesh.userData.isOutline = true;
@@ -123,11 +155,18 @@ export function assembleProceduralCharacter(
       }
     } else {
       applyStylizedMaterialToObject(mesh, part.slot, bundle, project.material, silhouetteMode);
+      if (isSkinOutlineMesh()) {
+        for (const child of mesh.children) {
+          if (child instanceof THREE.Mesh && child.userData.isOutline) {
+            child.material = bundle.outlineSkin;
+          }
+        }
+      }
     }
     return mesh;
   });
 
-  const face = createProceduralFace(batch, project);
+  const face = createProceduralFace(batch, project, faceOptions);
   rig.bones.head.add(face.group);
   const { proceduralBody } = project;
   const headScale = getProceduralHeadScale(proceduralBody, project.proportions);
@@ -144,17 +183,7 @@ export function assembleProceduralCharacter(
         if (c instanceof THREE.Mesh && c.material instanceof THREE.ShaderMaterial) {
           const hMat = c.material;
           const syncHairLighting = () => {
-            const src = bundle.primary.uniforms;
-            if (hMat.uniforms.uLightDir) hMat.uniforms.uLightDir.value.copy(src.uLightDir.value);
-            if (hMat.uniforms.uKeyColor) hMat.uniforms.uKeyColor.value.copy(src.uKeyColor.value);
-            if (hMat.uniforms.uKeyIntensity) hMat.uniforms.uKeyIntensity.value = src.uKeyIntensity.value;
-            if (hMat.uniforms.uHemiSky) hMat.uniforms.uHemiSky.value.copy(src.uHemiSky.value);
-            if (hMat.uniforms.uHemiGround) hMat.uniforms.uHemiGround.value.copy(src.uHemiGround.value);
-            if (hMat.uniforms.uHemiIntensity) hMat.uniforms.uHemiIntensity.value = src.uHemiIntensity.value;
-            if (hMat.uniforms.uRimBoost) hMat.uniforms.uRimBoost.value = src.uRimBoost.value;
-            if (hMat.uniforms.uClayMode) hMat.uniforms.uClayMode.value = src.uClayMode.value;
-            if (hMat.uniforms.uPainterlyMode) hMat.uniforms.uPainterlyMode.value = src.uPainterlyMode.value;
-            if (hMat.uniforms.uToonBands) hMat.uniforms.uToonBands.value = src.uToonBands.value;
+            syncCustomShaderFromBundle(hMat, bundle.primary);
           };
           syncHairLighting();
           hMat.userData.syncLighting = syncHairLighting;
@@ -200,7 +229,7 @@ export function assembleProceduralCharacter(
     applyStylizedMaterialToObject(skirt, 'pelvis', bundle, project.material, silhouetteMode);
     meshes.push(skirt);
   }
-  const wardrobeParts = compileWardrobeLayers(proceduralBody.wardrobe, proceduralBody, project.proportions);
+  const wardrobeParts = compileWardrobeLayers(proceduralBody.wardrobe, proceduralBody, project.proportions, bodyOptions);
   for (const wPart of wardrobeParts) {
     const wMesh = new THREE.SkinnedMesh(wPart.geometry);
     wMesh.name = `wardrobe_${wPart.pieceId}`;
@@ -213,19 +242,12 @@ export function assembleProceduralCharacter(
     if (silhouetteMode) {
       wMesh.material = bundle.silhouette;
     } else {
-      const wMat = createBodyMotifShader(wPart.motif, project.material);
+      const wMat = createBodyMotifShader(
+        { ...wPart.motif, surfaceClass: !isDollOrSpecter ? 'dark_cloth' : 'default' },
+        project.material,
+      );
       const syncMat = () => {
-        const src = bundle.primary.uniforms;
-        wMat.uniforms.uLightDir.value.copy(src.uLightDir.value);
-        wMat.uniforms.uKeyColor.value.copy(src.uKeyColor.value);
-        wMat.uniforms.uKeyIntensity.value = src.uKeyIntensity.value;
-        wMat.uniforms.uHemiSky.value.copy(src.uHemiSky.value);
-        wMat.uniforms.uHemiGround.value.copy(src.uHemiGround.value);
-        wMat.uniforms.uHemiIntensity.value = src.uHemiIntensity.value;
-        wMat.uniforms.uRimBoost.value = src.uRimBoost.value;
-        wMat.uniforms.uClayMode.value = src.uClayMode.value;
-        wMat.uniforms.uPainterlyMode.value = src.uPainterlyMode.value;
-        wMat.uniforms.uToonBands.value = src.uToonBands.value;
+        syncCustomShaderFromBundle(wMat, bundle.primary);
       };
       syncMat();
       wMat.userData.syncLighting = syncMat;
@@ -253,7 +275,9 @@ export function assembleProceduralCharacter(
     meshes.push(mesh);
   }
   return {
+    face,
     update(dt: number) {
+      face.update?.(dt);
       attachments.update(dt);
       twinTails?.update(dt);
       costume?.update(dt);

@@ -1,0 +1,162 @@
+import { describe, expect, it } from 'vitest';
+import { MaterialStyleSchema } from '../../schema/characterSchema';
+import {
+  createBodyMotifShader,
+  createStylizedMaterialBundle,
+  DEFAULT_MATERIAL_ENHANCEMENTS,
+  MATERIAL_PRESETS,
+  RECOMMENDED_MATERIAL_ENHANCEMENTS,
+  setShaderEnhancements,
+  setShaderSurfaceClass,
+  syncCustomShaderFromBundle,
+} from '../noirToonMaterial';
+
+describe('noirToonMaterial 10B material and selective outline controls', () => {
+  const baseCfg = MaterialStyleSchema.parse(MATERIAL_PRESETS.noir_ps1);
+
+  it('keeps default shader output unchanged when enhancements are omitted', () => {
+    const bundle = createStylizedMaterialBundle(baseCfg);
+    for (const mat of [bundle.primary, bundle.secondary, bundle.accent]) {
+      expect(mat.uniforms.uSurfaceClass.value).toBe(0);
+      expect(mat.uniforms.uWarmSkinShadow.value).toBe(0);
+      expect(mat.uniforms.uDarkClothReadability.value).toBe(0);
+    }
+    expect(bundle.outline.uniforms.uSelectiveOutlines.value).toBe(0);
+    expect(bundle.outline.uniforms.uOutlineRoleScale.value).toBe(1);
+    expect(bundle.outline.uniforms.uOutlineTintMix.value).toBe(0);
+    expect(bundle.outlineSkin.uniforms.uSelectiveOutlines.value).toBe(0);
+    expect(bundle.outlineSkin.uniforms.uOutlineRoleScale.value).toBeCloseTo(0.44);
+    expect(bundle.outlineSkin.uniforms.uOutlineTintMix.value).toBe(0);
+    expect(bundle.outlineSkin.uniforms.uOutlineWidth.value).toBe(
+      bundle.outline.uniforms.uOutlineWidth.value,
+    );
+    bundle.dispose();
+  });
+
+  it('applies independent and combined enhancements via createStylizedMaterialBundle and setEnhancements', () => {
+    const bundle = createStylizedMaterialBundle(baseCfg, { warmSkinShadow: 1 });
+    expect(bundle.primary.uniforms.uWarmSkinShadow.value).toBe(1);
+    expect(bundle.primary.uniforms.uDarkClothReadability.value).toBe(0);
+    expect(bundle.outlineSkin.uniforms.uSelectiveOutlines.value).toBe(0);
+    expect(bundle.outlineSkin.uniforms.uOutlineTintMix.value).toBe(0);
+
+    bundle.setEnhancements({ darkClothReadability: 0.75, selectiveOutlines: 1 });
+    expect(bundle.primary.uniforms.uWarmSkinShadow.value).toBe(0);
+    expect(bundle.secondary.uniforms.uDarkClothReadability.value).toBeCloseTo(0.75);
+    expect(bundle.outline.uniforms.uSelectiveOutlines.value).toBe(1);
+    expect(bundle.outline.uniforms.uOutlineTintMix.value).toBe(0);
+    expect(bundle.outlineSkin.uniforms.uSelectiveOutlines.value).toBe(1);
+    expect(bundle.outlineSkin.uniforms.uOutlineTintMix.value).toBeCloseTo(0.55);
+
+    bundle.setEnhancements(RECOMMENDED_MATERIAL_ENHANCEMENTS);
+    expect(bundle.primary.uniforms.uWarmSkinShadow.value).toBe(1);
+    expect(bundle.secondary.uniforms.uDarkClothReadability.value).toBe(1);
+    expect(bundle.outlineSkin.uniforms.uSelectiveOutlines.value).toBe(1);
+
+    bundle.setEnhancements(DEFAULT_MATERIAL_ENHANCEMENTS);
+    expect(bundle.primary.uniforms.uWarmSkinShadow.value).toBe(0);
+    expect(bundle.secondary.uniforms.uDarkClothReadability.value).toBe(0);
+    expect(bundle.outlineSkin.uniforms.uSelectiveOutlines.value).toBe(0);
+    expect(bundle.outlineSkin.uniforms.uOutlineTintMix.value).toBe(0);
+    bundle.dispose();
+  });
+
+  it('maps surface classes cleanly via setShaderSurfaceClass', () => {
+    const bundle = createStylizedMaterialBundle(baseCfg);
+    setShaderSurfaceClass(bundle.primary, 'skin');
+    expect(bundle.primary.uniforms.uSurfaceClass.value).toBe(1);
+    setShaderSurfaceClass(bundle.secondary, 'dark_cloth');
+    expect(bundle.secondary.uniforms.uSurfaceClass.value).toBe(2);
+    setShaderSurfaceClass(bundle.accent, 'hair');
+    expect(bundle.accent.uniforms.uSurfaceClass.value).toBe(3);
+    setShaderSurfaceClass(bundle.accent, 'accent');
+    expect(bundle.accent.uniforms.uSurfaceClass.value).toBe(4);
+    setShaderSurfaceClass(bundle.primary, 'default');
+    expect(bundle.primary.uniforms.uSurfaceClass.value).toBe(0);
+    bundle.dispose();
+  });
+
+  it('configures createBodyMotifShader and syncs lighting and enhancements from bundle', () => {
+    const bundle = createStylizedMaterialBundle(baseCfg, RECOMMENDED_MATERIAL_ENHANCEMENTS);
+    bundle.update(baseCfg, 'sunlit_field');
+    const custom = createBodyMotifShader(
+      {
+        kind: 'stripe',
+        valueA: '#1b1d2a',
+        valueB: '#5c182c',
+        scale: 12,
+        surfaceClass: 'dark_cloth',
+      },
+      baseCfg,
+      'dusk_arena',
+    );
+    expect(custom.uniforms.uSurfaceClass.value).toBe(2);
+    expect(custom.uniforms.uDarkClothReadability.value).toBe(0);
+
+    syncCustomShaderFromBundle(custom, bundle.primary);
+    expect(custom.uniforms.uDarkClothReadability.value).toBe(1);
+    expect(custom.uniforms.uWarmSkinShadow.value).toBe(1);
+    expect(custom.uniforms.uKeyIntensity.value).toBe(bundle.primary.uniforms.uKeyIntensity.value);
+    expect(custom.uniforms.uLightDir.value.equals(bundle.primary.uniforms.uLightDir.value)).toBe(true);
+
+    setShaderEnhancements(custom, { darkClothReadability: 2.5, warmSkinShadow: -1 });
+    expect(custom.uniforms.uDarkClothReadability.value).toBe(1);
+    expect(custom.uniforms.uWarmSkinShadow.value).toBe(0);
+
+    custom.dispose();
+    bundle.dispose();
+  });
+
+  it('resets cleanly in neutral_clay and restores cleanly on exit even with enhancements active', () => {
+    const bundle = createStylizedMaterialBundle(baseCfg, RECOMMENDED_MATERIAL_ENHANCEMENTS);
+    bundle.update(baseCfg, 'neutral_clay');
+
+    expect(bundle.primary.uniforms.uClayMode.value).toBe(1);
+    expect(bundle.secondary.uniforms.uClayMode.value).toBe(1);
+    expect(bundle.primary.uniforms.uToonBands.value).toBe(5);
+    expect(bundle.primary.uniforms.uRimIntensity.value).toBe(0.06);
+    expect(bundle.outline.uniforms.uOutlineWidth.value).toBe(0);
+    expect(bundle.outlineSkin.uniforms.uOutlineWidth.value).toBe(0);
+
+    bundle.update(baseCfg, 'dusk_arena');
+    expect(bundle.primary.uniforms.uClayMode.value).toBe(0);
+    expect(bundle.primary.uniforms.uToonBands.value).toBe(baseCfg.toonBands);
+    expect(bundle.primary.uniforms.uRimIntensity.value).toBe(baseCfg.rimIntensity);
+    expect(bundle.outline.uniforms.uOutlineWidth.value).toBeCloseTo(baseCfg.outlineWidth * 0.45);
+    expect(bundle.outlineSkin.uniforms.uOutlineWidth.value).toBeCloseTo(baseCfg.outlineWidth * 0.45);
+    bundle.dispose();
+  });
+
+  it('keeps Painterly Anime mode guarded and outline-free with valid uniforms', () => {
+    const painterlyCfg = MaterialStyleSchema.parse({
+      ...MATERIAL_PRESETS.painterly_anime,
+      preset: 'painterly_anime',
+    });
+    const bundle = createStylizedMaterialBundle(painterlyCfg, RECOMMENDED_MATERIAL_ENHANCEMENTS);
+    bundle.update(painterlyCfg, 'sunlit_field');
+
+    expect(bundle.primary.uniforms.uPainterlyMode.value).toBe(1);
+    expect(bundle.outline.uniforms.uOutlineWidth.value).toBe(0);
+    expect(bundle.outlineSkin.uniforms.uOutlineWidth.value).toBe(0);
+    for (const [k, u] of Object.entries(bundle.primary.uniforms)) {
+      if (typeof u.value === 'number') {
+        expect(Number.isFinite(u.value), `uniform ${k}`).toBe(true);
+      }
+    }
+
+    const frag = bundle.primary.fragmentShader;
+    expect(frag).toContain('uniform float uSurfaceClass;');
+    expect(frag).toContain('uniform float uWarmSkinShadow;');
+    expect(frag).toContain('uniform float uDarkClothReadability;');
+    expect(frag).toContain('if (uClayMode < 0.5 && uPainterlyMode < 0.5)');
+
+    const outVert = bundle.outlineSkin.vertexShader;
+    const outFrag = bundle.outlineSkin.fragmentShader;
+    expect(outVert).toContain('uniform float uSelectiveOutlines;');
+    expect(outVert).toContain('uniform float uOutlineRoleScale;');
+    expect(outFrag).toContain('uniform vec3 uOutlineTintColor;');
+    expect(outFrag).toContain('uniform float uOutlineTintMix;');
+
+    bundle.dispose();
+  });
+});

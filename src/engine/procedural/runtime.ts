@@ -1,9 +1,15 @@
+import type { BodyCompileOptions } from '../body/compiler';
 import { evaluateProceduralMotion } from '../motion/proceduralMotion';
 import { createCanonicalRig } from '../rig/canonicalRig';
 import type { MotionState } from '../schema/characterSchema';
-import { createStylizedMaterialBundle, type ViewportLightingMode } from '../shaders/noirToonMaterial';
+import {
+  createStylizedMaterialBundle,
+  type StylizedMaterialEnhancements,
+  type ViewportLightingMode,
+} from '../shaders/noirToonMaterial';
 import { assembleProceduralCharacter } from './assemble';
 import { readCharacterDocument } from './document';
+import type { ProceduralFaceOptions } from './face';
 
 export { makeCharacterDocument, readCharacterDocument, ProceduralCharacterDocumentSchema } from './document';
 export type { ProceduralCharacterDocument } from './document';
@@ -24,19 +30,30 @@ export {
 } from './midnightDuchessProject';
 export type { CreateMidnightDuchessOptions } from './midnightDuchessProject';
 
+export interface ProceduralActorOptions {
+  face?: ProceduralFaceOptions;
+  body?: BodyCompileOptions;
+  materialEnhancements?: StylizedMaterialEnhancements;
+}
+
 /** Consume a native character document in a Three scene without React, loaders, or DOM. */
-export function createProceduralActor(data: unknown, lighting?: ViewportLightingMode) {
+export function createProceduralActor(
+  data: unknown,
+  lighting?: ViewportLightingMode,
+  options?: ProceduralActorOptions,
+) {
   const { project } = readCharacterDocument(data);
   if (project.buildMode !== 'procedural') throw new Error('This project uses a legacy body. Choose Procedural before exporting it for the runtime.');
   const rig = createCanonicalRig();
   rig.helper.visible = false;
-  const bundle = createStylizedMaterialBundle(project.material);
+  const bundle = createStylizedMaterialBundle(project.material, options?.materialEnhancements);
   if (lighting) bundle.update(project.material, lighting);
-  const actor = assembleProceduralCharacter(rig, project, bundle);
+  const actor = assembleProceduralCharacter(rig, project, bundle, false, options?.face, options?.body);
   let elapsed = 0;
   return {
     object: rig.rootGroup,
     rig,
+    face: actor.face,
     update(delta: number, motion: MotionState = project.motion.activeState) {
       if (!Number.isFinite(delta) || delta < 0) return;
       elapsed += delta;

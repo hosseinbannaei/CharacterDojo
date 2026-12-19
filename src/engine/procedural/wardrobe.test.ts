@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { createRegularHumanPreset } from '../body/starters';
+import { CANONICAL_BONES } from '../schema/characterSchema';
+import { applyProportions, createCanonicalRig } from '../rig/canonicalRig';
+import { createMidnightDuchessProject } from './midnightDuchessProject';
 import { makeCharacterDocument, readCharacterDocument } from './document';
 import { compileProceduralBody, proceduralBaseId } from './body';
 import { createProceduralActor } from './runtime';
@@ -223,6 +226,140 @@ describe('editable layered wardrobe (fitted top & structured skirt)', () => {
       }
     } finally {
       parts.forEach((p) => p.geometry.dispose());
+    }
+  });
+
+  it('welds long sleeves across continuous elbows, blends 3/4 sleeve cuffs in the elbow span, and leaves default elbows=none unchanged', () => {
+    const duchess34 = createMidnightDuchessProject();
+    const longTop = createDefaultFittedTopLayer('top_long');
+    longTop.fit.sleeveLength = 0.72;
+    const duchessLongBody = {
+      ...duchess34.proceduralBody,
+      wardrobe: [longTop],
+    };
+
+    // 1. Default elbows='none' parity (same as omitting options)
+    const default34A = compileWardrobeLayers(duchess34.proceduralBody.wardrobe, duchess34.proceduralBody, duchess34.proportions);
+    const default34B = compileWardrobeLayers(duchess34.proceduralBody.wardrobe, duchess34.proceduralBody, duchess34.proportions, { continuousElbows: 'none' });
+    expect(default34B.map((p) => proceduralBaseId(p.geometry))).toEqual(default34A.map((p) => proceduralBaseId(p.geometry)));
+    default34A.forEach((p) => p.geometry.dispose());
+    default34B.forEach((p) => p.geometry.dispose());
+
+    const defaultLongA = compileWardrobeLayers(duchessLongBody.wardrobe, duchessLongBody, duchess34.proportions);
+    const defaultLongB = compileWardrobeLayers(duchessLongBody.wardrobe, duchessLongBody, duchess34.proportions, { continuousElbows: 'none' });
+    expect(defaultLongB.map((p) => proceduralBaseId(p.geometry))).toEqual(defaultLongA.map((p) => proceduralBaseId(p.geometry)));
+    // Baseline emits separate sleeve_upper and sleeve_lower for long sleeves
+    expect(defaultLongA.some((p) => p.pieceId === 'top_long.sleeve_upper_L')).toBe(true);
+    expect(defaultLongA.some((p) => p.pieceId === 'top_long.sleeve_lower_L')).toBe(true);
+    defaultLongA.forEach((p) => p.geometry.dispose());
+    defaultLongB.forEach((p) => p.geometry.dispose());
+
+    // 2. Long sleeve (0.72) with continuousElbows='both': welded watertight mesh + 3-ring normalized weights
+    const weldedLong = compileWardrobeLayers(duchessLongBody.wardrobe, duchessLongBody, duchess34.proportions, { continuousElbows: 'both' });
+    try {
+      expect(weldedLong.some((p) => p.pieceId === 'top_long.sleeve_lower_L')).toBe(false);
+      expect(weldedLong.some((p) => p.pieceId === 'top_long.sleeve_lower_R')).toBe(false);
+      const sleeveL = weldedLong.find((p) => p.pieceId === 'top_long.sleeve_upper_L')!;
+      expect(sleeveL.diagnostics.unpairedEdges).toBe(0);
+      expect(sleeveL.diagnostics.signedVolume).toBeGreaterThan(0);
+
+      const iUpperL = CANONICAL_BONES.indexOf('upperArm.L');
+      const iLowerL = CANONICAL_BONES.indexOf('lowerArm.L');
+      const skinIdx = sleeveL.geometry.getAttribute('skinIndex') as THREE.BufferAttribute;
+      const skinW = sleeveL.geometry.getAttribute('skinWeight') as THREE.BufferAttribute;
+      const seenWeights = new Set<string>();
+      for (let i = 0; i < skinIdx.count; i++) {
+        const b0 = skinIdx.getX(i);
+        const b1 = skinIdx.getY(i);
+        const w0 = skinW.getX(i);
+        const w1 = skinW.getY(i);
+        expect(w0 + w1).toBeCloseTo(1, 4);
+        if (b0 === iUpperL && b1 === iLowerL) {
+          seenWeights.add(`${w0.toFixed(2)}/${w1.toFixed(2)}`);
+        }
+      }
+      expect(seenWeights.has('0.85/0.15')).toBe(true);
+      expect(seenWeights.has('0.50/0.50')).toBe(true);
+      expect(seenWeights.has('0.15/0.85')).toBe(true);
+
+      // Verify deformed long sleeve clears welded arm elbow at 90° and 120° flexion
+      const rig = createCanonicalRig();
+      applyProportions(rig, duchess34.proportions);
+      rig.rootGroup.updateMatrixWorld(true);
+      rig.skeleton.calculateInverses();
+
+      const armParts = compileProceduralBody(duchessLongBody, duchess34.proportions, { continuousElbows: 'both' });
+      const armPartL = armParts.find((p) => p.regionId === 'upperArm.L')!;
+      const armMesh = new THREE.SkinnedMesh(armPartL.geometry);
+      armMesh.bind(rig.skeleton, rig.skinnedRoot.matrixWorld);
+      const sleeveMesh = new THREE.SkinnedMesh(sleeveL.geometry);
+      sleeveMesh.bind(rig.skeleton, rig.skinnedRoot.matrixWorld);
+
+      for (const deg of [90, 120]) {
+        rig.bones['lowerArm.L'].rotation.x = -THREE.MathUtils.degToRad(deg);
+        rig.rootGroup.updateMatrixWorld(true);
+        const elbowWorld = new THREE.Vector3();
+        rig.bones['lowerArm.L'].getWorldPosition(elbowWorld);
+
+        // Compare deformed elbow hinge ring clearance around the deformed arm centroid (where 10A flagged posterior poke-through)
+        const collectHingePts = (mesh: THREE.SkinnedMesh) => {
+          const pos = mesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+          const sw = mesh.geometry.getAttribute('skinWeight') as THREE.BufferAttribute;
+          const pts: THREE.Vector3[] = [];
+          for (let i = 0; i < pos.count; i++) {
+            const w0 = sw.getX(i);
+            const w1 = sw.getY(i);
+            if (Math.abs(w0 - 0.5) < 0.05 && Math.abs(w1 - 0.5) < 0.05) {
+              const v = new THREE.Vector3().fromBufferAttribute(pos, i);
+              mesh.applyBoneTransform(i, v);
+              pts.push(v);
+            }
+          }
+          return pts;
+        };
+
+        const armPts = collectHingePts(armMesh);
+        const sleevePts = collectHingePts(sleeveMesh);
+        expect(armPts.length).toBeGreaterThan(0);
+        expect(sleevePts.length).toBeGreaterThan(0);
+
+        const centroid = armPts.reduce((acc, p) => acc.add(p), new THREE.Vector3()).divideScalar(armPts.length);
+        const armAvgR = armPts.reduce((sum, p) => sum + p.distanceTo(centroid), 0) / armPts.length;
+        const sleeveAvgR = sleevePts.reduce((sum, p) => sum + p.distanceTo(centroid), 0) / sleevePts.length;
+        expect(sleeveAvgR).toBeGreaterThan(armAvgR + 0.008);
+
+        // Posterior olecranon pole (minimum Z behind elbow): sleeve extends strictly behind bare arm
+        const armMinZ = Math.min(...armPts.map((p) => p.z));
+        const sleeveMinZ = Math.min(...sleevePts.map((p) => p.z));
+        expect(sleeveMinZ).toBeLessThan(armMinZ - 0.002);
+        void elbowWorld;
+      }
+
+      armParts.forEach((p) => p.geometry.dispose());
+      rig.helper.dispose();
+      rig.skeleton.dispose();
+    } finally {
+      weldedLong.forEach((p) => p.geometry.dispose());
+    }
+
+    // 3. Duchess 3/4 sleeve (0.50) with continuousElbows='both': distal cuff blends with elbow span
+    const blended34 = compileWardrobeLayers(duchess34.proceduralBody.wardrobe, duchess34.proceduralBody, duchess34.proportions, { continuousElbows: 'both' });
+    try {
+      const sleeve34L = blended34.find((p) => p.pieceId.endsWith('sleeve_upper_L'))!;
+      expect(sleeve34L.diagnostics.unpairedEdges).toBe(0);
+      const skinIdx = sleeve34L.geometry.getAttribute('skinIndex') as THREE.BufferAttribute;
+      const skinW = sleeve34L.geometry.getAttribute('skinWeight') as THREE.BufferAttribute;
+      const iUpperL = CANONICAL_BONES.indexOf('upperArm.L');
+      const iLowerL = CANONICAL_BONES.indexOf('lowerArm.L');
+      let hasBlendedCuff = false;
+      for (let i = 0; i < skinIdx.count; i++) {
+        if (skinIdx.getX(i) === iUpperL && skinIdx.getY(i) === iLowerL && skinW.getY(i) > 0.25) {
+          hasBlendedCuff = true;
+        }
+      }
+      expect(hasBlendedCuff).toBe(true);
+    } finally {
+      blended34.forEach((p) => p.geometry.dispose());
     }
   });
 });

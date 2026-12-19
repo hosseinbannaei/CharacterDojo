@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Elbow Continuity Harness (10A) — Character Dojo</title>
+    <style>
+      html, body, #elbow-preview-root { margin: 0; padding: 0; width: 100%; height: 100%; background: #14181e; color: #e2e8f0; font-family: system-ui, sans-serif; overflow: hidden; }
+      .shell { display: flex; flex-direction: column; width: 100%; height: 100%; }
+      .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px; background: #1b2029; border-bottom: 1px solid #2b3340; font-size: 12px; }
+      .toolbar label { display: inline-flex; align-items: center; gap: 4px; }
+      .toolbar select, .toolbar button { background: #262e3b; color: #e2e8f0; border: 1px solid #394457; border-radius: 4px; padding: 4px 8px; font-size: 12px; cursor: pointer; }
+      .viewport { flex: 1; position: relative; }
+      .badge { position: absolute; left: 12px; bottom: 12px; background: rgba(16, 20, 26, 0.85); border: 1px solid #334155; padding: 6px 10px; border-radius: 6px; font-size: 12px; pointer-events: none; }
+    </style>
+  </head>
+  <body>
+    <div id="elbow-preview-root"></div>
+    <script type="module" src="/src/elbow-preview/main.ts"></script>
+  </body>
+</html>

@@ -1,6 +1,6 @@
-# CharacterDojo roadmap | Rounds 1–6 complete
+# CharacterDojo roadmap | Rounds 1–8 complete
 
-**Current task** — Follow [HANDOFF.md](../HANDOFF.md) for laptop setup and Midnight Duchess integration. The earlier assignments below are historical. The seven reference images now live alongside [ART-DIRECTION.md](ART-DIRECTION.md).
+**Start here** — [Round 9 research review, roadmap and Neon prompts](ROUND-9.md). Midnight Duchess, the hand pass and the profile changes landed in 3280bf1. Use [HANDOFF.md](../HANDOFF.md) for setup only. The earlier assignments below are historical.
 
 ## Historical plan from a64c110
 

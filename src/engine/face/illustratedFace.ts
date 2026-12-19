@@ -1,4 +1,9 @@
 import {
+  getEyeBlinkAmount,
+  NEUTRAL_FACE_EXPRESSION,
+  type FaceExpressionState,
+} from './faceExpression';
+import {
   DEFAULT_PROCEDURAL_FACE_CONFIG,
   type ProceduralBrowSide,
   type ProceduralEyeUnit,
@@ -650,6 +655,9 @@ function buildEyeUnitLayers(
   eye: ProceduralEyeUnit,
   index: number,
   layers: IllustratedFaceLayer[],
+  blink = 0,
+  gazeX = 0,
+  gazeY = 0,
 ): void {
   if (!eye.enabled) return;
 
@@ -666,16 +674,28 @@ function buildEyeUnitLayers(
   const archH = eye.opening * (0.38 + eye.upperArch * 0.42);
   const lowerH = eye.opening * (0.32 + eye.lowerArch * 0.36);
 
+  const upperY1 = innerY * 0.25 + archH;
+  const upperY2 = outerY * 0.25 + archH;
+  const lowerY1 = innerY * 0.35 - lowerH;
+  const lowerY2 = outerY * 0.35 - lowerH;
+  const closedY1 = innerY * 0.32 - lowerH * 0.62;
+  const closedY2 = outerY * 0.32 - lowerH * 0.52;
+
+  const upperC1Y = upperY1 + (closedY1 - upperY1) * blink;
+  const upperC2Y = upperY2 + (closedY2 - upperY2) * blink;
+  const lowerC1Y = lowerY1 + (closedY1 - lowerY1) * blink;
+  const lowerC2Y = lowerY2 + (closedY2 - lowerY2) * blink;
+
   const upperCurve: CubicBezier2D = [
     [innerX, innerY],
-    [innerX + dir * eye.width * (peakT * 0.58), innerY * 0.25 + archH],
-    [innerX + dir * eye.width * (peakT + (1 - peakT) * 0.48), outerY * 0.25 + archH],
+    [innerX + dir * eye.width * (peakT * 0.58), upperC1Y],
+    [innerX + dir * eye.width * (peakT + (1 - peakT) * 0.48), upperC2Y],
     [outerX, outerY],
   ];
   const lowerCurve: CubicBezier2D = [
     [innerX, innerY],
-    [innerX + dir * eye.width * 0.30, innerY * 0.35 - lowerH],
-    [innerX + dir * eye.width * 0.70, outerY * 0.35 - lowerH],
+    [innerX + dir * eye.width * 0.30, lowerC1Y],
+    [innerX + dir * eye.width * 0.70, lowerC2Y],
     [outerX, outerY],
   ];
 
@@ -689,8 +709,9 @@ function buildEyeUnitLayers(
     transformEyePolygon(poly, eye.x, eye.y, angleRad);
 
   const prefix = eye.id || `eye_${index}`;
+  const apertureOpen = blink < 0.94;
 
-  if (eye.scleraEnabled) {
+  if (eye.scleraEnabled && apertureOpen) {
     layers.push({
       id: `${prefix}_sclera`,
       part: 'sclera',
@@ -705,9 +726,17 @@ function buildEyeUnitLayers(
   // Iris & lower glow in eye-local space, clipped cleanly to the unrotated aperture
   const irisRx = 0.0086 * eye.irisSize;
   const irisRy = irisRx * eye.irisAspect;
-  const irisCenter: Point2D = [eye.irisOffsetX, eye.irisOffsetY];
+  const cosInv = Math.cos(-angleRad);
+  const sinInv = Math.sin(-angleRad);
+  const maxGazeX = Math.min(eye.width * 0.16, 0.0052);
+  const maxGazeY = Math.min(eye.opening * 0.22, 0.0024);
+  const worldGazeX = gazeX * maxGazeX;
+  const worldGazeY = gazeY * maxGazeY;
+  const localGazeX = worldGazeX * cosInv - worldGazeY * sinInv;
+  const localGazeY = worldGazeX * sinInv + worldGazeY * cosInv;
+  const irisCenter: Point2D = [eye.irisOffsetX + localGazeX, eye.irisOffsetY + localGazeY];
 
-  if (eye.irisEnabled) {
+  if (eye.irisEnabled && apertureOpen) {
     const localIris = clipPolygonToAperture(
       buildEllipsePolygon(irisCenter, irisRx, irisRy, 14),
       localUpper,
@@ -752,7 +781,7 @@ function buildEyeUnitLayers(
     }
   }
 
-  if (eye.pupilEnabled) {
+  if (eye.pupilEnabled && apertureOpen) {
     const pupilRy = irisRy * eye.pupilSize;
     const pupilRx = pupilRy * eye.pupilSlit;
     const pupilCenter: Point2D = [irisCenter[0], irisCenter[1] - 0.0010];
@@ -774,7 +803,7 @@ function buildEyeUnitLayers(
     }
   }
 
-  if (eye.highlightEnabled) {
+  if (eye.highlightEnabled && apertureOpen) {
     // Transform world-space catchlight offset into eye-local space so key-light stays consistent
     const cosInv = Math.cos(-angleRad);
     const sinInv = Math.sin(-angleRad);
@@ -800,18 +829,24 @@ function buildEyeUnitLayers(
     }
   }
 
+  const b = Math.max(0, Math.min(1, blink));
+
   if (eye.lowerLashEnabled) {
-    const tScale = eye.lowerLashThickness;
+    const closedLowerTarget = Math.min(eye.lowerLashThickness, 0.85) * 0.28;
+    const tScale = eye.lowerLashThickness + (closedLowerTarget - eye.lowerLashThickness) * b;
+    const lowerLidY1 = (innerY * 0.55 - lowerH * 0.45) * (1 - blink) + closedY1 * blink;
+    const lowerLidY2 = (innerY * 0.25 - lowerH * 0.72) * (1 - blink) + closedY1 * blink;
+    const lowerLidY3 = (outerY * 0.25 - lowerH * 0.48) * (1 - blink) + closedY2 * blink;
     const lowerLidCurve: CubicBezier2D = [
-      [innerX + dir * eye.width * 0.20, innerY * 0.55 - lowerH * 0.45],
-      [innerX + dir * eye.width * 0.48, innerY * 0.25 - lowerH * 0.72],
-      [innerX + dir * eye.width * 0.78, outerY * 0.25 - lowerH * 0.48],
-      [outerX + dir * 0.0002, outerY - 0.0004],
+      [innerX + dir * eye.width * 0.20, lowerLidY1],
+      [innerX + dir * eye.width * 0.48, lowerLidY2],
+      [innerX + dir * eye.width * 0.78, lowerLidY3],
+      [outerX + dir * 0.0002, outerY - 0.0004 * (1 - b)],
     ];
     const localLowerLid = buildTaperedStrokePolygon({
       curve: lowerLidCurve,
       widths: [0.0003, 0.0009, 0.0012, 0.0006].map((w) => w * tScale),
-      bias: -0.25,
+      bias: -0.25 * (1 - b),
       segments: 10,
     });
     layers.push({
@@ -825,19 +860,20 @@ function buildEyeUnitLayers(
   }
 
   if (eye.upperLashEnabled) {
-    const tScale = eye.upperLashThickness;
+    const closedUpperTarget = Math.min(eye.upperLashThickness, 0.92) * 0.72;
+    const tScale = eye.upperLashThickness + (closedUpperTarget - eye.upperLashThickness) * b;
     const wingExt = 0.0066 * eye.upperLashWing;
-    const wingLift = 0.0038 * eye.upperLashWing;
+    const wingLift = 0.0038 * eye.upperLashWing * (1 - 0.55 * blink);
     const upperLidCurve: CubicBezier2D = [
       [innerX - dir * 0.0007, innerY],
-      [innerX + dir * eye.width * (peakT * 0.60), innerY * 0.20 + archH + 0.0008],
-      [innerX + dir * eye.width * (peakT + (1 - peakT) * 0.54), outerY * 0.20 + archH + 0.0010],
+      [innerX + dir * eye.width * (peakT * 0.60), upperC1Y + 0.0008 * (1 - blink)],
+      [innerX + dir * eye.width * (peakT + (1 - peakT) * 0.54), upperC2Y + 0.0010 * (1 - blink)],
       [outerX + dir * wingExt, outerY + wingLift],
     ];
     const localUpperLid = buildTaperedStrokePolygon({
       curve: upperLidCurve,
       widths: [0.0006, 0.0022, 0.0036, 0.0040, 0.0024, 0.0004].map((w) => w * tScale),
-      bias: 0.30,
+      bias: 0.30 * (1 - 0.5 * b),
       segments: 14,
     });
     layers.push({
@@ -851,11 +887,13 @@ function buildEyeUnitLayers(
   }
 
   if (eye.creaseEnabled) {
+    const creaseDrop1 = 0.35 * (upperY1 - closedY1) * blink;
+    const creaseDrop2 = 0.35 * (upperY2 - closedY2) * blink;
     const creaseCurve: CubicBezier2D = [
-      [innerX + dir * 0.0020, innerY + 0.0058],
-      [innerX + dir * eye.width * (peakT * 0.62), innerY * 0.20 + archH + 0.0052],
-      [innerX + dir * eye.width * (peakT + (1 - peakT) * 0.50), outerY * 0.20 + archH + 0.0054],
-      [outerX - dir * 0.0004, outerY + 0.0064],
+      [innerX + dir * 0.0020, innerY + 0.0058 - creaseDrop1 * 0.3],
+      [innerX + dir * eye.width * (peakT * 0.62), innerY * 0.20 + archH + 0.0052 - creaseDrop1],
+      [innerX + dir * eye.width * (peakT + (1 - peakT) * 0.50), outerY * 0.20 + archH + 0.0054 - creaseDrop2],
+      [outerX - dir * 0.0004, outerY + 0.0064 - creaseDrop2 * 0.3],
     ];
     const localCrease = buildTaperedStrokePolygon({
       curve: creaseCurve,
@@ -912,12 +950,15 @@ function buildBrowSidePolygon(brow: ProceduralBrowSide, side: -1 | 1): Point2D[]
  */
 export function buildProceduralFaceLayers(
   config: ProceduralFaceConfig = DEFAULT_PROCEDURAL_FACE_CONFIG,
+  expression: FaceExpressionState = NEUTRAL_FACE_EXPRESSION,
 ): IllustratedFaceLayer[] {
   const layers: IllustratedFaceLayer[] = [];
 
   // Eyes (arbitrary count 0..N, each independently configurable)
   for (let i = 0; i < config.eyes.length; i++) {
-    buildEyeUnitLayers(config.eyes[i], i, layers);
+    const eye = config.eyes[i];
+    const blink = getEyeBlinkAmount(eye, i, config.eyes.length, expression);
+    buildEyeUnitLayers(eye, i, layers, blink, expression.gazeX, expression.gazeY);
   }
 
   // Eyebrows

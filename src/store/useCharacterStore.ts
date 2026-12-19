@@ -186,6 +186,7 @@ interface CharacterStore {
   lightingMode: ViewportLightingMode;
   showSkeleton: boolean;
   wireframeMode: boolean;
+  duchessPreview: boolean;
   manifest: PartsManifest | null;
   silhouetteParts: ReconstructedParts | null;
   transitionSource: CharacterProjectV1 | null;
@@ -200,6 +201,7 @@ interface CharacterStore {
   setLightingMode: (mode: ViewportLightingMode) => void;
   setShowSkeleton: (v: boolean) => void;
   setWireframeMode: (v: boolean) => void;
+  setDuchessPreview: (v: boolean) => void;
   setManifest: (m: PartsManifest) => void;
   setSilhouetteParts: (parts: ReconstructedParts | null) => void;
 
@@ -243,6 +245,7 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
   lightingMode: 'dusk_arena',
   showSkeleton: false,
   wireframeMode: false,
+  duchessPreview: false,
   manifest: null,
   silhouetteParts: null,
   transitionSource: null,
@@ -279,6 +282,7 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
   setLightingMode: (lightingMode) => set({ lightingMode }),
   setShowSkeleton: (showSkeleton) => set({ showSkeleton }),
   setWireframeMode: (wireframeMode) => set({ wireframeMode }),
+  setDuchessPreview: (duchessPreview) => set({ duchessPreview }),
 
   updatePartMeta: (partId, patch) => {
     const manifest = get().manifest;

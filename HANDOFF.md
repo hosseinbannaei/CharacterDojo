@@ -1,6 +1,6 @@
 # CharacterDojo laptop handoff · 18 December 2026
 
-**Resume at Midnight Duchess.** Rounds 1–6 are in Filix main through `770801b`. The showcase was proposed, with no implementation in this checkpoint. Check for newer work before starting. Read [agent rules](AGENTS.md) and [art direction with seven references](docs/ART-DIRECTION.md).
+**Resume at [Round 9](docs/ROUND-9.md).** Midnight Duchess and the anatomy pass landed in 3280bf1. Read [agent rules](AGENTS.md) and [art direction with seven references](docs/ART-DIRECTION.md). RetroStudy is a separate local research folder and does not travel with the repository.
 
 ## Laptop setup
 
@@ -27,7 +27,7 @@ Keep the three folders side by side. CharacterDojo installs WrenchGUI from disk 
 - Five illustrated presets support editable eye counts, asymmetry, brows, nose and lips. Playtest switches between isometric and third-person with orbit and obstruction handling.
 - Desktop baseline after Round 6 was 91 tests passing across 24 files and TypeScript build mode passing. Run fresh editor and runtime builds after integration. Automated documents round-trip, but browser reimport of a freshly exported illustrated character still needs verification.
 
-## Paste into one Neon Medium chat
+## Archive of the completed Round 7 assignment
 
 > Read HANDOFF.md, AGENTS.md and docs/ART-DIRECTION.md in CharacterDojo. Inspect the linked portrait and Deception references. Check for existing Midnight Duchess work. Combine Elegant Human, Gothic Crimson, porcelain skin, a platinum bob, dark fitted top, structured skirt and restrained crimson accents in one selectable original showcase preset. Reuse existing recipes. Preserve the old presets and editable face settings. Verify the selected face survives body setup, UI export, reimport and Playtest. Check sleeve, skirt and joint clearance during idle, walk and run. Compare Noir and Painterly, capture a face close-up, front, profile, rear and both gameplay cameras. Run pnpm test, pnpm run build and pnpm run build:runtime. Fix demonstrated integration issues only. Return linked captures, results and gaps in five bullets. Leave changes uncommitted.
 

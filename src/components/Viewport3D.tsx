@@ -12,9 +12,12 @@ import {
 import { buildCapsuleSkinnedPart, shouldUseAutoSkin } from '../engine/rig/autoSkinner';
 import { loadCachedGlb } from '../engine/parts/glbLoaderCache';
 import {
+  DEFAULT_MATERIAL_ENHANCEMENTS,
+  RECOMMENDED_MATERIAL_ENHANCEMENTS,
   createStylizedMaterialBundle,
   applyStylizedMaterialToObject,
   createBackdropTexture,
+  syncCustomShaderFromBundle,
   VIEWPORT_LIGHTING_PRESETS,
   type StylizedMaterialBundle,
   type ViewportLightingMode,
@@ -63,6 +66,7 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
   const transitionProgress = useCharacterStore((s) => s.transitionProgress);
   const showSkeleton = useCharacterStore((s) => s.showSkeleton);
   const wireframeMode = useCharacterStore((s) => s.wireframeMode);
+  const duchessPreview = useCharacterStore((s) => s.duchessPreview);
 
   const setCameraPreset = useCharacterStore((s) => s.setCameraPreset);
   const setLightingMode = useCharacterStore((s) => s.setLightingMode);
@@ -135,7 +139,11 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
     onRigReady?.(rig);
 
     // Material bundle
-    const matBundle = createStylizedMaterialBundle(useCharacterStore.getState().project.material);
+    const initialState = useCharacterStore.getState();
+    const matBundle = createStylizedMaterialBundle(
+      initialState.project.material,
+      initialState.duchessPreview ? RECOMMENDED_MATERIAL_ENHANCEMENTS : DEFAULT_MATERIAL_ENHANCEMENTS,
+    );
     matBundleRef.current = matBundle;
 
     // 2D SVG Face Mask
@@ -269,8 +277,11 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
       }
       scene.background = cameraPreset === 'hair' ? new THREE.Color('#39343f') : createBackdropTexture(lightingMode);
     }
+    matBundleRef.current?.setEnhancements(
+      duchessPreview ? RECOMMENDED_MATERIAL_ENHANCEMENTS : DEFAULT_MATERIAL_ENHANCEMENTS,
+    );
     matBundleRef.current?.update(project.material, lightingMode);
-  }, [lightingMode, project.material, cameraPreset]);
+  }, [lightingMode, project.material, cameraPreset, duchessPreview]);
 
   // Diagnostic wireframe & neutral-clay material overrides
   useEffect(() => {
@@ -292,6 +303,9 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
           (m as THREE.Material & { wireframe: boolean }).wireframe = wireframeMode;
         }
         if (m instanceof THREE.ShaderMaterial) {
+          if (m !== bundle.primary && m !== bundle.secondary && m !== bundle.accent) {
+            syncCustomShaderFromBundle(m, bundle.primary);
+          }
           if (m.uniforms.uClayMode) {
             m.uniforms.uClayMode.value = isClay ? 1.0 : 0.0;
           }
@@ -320,7 +334,7 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
         child.visible = outlineVis;
       }
     });
-  }, [wireframeMode, lightingMode, silhouetteMode, project]);
+  }, [wireframeMode, lightingMode, silhouetteMode, project, duchessPreview]);
 
   // Update Face Mask
   useEffect(() => {
@@ -370,7 +384,21 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
         proceduralRef.current?.dispose();
         proceduralRef.current = null;
         clearAllEquipped();
-        proceduralRef.current = assembleProceduralCharacter(rig, project, matBundle, silhouetteMode);
+        matBundle.setEnhancements(
+          duchessPreview ? RECOMMENDED_MATERIAL_ENHANCEMENTS : DEFAULT_MATERIAL_ENHANCEMENTS,
+        );
+        const faceOptions = duchessPreview ? { animate: true } : undefined;
+        const bodyOptions = duchessPreview
+          ? { continuousKnees: 'both' as const, continuousElbows: 'both' as const }
+          : undefined;
+        proceduralRef.current = assembleProceduralCharacter(
+          rig,
+          project,
+          matBundle,
+          silhouetteMode,
+          faceOptions,
+          bodyOptions,
+        );
         setProceduralCoverage(rig.rootGroup, useCharacterStore.getState().transitionProgress);
         return;
       } else if (project.buildMode === 'silhouette' && silhouetteParts) {
@@ -515,17 +543,25 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
     manifest,
     silhouetteParts,
     silhouetteMode,
+    duchessPreview,
   ]);
 
   useEffect(() => {
     const scene = sceneRef.current;
     if (!scene || !transitionSource || project.buildMode !== 'procedural') return;
-    const bundle = createStylizedMaterialBundle(transitionSource.material);
+    const bundle = createStylizedMaterialBundle(
+      transitionSource.material,
+      duchessPreview ? RECOMMENDED_MATERIAL_ENHANCEMENTS : DEFAULT_MATERIAL_ENHANCEMENTS,
+    );
     bundle.update(transitionSource.material, lightingMode);
     const rig = createCanonicalRig();
     rig.helper.visible = false;
     scene.add(rig.rootGroup);
-    const actor = assembleProceduralCharacter(rig, transitionSource, bundle, silhouetteMode);
+    const faceOptions = duchessPreview ? { animate: true } : undefined;
+    const bodyOptions = duchessPreview
+      ? { continuousKnees: 'both' as const, continuousElbows: 'both' as const }
+      : undefined;
+    const actor = assembleProceduralCharacter(rig, transitionSource, bundle, silhouetteMode, faceOptions, bodyOptions);
     transitionRef.current = { rig, actor };
     const progress = useCharacterStore.getState().transitionProgress;
     rig.rootGroup.visible = progress < 1;
@@ -538,7 +574,7 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
       rig.skeleton.dispose();
       bundle.dispose();
     };
-  }, [transitionSource, project.buildMode, lightingMode, silhouetteMode]);
+  }, [transitionSource, project.buildMode, lightingMode, silhouetteMode, duchessPreview]);
 
   useEffect(() => {
     const source = transitionRef.current;

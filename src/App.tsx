@@ -67,6 +67,8 @@ function AppWorkspace() {
   const setStep = useCharacterStore((s) => s.setStep);
   const setManifest = useCharacterStore((s) => s.setManifest);
   const project = useCharacterStore((s) => s.project);
+  const duchessPreview = useCharacterStore((s) => s.duchessPreview);
+  const setDuchessPreview = useCharacterStore((s) => s.setDuchessPreview);
   const buildMode = project.buildMode;
   const [rig, setRig] = useState<CanonicalRig | null>(null);
   const [playtesting, setPlaytesting] = useState(false);
@@ -83,7 +85,12 @@ function AppWorkspace() {
 
   if (playtesting) return (
     <React.Suspense fallback={<div role="status" className="grid h-screen place-items-center">Preparing the arena…</div>}>
-      <Playtest project={project} onExit={() => setPlaytesting(false)} />
+      <Playtest
+        project={project}
+        onExit={() => setPlaytesting(false)}
+        duchessPreview={duchessPreview}
+        onToggleDuchessPreview={() => setDuchessPreview(!duchessPreview)}
+      />
     </React.Suspense>
   );
 
@@ -131,11 +138,27 @@ function AppWorkspace() {
         </div>
 
         <div className="flex items-center gap-2">
-          {appMode === 'forge' && buildMode === 'procedural' && <GameButton id="dojo-playtest"
-            icon={<Play className="h-3.5 w-3.5" />} onActivate={() => setPlaytesting(true)}
-            variant="default" className="min-h-9 px-3 py-1">
-            Playtest
-          </GameButton>}
+          {appMode === 'forge' && buildMode === 'procedural' && (
+            <>
+              <GameButton
+                id="dojo-duchess-preview"
+                ariaLabel="Opt-in 10C preview (continuous knees and elbows, blink and gaze, skin and cloth material and outline polish)"
+                ariaPressed={duchessPreview}
+                active={duchessPreview}
+                title="Opt-in 10C preview: continuous knees & elbows, blink/gaze, and skin/cloth material & outline polish"
+                onActivate={() => setDuchessPreview(!duchessPreview)}
+                variant={duchessPreview ? 'primary' : 'default'}
+                className="min-h-9 px-3 py-1"
+              >
+                Duchess 10C
+              </GameButton>
+              <GameButton id="dojo-playtest"
+                icon={<Play className="h-3.5 w-3.5" />} onActivate={() => setPlaytesting(true)}
+                variant="default" className="min-h-9 px-3 py-1">
+                Playtest
+              </GameButton>
+            </>
+          )}
         </div>
       </header>
 

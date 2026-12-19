@@ -1,5 +1,13 @@
 import * as THREE from 'three';
-import { compileBodyGuideRecipe, type CompiledBodyMotif } from '../body/compiler';
+import {
+  compileBodyGuideRecipe,
+  type BodyCompileOptions,
+  type CompiledBodyMotif,
+  type ElbowContinuityMode,
+  type KneeContinuityMode,
+} from '../body/compiler';
+
+export type { BodyCompileOptions, ElbowContinuityMode, KneeContinuityMode };
 import type { BodyRegionId } from '../body/frames';
 import type { BodyMaterialRole } from '../body/kernel';
 import { fitAnimeHeadToBounds } from '../head/headMesh';
@@ -241,7 +249,11 @@ export function makeProceduralCorrection(base: THREE.BufferGeometry, wrappedPosi
 }
 
 /** Rebuild rest geometry from a project recipe without fetching any mesh or texture. */
-export function compileProceduralBody(body: ProceduralBody, proportions: ProportionsConfig): ProceduralBodyMesh[] {
+export function compileProceduralBody(
+  body: ProceduralBody,
+  proportions: ProportionsConfig,
+  options?: BodyCompileOptions,
+): ProceduralBodyMesh[] {
   const regions = defineRegions(body, proportions);
   const continuous = body.topology === 'continuous';
   type OutputEntry = {
@@ -254,10 +266,12 @@ export function compileProceduralBody(body: ProceduralBody, proportions: Proport
     materialRole?: BodyMaterialRole;
     hasInteriorGroup?: boolean;
     motif?: CompiledBodyMotif;
+    skinIndices?: Uint16Array;
+    skinWeights?: Float32Array;
   };
   let outputs: OutputEntry[];
   if (!continuous && body.guideRecipe) {
-    const compiledGuide = compileBodyGuideRecipe(body.guideRecipe, proportions, body.profile);
+    const compiledGuide = compileBodyGuideRecipe(body.guideRecipe, proportions, body.profile, options);
     const coveredRegions = new Set<BodyRegionId>(Object.keys(body.guideRecipe.regions) as BodyRegionId[]);
     const mapRegionToGuideId = (r: Region): BodyRegionId => {
       if (r.bone === 'hips') return 'pelvis';
@@ -290,6 +304,8 @@ export function compileProceduralBody(body: ProceduralBody, proportions: Proport
         materialRole: part.materialRole,
         hasInteriorGroup: part.hasInteriorGroup,
         motif: part.motif,
+        skinIndices: part.skinIndices,
+        skinWeights: part.skinWeights,
       })),
     ];
   } else {
@@ -333,6 +349,11 @@ export function compileProceduralBody(body: ProceduralBody, proportions: Proport
       } else {
         geometry.userData.referenceCorrection = 'base_mismatch';
       }
+    }
+    if (!continuous && output.skinIndices && output.skinWeights) {
+      geometry.setAttribute('skinIndex', new THREE.BufferAttribute(output.skinIndices, 4));
+      geometry.setAttribute('skinWeight', new THREE.BufferAttribute(output.skinWeights, 4));
+      continue;
     }
     const indices = new Uint16Array(positions.count * 4);
     const weights = new Float32Array(positions.count * 4);

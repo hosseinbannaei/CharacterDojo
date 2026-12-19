@@ -4,6 +4,7 @@ import { ArrowLeft, Pause, Play, RotateCcw } from 'lucide-react';
 import { GameShell } from 'wrench-gui';
 import type { CharacterProjectV1 } from '../engine/schema/characterSchema';
 import { createProceduralActor } from '../engine/procedural/runtime';
+import { RECOMMENDED_MATERIAL_ENHANCEMENTS } from '../engine/shaders/noirToonMaterial';
 import {
   ISOMETRIC_CAMERA_OFFSET,
   ISOMETRIC_TARGET_HEIGHT,
@@ -20,10 +21,20 @@ import {
   type ThirdPersonOrbitState,
 } from './playtestCamera';
 
-export interface PlaytestProps { project: CharacterProjectV1; onExit: () => void; }
+export interface PlaytestProps {
+  project: CharacterProjectV1;
+  onExit: () => void;
+  duchessPreview?: boolean;
+  onToggleDuchessPreview?: () => void;
+}
 
 /** Minimal playable arena with isometric and third-person cameras. Every generated Three resource is released on unmount. */
-export const Playtest: React.FC<PlaytestProps> = ({ project, onExit }) => {
+export const Playtest: React.FC<PlaytestProps> = ({
+  project,
+  onExit,
+  duchessPreview = false,
+  onToggleDuchessPreview,
+}) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [paused, setPaused] = useState(false);
   const [cameraMode, setCameraMode] = useState<PlaytestCameraMode>('isometric');
@@ -134,7 +145,14 @@ export const Playtest: React.FC<PlaytestProps> = ({ project, onExit }) => {
       tuft.rotation.z = (i % 3 - 1) * 0.18;
     }
 
-    const character = createProceduralActor(project, 'sunlit_field');
+    const previewOptions = duchessPreview
+      ? {
+          face: { animate: true },
+          body: { continuousKnees: 'both' as const, continuousElbows: 'both' as const },
+          materialEnhancements: RECOMMENDED_MATERIAL_ENHANCEMENTS,
+        }
+      : undefined;
+    const character = createProceduralActor(project, 'sunlit_field', previewOptions);
     const rig = character.rig;
     rigRef.current = rig;
     orbitRef.current = createThirdPersonOrbitState(rig.rootGroup.rotation.y);
@@ -316,7 +334,7 @@ export const Playtest: React.FC<PlaytestProps> = ({ project, onExit }) => {
       for (const { geometry, material } of resources) { geometry.dispose(); if (Array.isArray(material)) material.forEach(m => m.dispose()); else material.dispose(); }
       renderer.dispose(); renderer.domElement.remove();
     };
-  }, [isDoll, project]);
+  }, [isDoll, project, duchessPreview]);
 
   const basePrompts = isDoll
     ? 'WASD, arrows or left stick · F plays the Doll action · Esc / Start pauses'
@@ -339,6 +357,22 @@ export const Playtest: React.FC<PlaytestProps> = ({ project, onExit }) => {
         </div>
         <div className="flex items-center gap-2 sm:gap-3">
           <p className="hidden text-xs text-zinc-400 lg:block">Move with <kbd className="rounded border border-white/15 px-1.5 py-0.5 text-zinc-200">W A S D</kbd> or arrow keys</p>
+          {onToggleDuchessPreview && (
+            <button
+              id="playtest-duchess-preview"
+              type="button"
+              onClick={onToggleDuchessPreview}
+              aria-pressed={duchessPreview}
+              title="Opt-in 10C preview: continuous knees & elbows, blink/gaze, and skin/cloth material & outline polish"
+              className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400 ${
+                duchessPreview
+                  ? 'border-amber-300/60 bg-amber-400 text-zinc-950'
+                  : 'border-white/15 bg-zinc-950/70 text-zinc-300 hover:text-white'
+              }`}
+            >
+              Duchess 10C
+            </button>
+          )}
           <div role="group" aria-label="Camera mode" className="flex items-center rounded-lg border border-white/15 bg-zinc-950/70 p-0.5">
             <button
               type="button"
