@@ -132,6 +132,52 @@ export function createMidnightDuchessHairRecipe():HairRecipe {
     })),
   });
 }
+
+/**
+ * Opt-in 11A Lucina-inspired layered platinum bob recipe.
+ * Uses overlapping tapered open ribbons/wedges (`profile: 'layered'` via `_layered_` id)
+ * with zero schema changes and full backwards compatibility with legacy recipes.
+ */
+export function createMidnightDuchessLayeredBobRecipe():HairRecipe {
+  return hairRecipeSchema.parse({
+    version: 1,
+    scalp: 'dojo-head-v1',
+    id: 'midnight_duchess_layered_bob_v1',
+    seed: 148,
+    coverage: { enabled: true, part: 0.16, frontHem: 0.58, backHem: -0.46, volume: 1.0 },
+    rimColor: '#f5f7ff',
+    rimStrength: 0.34,
+    dynamics: { fixedGroups: [0, 1], rearStiffness: 38, rearDamping: 9.0, rearImpulse: 1.35 },
+    guides: [
+      // Tier 1: Base forehead ribbons draping cleanly over the hairline (group 0, fixed)
+      { id: 'mdl_bang_base_l', root: { azimuth: 29, elevation: 62 }, points: [[0.10, -0.34, 0.37], [0.16, -0.77, 0.42]], section: 'ribbon', width: 0.30, thickness: 0.28, taper: 0.44, twist: 6, form: 'soft', group: 0, color: '#dfe4f0', visible: true },
+      { id: 'mdl_bang_base_c', root: { azimuth: 2, elevation: 64 }, points: [[0.03, -0.33, 0.42], [0.06, -0.75, 0.47]], section: 'ribbon', width: 0.30, thickness: 0.28, taper: 0.44, twist: 3, form: 'soft', group: 0, color: '#e4e8f3', visible: true },
+      { id: 'mdl_bang_base_r', root: { azimuth: -25, elevation: 63 }, points: [[-0.08, -0.34, 0.40], [-0.15, -0.78, 0.44]], section: 'ribbon', width: 0.30, thickness: 0.28, taper: 0.44, twist: -6, form: 'soft', group: 0, color: '#dfe4f0', visible: true },
+      // Tier 2: Asymmetric sharper wedge accent bangs layered cleanly in front (group 0, fixed)
+      { id: 'mdl_bang_acc_l', root: { azimuth: 16, elevation: 64 }, points: [[0.08, -0.33, 0.45], [0.14, -0.74, 0.52]], section: 'wedge', width: 0.19, thickness: 0.42, taper: 0.58, twist: 9, form: 'soft', group: 0, color: '#f2f4fa', visible: true },
+      { id: 'mdl_bang_acc_c', root: { azimuth: -7, elevation: 65 }, points: [[-0.04, -0.31, 0.48], [-0.08, -0.66, 0.54]], section: 'wedge', width: 0.16, thickness: 0.42, taper: 0.62, twist: -6, form: 'soft', group: 0, color: '#f5f7fc', visible: true },
+      { id: 'mdl_bang_acc_r', root: { azimuth: -35, elevation: 61 }, points: [[-0.12, -0.34, 0.41], [-0.20, -0.79, 0.45]], section: 'wedge', width: 0.19, thickness: 0.42, taper: 0.56, twist: -10, form: 'soft', group: 0, color: '#edf0f8', visible: true },
+
+      // Cheek-framing tapered wedge locks + primary side canopy + stepped accent layers (group 1, fixed)
+      { id: 'mdl_cheek_l', root: { azimuth: 46, elevation: 55 }, points: [[0.20, -0.44, 0.28], [0.24, -0.98, 0.28], [0.10, -1.46, 0.24]], section: 'wedge', width: 0.21, thickness: 0.40, taper: 0.66, twist: 8, form: 'soft', group: 1, color: '#e6eaf4', visible: true },
+      { id: 'mdl_cheek_r', root: { azimuth: -46, elevation: 55 }, points: [[-0.20, -0.44, 0.28], [-0.24, -1.02, 0.27], [-0.09, -1.54, 0.23]], section: 'wedge', width: 0.21, thickness: 0.40, taper: 0.64, twist: -8, form: 'soft', group: 1, color: '#e6eaf4', visible: true },
+      { id: 'mdl_side_l', root: { azimuth: 76, elevation: 54 }, points: [[0.27, -0.48, 0.06], [0.29, -1.06, 0.05], [0.09, -1.62, 0.06]], section: 'lens', width: 0.38, thickness: 0.30, taper: 0.52, twist: 4, form: 'soft', group: 1, color: '#d7dce9', visible: true },
+      { id: 'mdl_side_r', root: { azimuth: -76, elevation: 54 }, points: [[-0.27, -0.48, 0.06], [-0.29, -1.08, 0.05], [-0.09, -1.66, 0.06]], section: 'lens', width: 0.38, thickness: 0.30, taper: 0.52, twist: -4, form: 'soft', group: 1, color: '#d7dce9', visible: true },
+      { id: 'mdl_side_acc_l', root: { azimuth: 64, elevation: 57 }, points: [[0.32, -0.42, 0.15], [0.35, -0.90, 0.15], [0.18, -1.32, 0.12]], section: 'wedge', width: 0.19, thickness: 0.40, taper: 0.62, twist: 10, form: 'soft', group: 1, color: '#eaedf6', visible: true },
+      { id: 'mdl_side_acc_r', root: { azimuth: -64, elevation: 57 }, points: [[-0.32, -0.42, 0.15], [-0.35, -0.94, 0.14], [-0.17, -1.40, 0.12]], section: 'wedge', width: 0.19, thickness: 0.40, taper: 0.60, twist: -10, form: 'soft', group: 1, color: '#eaedf6', visible: true },
+
+      // Overlapping rear bob canopy (clean nape clearance) + stepped rear wedge accents (group 2, dynamic)
+      { id: 'mdl_rear_side_l', root: { azimuth: 105, elevation: 55 }, points: [[0.28, -0.48, -0.15], [0.30, -1.06, -0.18], [0.10, -1.58, -0.10]], section: 'lens', width: 0.40, thickness: 0.28, taper: 0.50, twist: 2, form: 'soft', group: 2, color: '#cfd5e4', visible: true },
+      { id: 'mdl_rear_side_r', root: { azimuth: -105, elevation: 55 }, points: [[-0.28, -0.48, -0.15], [-0.30, -1.08, -0.18], [-0.10, -1.62, -0.10]], section: 'lens', width: 0.40, thickness: 0.28, taper: 0.50, twist: -2, form: 'soft', group: 2, color: '#cfd5e4', visible: true },
+      { id: 'mdl_back_l', root: { azimuth: 140, elevation: 56 }, points: [[0.18, -0.48, -0.27], [0.19, -1.06, -0.31], [0.06, -1.55, -0.18]], section: 'lens', width: 0.42, thickness: 0.28, taper: 0.48, twist: 2, form: 'soft', group: 2, color: '#c8cfe0', visible: true },
+      { id: 'mdl_back_r', root: { azimuth: -140, elevation: 56 }, points: [[-0.18, -0.48, -0.27], [-0.19, -1.08, -0.31], [-0.06, -1.59, -0.18]], section: 'lens', width: 0.42, thickness: 0.28, taper: 0.48, twist: -2, form: 'soft', group: 2, color: '#c8cfe0', visible: true },
+      { id: 'mdl_back_c', root: { azimuth: 180, elevation: 57 }, points: [[0, -0.48, -0.35], [0, -1.06, -0.40], [0, -1.56, -0.23]], section: 'lens', width: 0.46, thickness: 0.30, taper: 0.46, twist: 0, form: 'soft', group: 2, color: '#c2cadc', visible: true },
+      { id: 'mdl_rear_acc_l', root: { azimuth: 120, elevation: 57 }, points: [[0.29, -0.42, -0.24], [0.31, -0.88, -0.29], [0.16, -1.30, -0.24]], section: 'wedge', width: 0.20, thickness: 0.38, taper: 0.62, twist: 6, form: 'soft', group: 2, color: '#dde2ee', visible: true },
+      { id: 'mdl_rear_acc_r', root: { azimuth: -120, elevation: 57 }, points: [[-0.29, -0.42, -0.24], [-0.31, -0.92, -0.29], [-0.16, -1.38, -0.24]], section: 'wedge', width: 0.20, thickness: 0.38, taper: 0.60, twist: -6, form: 'soft', group: 2, color: '#dde2ee', visible: true },
+      { id: 'mdl_rear_acc_c', root: { azimuth: 168, elevation: 58 }, points: [[0.05, -0.42, -0.37], [0.06, -0.86, -0.42], [0.03, -1.28, -0.36]], section: 'wedge', width: 0.22, thickness: 0.38, taper: 0.62, twist: 4, form: 'soft', group: 2, color: '#d8deec', visible: true },
+    ],
+  });
+}
 export function parseHairRecipe(json:string):HairRecipe {
   if(json.length>200000) throw new Error('Recipe exceeds the size limit');
   return hairRecipeSchema.parse(JSON.parse(json));

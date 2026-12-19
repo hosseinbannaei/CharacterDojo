@@ -234,8 +234,10 @@ const VERT_SHADER = /* glsl */ `
   uniform float uPs1Snap;
   #ifdef WRENCH_HAIR_STUDY
     attribute vec3 hairTint;
+    attribute vec3 hairTangent;
     varying vec3 vHairTint;
     varying vec2 vHairUV;
+    varying vec3 vHairTangentWorld;
   #endif
   #ifdef WRENCH_BODY_MOTIF
     varying vec2 vBodyUV;
@@ -252,6 +254,7 @@ const VERT_SHADER = /* glsl */ `
     #ifdef WRENCH_HAIR_STUDY
       vHairTint = hairTint;
       vHairUV = uv;
+      vHairTangentWorld = normalize(mat3(modelMatrix) * hairTangent);
     #endif
     #ifdef WRENCH_BODY_MOTIF
       vBodyUV = uv;
@@ -340,6 +343,7 @@ const FRAG_SHADER = /* glsl */ `
   #ifdef WRENCH_HAIR_STUDY
     varying vec3 vHairTint;
     varying vec2 vHairUV;
+    varying vec3 vHairTangentWorld;
   #endif
   #ifdef WRENCH_BODY_MOTIF
     varying vec2 vBodyUV;
@@ -353,6 +357,8 @@ const FRAG_SHADER = /* glsl */ `
   uniform float uRimIntensity;
   #ifdef WRENCH_HAIR_STUDY
     uniform float uRimStrength;
+    uniform float uHairRootDarkening;
+    uniform float uHairAnisoHighlight;
   #endif
   uniform float uToonBands;
   uniform float uEmissive;
@@ -482,18 +488,42 @@ const FRAG_SHADER = /* glsl */ `
         edge = mix(1.0,edge,sideFlow);
         band = mix(1.0-smoothstep(.08,.23,abs(t-.39)),band,sideFlow);
       #endif
-      vec3 paint = vHairTint * (0.88 + .20*edge + .35*line*edge + 1.25*band*edge);
+      float rootGrad = smoothstep(0.0, 0.46, t);
+      vec3 rootShade = mix(vec3(0.34, 0.31, 0.40), vec3(1.0), rootGrad);
+      float tipLift = mix(0.96, 1.05, smoothstep(0.28, 0.88, t));
+      vec3 rootFactor = mix(vec3(1.0), rootShade * tipLift, uHairRootDarkening);
+      float legacyBand = band * (1.0 - uHairAnisoHighlight);
+      float legacyLine = line * (1.0 - uHairAnisoHighlight * 0.75);
+      vec3 T = length(vHairTangentWorld) > 1e-4 ? normalize(vHairTangentWorld) : vec3(0.0, -1.0, 0.0);
+      vec3 H = normalize(L + V);
+      vec3 T1 = normalize(T + N * (-0.12));
+      vec3 T2 = normalize(T + N * 0.06);
+      float dotT1H = dot(T1, H);
+      float dotT2H = dot(T2, H);
+      float sinTH1 = sqrt(max(0.0, 1.0 - dotT1H * dotT1H));
+      float sinTH2 = sqrt(max(0.0, 1.0 - dotT2H * dotT2H));
+      float specBroad = pow(sinTH1, 24.0);
+      float specTight = pow(sinTH2, 96.0);
+      float specMask = smoothstep(-0.12, 0.28, dot(N, L)) * smoothstep(0.0, 0.16, t) * (1.0 - smoothstep(0.84, 1.0, t));
+      float strandMod = 0.88 + 0.12 * sin(u * 6.2831853);
+      float hairLuma = dot(vHairTint, vec3(0.299, 0.587, 0.114));
+      float anisoGain = mix(0.24, 0.19, smoothstep(0.20, 0.85, hairLuma));
+      vec3 specTint = mix(uKeyColor, vec3(0.92, 0.94, 1.0), 0.55);
+      vec3 broadTint = mix(vHairTint * 1.45 + vec3(0.05), specTint, 0.28);
+      vec3 anisoColor = (broadTint * specBroad * 0.65 + specTint * specTight * 0.92) * specMask * strandMod * anisoGain * uHairAnisoHighlight;
+      vec3 rimAdjusted = rim * mix(1.0, mix(0.36, 1.0, smoothstep(0.12, 0.65, hairLuma)), uHairAnisoHighlight);
+      vec3 paint = (vHairTint * rootFactor) * (0.88 + .20*edge + .35*legacyLine*edge + 1.25*legacyBand*edge);
       float narrowRim = smoothstep(0.50, 0.65, fresnel);
-      vec3 dollShade = litColor * paint * 0.52 + uRimColor * narrowRim * uRimStrength * 0.76;
-      finalColor = mix(litColor * paint + rim, dollShade, step(0.001, uRimStrength));
+      vec3 dollShade = litColor * paint * 0.52 + uRimColor * narrowRim * uRimStrength * 0.76 + anisoColor;
+      finalColor = mix(litColor * paint + rimAdjusted + anisoColor, dollShade, step(0.001, uRimStrength));
       if (uPainterlyMode > 0.5 && uClayMode < 0.5) {
         float hDot = dot(N, L) * 0.5 + 0.5;
         float hBand = smoothstep(0.40, 0.48, hDot);
         float hBreak = sin(vObjectPos.x * 15.0 + vObjectPos.y * 9.0) * 0.028;
-        vec3 hBase = vHairTint * (0.94 + 0.10 * edge + 0.28 * band * edge);
+        vec3 hBase = (vHairTint * rootFactor) * (0.94 + 0.10 * edge + 0.28 * legacyBand * edge);
         vec3 hShadow = hBase * vec3(0.75, 0.63, 0.59) + vec3(0.05, 0.025, 0.02);
         vec3 hLit = hBase * (uKeyColor * 0.88 + uHemiSky * 0.14);
-        finalColor = mix(hShadow, hLit, clamp(hBand + hBreak, 0.0, 1.0));
+        finalColor = mix(hShadow, hLit, clamp(hBand + hBreak, 0.0, 1.0)) + anisoColor * 0.65;
       }
       if (uClayMode > 0.5) {
         finalColor = vec3(0.42, 0.44, 0.48) * (keyLight + hemiLight);
@@ -717,19 +747,26 @@ export function applyStylizedMaterialToObject(
   });
 }
 
+export interface HairShadingOptions {
+  rootDarkening?: number;
+  anisotropicHighlight?: number;
+}
+
 export interface HairStudyShaderUniforms {
   [uniform: string]: THREE.IUniform<unknown>;
   uRimColor: THREE.IUniform<THREE.Color>;
   uRimIntensity: THREE.IUniform<number>;
   uRimStrength: THREE.IUniform<number>;
+  uHairRootDarkening: THREE.IUniform<number>;
+  uHairAnisoHighlight: THREE.IUniform<number>;
 }
 
 export type HairStudyShaderMaterial = THREE.ShaderMaterial & {
   uniforms: HairStudyShaderUniforms;
 };
 
-/** Noir lighting with guide-space painted strokes for the hair study. */
-export function createHairStudyShader(): HairStudyShaderMaterial {
+/** Noir lighting with guide-space painted strokes and opt-in root AO / Kajiya-Kay highlights for the hair study. */
+export function createHairStudyShader(options?: HairShadingOptions): HairStudyShaderMaterial {
   const material = makeToonShader('#ffffff', {
     preset: 'arcane_rim', primaryColor: '#ffffff', secondaryColor: '#ffffff',
     accentColor: '#ffffff', rimColor: '#9c72c2', rimIntensity: .35,
@@ -738,6 +775,8 @@ export function createHairStudyShader(): HairStudyShaderMaterial {
   });
   material.defines = { WRENCH_HAIR_STUDY: 1, WRENCH_STUDY_OUTPUT: 1 };
   material.uniforms.uRimStrength = { value: 0.0 };
+  material.uniforms.uHairRootDarkening = { value: THREE.MathUtils.clamp(options?.rootDarkening ?? 0, 0, 1) };
+  material.uniforms.uHairAnisoHighlight = { value: THREE.MathUtils.clamp(options?.anisotropicHighlight ?? 0, 0, 1) };
   return material as HairStudyShaderMaterial;
 }
 

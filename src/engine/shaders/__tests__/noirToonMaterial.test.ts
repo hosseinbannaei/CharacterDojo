@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MaterialStyleSchema } from '../../schema/characterSchema';
 import {
   createBodyMotifShader,
+  createHairStudyShader,
   createStylizedMaterialBundle,
   DEFAULT_MATERIAL_ENHANCEMENTS,
   MATERIAL_PRESETS,
@@ -158,5 +159,23 @@ describe('noirToonMaterial 10B material and selective outline controls', () => {
     expect(outFrag).toContain('uniform float uOutlineTintMix;');
 
     bundle.dispose();
+  });
+
+  it('defaults createHairStudyShader 11B enhancements to zero and accepts opt-in values while preserving clay reset', () => {
+    const base = createHairStudyShader();
+    expect(base.uniforms.uHairRootDarkening.value).toBe(0);
+    expect(base.uniforms.uHairAnisoHighlight.value).toBe(0);
+    expect(base.vertexShader).toContain('attribute vec3 hairTangent;');
+    expect(base.fragmentShader).toContain('uniform float uHairRootDarkening;');
+    expect(base.fragmentShader).toContain('uniform float uHairAnisoHighlight;');
+    expect(base.fragmentShader).toContain('if (uClayMode > 0.5)');
+    base.dispose();
+
+    const optIn = createHairStudyShader({ rootDarkening: 1.5, anisotropicHighlight: 0.75 });
+    expect(optIn.uniforms.uHairRootDarkening.value).toBe(1);
+    expect(optIn.uniforms.uHairAnisoHighlight.value).toBeCloseTo(0.75);
+    optIn.uniforms.uClayMode.value = 1;
+    expect(optIn.uniforms.uClayMode.value).toBe(1);
+    optIn.dispose();
   });
 });

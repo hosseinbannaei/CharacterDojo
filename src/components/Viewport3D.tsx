@@ -25,7 +25,7 @@ import {
 import { evaluateProceduralMotion, resetRigToRest } from '../engine/motion/proceduralMotion';
 import { createFaceMaskController, type FaceMaskController } from '../engine/face/svgFaceMask';
 import { WEAPON_PRESETS } from '../engine/parts/proceduralWeapons';
-import { assembleProceduralCharacter } from '../engine/procedural/assemble';
+import { assembleProceduralCharacter, RECOMMENDED_HAIR_SHADING } from '../engine/procedural/assemble';
 import { setProceduralCoverage } from '../engine/procedural/transition';
 import { getCoveredSlotOwners, useCharacterStore, type CameraPreset, type PartEntry } from '../store/useCharacterStore';
 
@@ -391,6 +391,9 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
         const bodyOptions = duchessPreview
           ? { continuousKnees: 'both' as const, continuousElbows: 'both' as const }
           : undefined;
+        const hairOptions = duchessPreview
+          ? { useLayeredDuchessBob: true, shading: RECOMMENDED_HAIR_SHADING }
+          : undefined;
         proceduralRef.current = assembleProceduralCharacter(
           rig,
           project,
@@ -398,6 +401,7 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
           silhouetteMode,
           faceOptions,
           bodyOptions,
+          hairOptions,
         );
         setProceduralCoverage(rig.rootGroup, useCharacterStore.getState().transitionProgress);
         return;
@@ -561,7 +565,18 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
     const bodyOptions = duchessPreview
       ? { continuousKnees: 'both' as const, continuousElbows: 'both' as const }
       : undefined;
-    const actor = assembleProceduralCharacter(rig, transitionSource, bundle, silhouetteMode, faceOptions, bodyOptions);
+    const hairOptions = duchessPreview
+      ? { useLayeredDuchessBob: true, shading: RECOMMENDED_HAIR_SHADING }
+      : undefined;
+    const actor = assembleProceduralCharacter(
+      rig,
+      transitionSource,
+      bundle,
+      silhouetteMode,
+      faceOptions,
+      bodyOptions,
+      hairOptions,
+    );
     transitionRef.current = { rig, actor };
     const progress = useCharacterStore.getState().transitionProgress;
     rig.rootGroup.visible = progress < 1;

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { BodyCompileOptions } from '../body/compiler';
 import { createDollArmModules, DOLL_HIDDEN_ARM_REGION_IDS, makeDollSkirtGeometry } from '../body/doll';
 import { createHairRuntime } from '../hair/runtime';
+import { createMidnightDuchessLayeredBobRecipe, type HairRecipe } from '../hair/recipe';
 import { resetRigToRest } from '../motion/proceduralMotion';
 import { WEAPON_PRESETS } from '../parts/proceduralWeapons';
 import { applyProportions, computeBoneRestWorldPositions, type CanonicalRig } from '../rig/canonicalRig';
@@ -11,6 +12,7 @@ import {
   createBodyMotifShader,
   setShaderSurfaceClass,
   syncCustomShaderFromBundle,
+  type HairShadingOptions,
   type StylizedMaterialBundle,
 } from '../shaders/noirToonMaterial';
 import { createProceduralAttachments } from './attachments';
@@ -45,6 +47,29 @@ const CLOTH_OVERLAY_IDS = new Set([
   'duchess_waist_ribbon',
 ]);
 
+const DUCHESS_BASE_HAIR_IDS = new Set([
+  'midnight_duchess_bob_v1',
+  'midnight_duchess_hair_v1',
+]);
+
+const DUCHESS_ALL_HAIR_IDS = new Set([
+  'midnight_duchess_bob_v1',
+  'midnight_duchess_hair_v1',
+  'midnight_duchess_layered_bob_v1',
+]);
+
+export const RECOMMENDED_HAIR_SHADING: Required<HairShadingOptions> = {
+  rootDarkening: 1,
+  anisotropicHighlight: 1,
+};
+
+export interface ProceduralHairOptions {
+  /** Substitute the opt-in 11A layered bob recipe on Midnight Duchess hair recipes. */
+  useLayeredDuchessBob?: boolean;
+  /** Opt-in 11B root darkening and Kajiya-Kay anisotropic highlight shading. */
+  shading?: HairShadingOptions;
+}
+
 /** Build the same procedural character in the editor and game scene. Owns generated resources. */
 export function assembleProceduralCharacter(
   rig: CanonicalRig,
@@ -53,6 +78,7 @@ export function assembleProceduralCharacter(
   silhouetteMode = false,
   faceOptions?: ProceduralFaceOptions,
   bodyOptions?: BodyCompileOptions,
+  hairOptions?: ProceduralHairOptions,
 ) {
   applyProportions(rig, project.proportions);
   resetRigToRest(rig);
@@ -171,12 +197,34 @@ export function assembleProceduralCharacter(
   const { proceduralBody } = project;
   const headScale = getProceduralHeadScale(proceduralBody, project.proportions);
   const scalpFrame = batch.find(({ slot }) => slot === 'head')?.scalpFrame;
-  const authoredHair = scalpFrame && proceduralBody.hairRecipe
-    ? createHairRuntime(proceduralBody.hairRecipe, proceduralBody.detail === 'isometric' ? 'low' : 'high')
+  const authoredRecipe = proceduralBody.hairRecipe;
+  const isDuchessHair = Boolean(authoredRecipe && DUCHESS_ALL_HAIR_IDS.has(authoredRecipe.id));
+  const shouldSubstituteLayered = Boolean(
+    hairOptions?.useLayeredDuchessBob &&
+    authoredRecipe &&
+    DUCHESS_BASE_HAIR_IDS.has(authoredRecipe.id),
+  );
+  const resolvedHairRecipe: HairRecipe | undefined = authoredRecipe
+    ? shouldSubstituteLayered
+      ? createMidnightDuchessLayeredBobRecipe()
+      : authoredRecipe
+    : undefined;
+  const resolvedHairOptions =
+    !isDollOrSpecter && isDuchessHair && hairOptions?.shading
+      ? { shading: hairOptions.shading }
+      : undefined;
+  const authoredHair = scalpFrame && resolvedHairRecipe
+    ? createHairRuntime(
+        resolvedHairRecipe,
+        proceduralBody.detail === 'isometric' ? 'low' : 'high',
+        resolvedHairOptions,
+      )
     : null;
-    if (authoredHair && scalpFrame) {
+    if (authoredHair && scalpFrame && resolvedHairRecipe) {
       const headRest = computeBoneRestWorldPositions(project.proportions).head;
       authoredHair.group.name = 'procedural_authored_hair';
+      authoredHair.group.userData.hairRecipeId = resolvedHairRecipe.id;
+      authoredHair.group.userData.hairDetail = proceduralBody.detail === 'isometric' ? 'low' : 'high';
       authoredHair.group.position.copy(scalpFrame.center).sub(headRest);
       authoredHair.group.scale.copy(scalpFrame.scale);
       authoredHair.group.traverse((c) => {

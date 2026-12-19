@@ -7,12 +7,12 @@ import { createHairStudyShader } from '../engine/shaders/noirToonMaterial';
 export type PreviewStyle = 'bob' | 'harlequin' | 'cascade';
 export function createPreviewGroom(style: PreviewStyle, quality: 'low' | 'high', hairline: number, form: HairForm = 'angular') {
   const group = new THREE.Group();
-  const positions: number[] = [], colors: number[] = [], weights: number[] = [], regions: number[] = [], uvs: number[] = [], indices: number[] = [];
+  const positions: number[] = [], colors: number[] = [], weights: number[] = [], regions: number[] = [], uvs: number[] = [], tangents: number[] = [], indices: number[] = [];
   const palette = [0x363243,0x443b50,0x54465e,0x68546f,0x98779b];
   const steps = quality === 'high' ? 18 : 10;
   // Closed, pinched lens sections give each guide a readable side silhouette.
   function sheet(points: number[][], width: number, color: number, tail = false, facing = false) {
-    const buffers={positions,colors,weights,groups:regions,uvs,indices};
+    const buffers={positions,colors,weights,groups:regions,uvs,tangents,indices};
     appendHairSweep(buffers,points,width,color,{form,steps,facing,moving:tail,group:points[0][0]<0?0:1});
   }
   // Side-swept fringe, leaving an open face.
@@ -91,6 +91,7 @@ export function createPreviewGroom(style: PreviewStyle, quality: 'low' | 'high',
       positions.push(px,y,pz);
       colors.push(tint.r,tint.g,tint.b); weights.push(0); regions.push(0);
       uvs.push(i/count,j/(rows-1));
+      tangents.push(0,-1,0);
       if(j) {
         const n=crownStart+j*count+i, next=crownStart+j*count+(i+1)%count;
         indices.push(n-count,n,next-count,next-count,n,next);
@@ -99,12 +100,13 @@ export function createPreviewGroom(style: PreviewStyle, quality: 'low' | 'high',
   }
   const pole=positions.length/3;
   positions.push(0,1.193,0); colors.push(tint.r,tint.g,tint.b);
-  weights.push(0); regions.push(0); uvs.push(.5,0);
+  weights.push(0); regions.push(0); uvs.push(.5,0); tangents.push(0,-1,0);
   for(let i=0;i<count;i++) indices.push(pole,crownStart+i,crownStart+(i+1)%count);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
   geometry.setAttribute('hairTint',new THREE.Float32BufferAttribute(colors,3));
   geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
+  geometry.setAttribute('hairTangent',new THREE.Float32BufferAttribute(tangents,3));
   geometry.setIndex(indices); geometry.computeVertexNormals();
   const material=createHairStudyShader();
   const mesh=new THREE.Mesh(geometry,material); group.add(mesh);

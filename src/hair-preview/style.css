@@ -82,3 +82,14 @@ button { font: inherit; }
   .custom-mode .side-panel { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 12px; }
   .custom-mode .side-panel > * { flex-shrink: 0; }
 }
+
+.clean-mode .topbar,
+.clean-mode .stage-caption,
+.clean-mode .stage-footer,
+.clean-mode .viewport-hint,
+.clean-mode .side-panel,
+.clean-mode .mobile-reset { display: none !important; }
+.clean-mode .lab-shell { height: 100vh; min-height: 0; overflow: hidden; }
+.clean-mode .workspace { display: block; padding: 0; gap: 0; height: 100vh; }
+.clean-mode .stage-wrap,
+.clean-mode .viewport { width: 100vw; height: 100vh; min-height: 0; border: 0; border-radius: 0; }

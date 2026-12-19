@@ -142,15 +142,15 @@ function AppWorkspace() {
             <>
               <GameButton
                 id="dojo-duchess-preview"
-                ariaLabel="Opt-in 10C preview (continuous knees and elbows, blink and gaze, skin and cloth material and outline polish)"
+                ariaLabel="Opt-in 11C preview (continuous knees and elbows, blink and gaze, skin and cloth polish, layered bob hair with root depth and anisotropic highlights)"
                 ariaPressed={duchessPreview}
                 active={duchessPreview}
-                title="Opt-in 10C preview: continuous knees & elbows, blink/gaze, and skin/cloth material & outline polish"
+                title="Opt-in 11C preview: continuous knees & elbows, blink/gaze, skin/cloth polish, and layered bob hair with root depth & anisotropic highlights"
                 onActivate={() => setDuchessPreview(!duchessPreview)}
                 variant={duchessPreview ? 'primary' : 'default'}
                 className="min-h-9 px-3 py-1"
               >
-                Duchess 10C
+                Duchess 11C
               </GameButton>
               <GameButton id="dojo-playtest"
                 icon={<Play className="h-3.5 w-3.5" />} onActivate={() => setPlaytesting(true)}

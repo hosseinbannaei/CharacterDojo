@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { ArrowLeft, Pause, Play, RotateCcw } from 'lucide-react';
 import { GameShell } from 'wrench-gui';
 import type { CharacterProjectV1 } from '../engine/schema/characterSchema';
-import { createProceduralActor } from '../engine/procedural/runtime';
+import { createProceduralActor, RECOMMENDED_HAIR_SHADING } from '../engine/procedural/runtime';
 import { RECOMMENDED_MATERIAL_ENHANCEMENTS } from '../engine/shaders/noirToonMaterial';
 import {
   ISOMETRIC_CAMERA_OFFSET,
@@ -150,6 +150,7 @@ export const Playtest: React.FC<PlaytestProps> = ({
           face: { animate: true },
           body: { continuousKnees: 'both' as const, continuousElbows: 'both' as const },
           materialEnhancements: RECOMMENDED_MATERIAL_ENHANCEMENTS,
+          hair: { useLayeredDuchessBob: true, shading: RECOMMENDED_HAIR_SHADING },
         }
       : undefined;
     const character = createProceduralActor(project, 'sunlit_field', previewOptions);
@@ -363,14 +364,14 @@ export const Playtest: React.FC<PlaytestProps> = ({
               type="button"
               onClick={onToggleDuchessPreview}
               aria-pressed={duchessPreview}
-              title="Opt-in 10C preview: continuous knees & elbows, blink/gaze, and skin/cloth material & outline polish"
+              title="Opt-in 11C preview: continuous knees & elbows, blink/gaze, skin/cloth polish, and layered bob hair with root depth & anisotropic highlights"
               className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400 ${
                 duchessPreview
                   ? 'border-amber-300/60 bg-amber-400 text-zinc-950'
                   : 'border-white/15 bg-zinc-950/70 text-zinc-300 hover:text-white'
               }`}
             >
-              Duchess 10C
+              Duchess 11C
             </button>
           )}
           <div role="group" aria-label="Camera mode" className="flex items-center rounded-lg border border-white/15 bg-zinc-950/70 p-0.5">

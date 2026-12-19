@@ -7,7 +7,13 @@ import {
   type StylizedMaterialEnhancements,
   type ViewportLightingMode,
 } from '../shaders/noirToonMaterial';
-import { assembleProceduralCharacter } from './assemble';
+import {
+  assembleProceduralCharacter,
+  RECOMMENDED_HAIR_SHADING,
+  type ProceduralHairOptions,
+} from './assemble';
+export { RECOMMENDED_HAIR_SHADING };
+export type { ProceduralHairOptions };
 import { readCharacterDocument } from './document';
 import type { ProceduralFaceOptions } from './face';
 
@@ -34,6 +40,7 @@ export interface ProceduralActorOptions {
   face?: ProceduralFaceOptions;
   body?: BodyCompileOptions;
   materialEnhancements?: StylizedMaterialEnhancements;
+  hair?: ProceduralHairOptions;
 }
 
 /** Consume a native character document in a Three scene without React, loaders, or DOM. */
@@ -48,7 +55,15 @@ export function createProceduralActor(
   rig.helper.visible = false;
   const bundle = createStylizedMaterialBundle(project.material, options?.materialEnhancements);
   if (lighting) bundle.update(project.material, lighting);
-  const actor = assembleProceduralCharacter(rig, project, bundle, false, options?.face, options?.body);
+  const actor = assembleProceduralCharacter(
+    rig,
+    project,
+    bundle,
+    false,
+    options?.face,
+    options?.body,
+    options?.hair,
+  );
   let elapsed = 0;
   return {
     object: rig.rootGroup,

@@ -1,18 +1,23 @@
 import * as THREE from 'three';
 import { compileHairRecipe, type HairDetail } from './compiler';
 import type { HairRecipe } from './recipe';
-import { createHairStudyShader } from '../shaders/noirToonMaterial';
+import { createHairStudyShader, type HairShadingOptions } from '../shaders/noirToonMaterial';
 
 /** Head-local runtime. The caller owns the head transform and calls dispose on replacement. */
-export function createHairRuntime(recipe:HairRecipe, detail:HairDetail='high') {
+export function createHairRuntime(
+  recipe:HairRecipe,
+  detail:HairDetail='high',
+  options?:{shading?:HairShadingOptions},
+) {
   const data=compileHairRecipe(recipe,detail), group=new THREE.Group();
   const geometry=new THREE.BufferGeometry();
   geometry.setAttribute('position',new THREE.BufferAttribute(data.position.slice(),3));
   geometry.setAttribute('hairTint',new THREE.BufferAttribute(data.tint,3));
   geometry.setAttribute('uv',new THREE.BufferAttribute(data.uv,2));
+  geometry.setAttribute('hairTangent',new THREE.BufferAttribute(data.tangent,3));
   geometry.setIndex(new THREE.BufferAttribute(data.index,1));
   geometry.computeVertexNormals();
-  const material=createHairStudyShader();
+  const material=createHairStudyShader(options?.shading);
   if (recipe.rimColor) {
     material.uniforms.uRimColor.value.set(recipe.rimColor);
   }
