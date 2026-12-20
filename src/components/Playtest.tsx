@@ -3,7 +3,11 @@ import * as THREE from 'three';
 import { ArrowLeft, Pause, Play, RotateCcw } from 'lucide-react';
 import { GameShell } from 'wrench-gui';
 import type { CharacterProjectV1 } from '../engine/schema/characterSchema';
-import { createProceduralActor, RECOMMENDED_HAIR_SHADING } from '../engine/procedural/runtime';
+import {
+  createProceduralActor,
+  RECOMMENDED_BODY_OPTIONS,
+  RECOMMENDED_HAIR_SHADING,
+} from '../engine/procedural/runtime';
 import { RECOMMENDED_MATERIAL_ENHANCEMENTS } from '../engine/shaders/noirToonMaterial';
 import {
   ISOMETRIC_CAMERA_OFFSET,
@@ -26,6 +30,8 @@ export interface PlaytestProps {
   onExit: () => void;
   duchessPreview?: boolean;
   onToggleDuchessPreview?: () => void;
+  expressionWeight?: number;
+  onExpressionWeightChange?: (weight: number) => void;
 }
 
 /** Minimal playable arena with isometric and third-person cameras. Every generated Three resource is released on unmount. */
@@ -34,6 +40,8 @@ export const Playtest: React.FC<PlaytestProps> = ({
   onExit,
   duchessPreview = false,
   onToggleDuchessPreview,
+  expressionWeight = 0,
+  onExpressionWeightChange,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [paused, setPaused] = useState(false);
@@ -42,6 +50,9 @@ export const Playtest: React.FC<PlaytestProps> = ({
   const cameraModeRef = useRef<PlaytestCameraMode>('isometric');
   const orbitRef = useRef<ThirdPersonOrbitState>(createThirdPersonOrbitState(0));
   const rigRef = useRef<{ rootGroup: THREE.Object3D } | null>(null);
+  const faceRef = useRef<{ setExpressionWeight?: (weight: number) => void } | null>(null);
+  const expressionWeightRef = useRef(expressionWeight);
+  expressionWeightRef.current = expressionWeight;
   const movement = useRef({ x: 0, z: 0, forward: false, back: false, left: false, right: false });
 
   const isDoll = Boolean(project.proceduralBody.guideRecipe?.dollArms);
@@ -148,12 +159,14 @@ export const Playtest: React.FC<PlaytestProps> = ({
     const previewOptions = duchessPreview
       ? {
           face: { animate: true },
-          body: { continuousKnees: 'both' as const, continuousElbows: 'both' as const },
+          body: RECOMMENDED_BODY_OPTIONS,
           materialEnhancements: RECOMMENDED_MATERIAL_ENHANCEMENTS,
           hair: { useLayeredDuchessBob: true, shading: RECOMMENDED_HAIR_SHADING },
         }
       : undefined;
     const character = createProceduralActor(project, 'sunlit_field', previewOptions);
+    character.face.setExpressionWeight?.(duchessPreview ? expressionWeightRef.current : 0);
+    faceRef.current = character.face;
     const rig = character.rig;
     rigRef.current = rig;
     orbitRef.current = createThirdPersonOrbitState(rig.rootGroup.rotation.y);
@@ -322,6 +335,7 @@ export const Playtest: React.FC<PlaytestProps> = ({
     return () => {
       cancelAnimationFrame(raf); observer.disconnect();
       rigRef.current = null;
+      faceRef.current = null;
       window.removeEventListener('keydown', onDown);
       window.removeEventListener('keyup', onUp);
       window.removeEventListener('blur', clearKeys);
@@ -336,6 +350,10 @@ export const Playtest: React.FC<PlaytestProps> = ({
       renderer.dispose(); renderer.domElement.remove();
     };
   }, [isDoll, project, duchessPreview]);
+
+  useEffect(() => {
+    faceRef.current?.setExpressionWeight?.(duchessPreview ? expressionWeight : 0);
+  }, [duchessPreview, expressionWeight]);
 
   const basePrompts = isDoll
     ? 'WASD, arrows or left stick · F plays the Doll action · Esc / Start pauses'
@@ -364,15 +382,52 @@ export const Playtest: React.FC<PlaytestProps> = ({
               type="button"
               onClick={onToggleDuchessPreview}
               aria-pressed={duchessPreview}
-              title="Opt-in 11C preview: continuous knees & elbows, blink/gaze, skin/cloth polish, and layered bob hair with root depth & anisotropic highlights"
+              title="Opt-in 12C preview: continuous knees & elbows, sculpted feet, blink/gaze, restrained expression, skin/cloth polish, and layered bob hair with root depth & anisotropic highlights"
               className={`rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400 ${
                 duchessPreview
                   ? 'border-amber-300/60 bg-amber-400 text-zinc-950'
                   : 'border-white/15 bg-zinc-950/70 text-zinc-300 hover:text-white'
               }`}
             >
-              Duchess 11C
+              Enhanced preview
             </button>
+          )}
+          {duchessPreview && onExpressionWeightChange && project.proceduralBody.face === 'illustrated' && (
+            <div
+              role="group"
+              aria-label="Temporary expression weight"
+              className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-zinc-950/70 px-2 py-1 text-xs text-zinc-200"
+            >
+              <label htmlFor="playtest-expression-weight" className="text-[11px] font-medium text-zinc-300">
+                Expression
+              </label>
+              <input
+                id="playtest-expression-weight"
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={expressionWeight}
+                onChange={(e) => onExpressionWeightChange(parseFloat(e.target.value))}
+                aria-valuemin={0}
+                aria-valuemax={1}
+                aria-valuenow={expressionWeight}
+                className="w-16 accent-amber-400"
+              />
+              <span className="w-8 text-right font-mono text-[10px] text-zinc-400">
+                {Math.round(expressionWeight * 100)}%
+              </span>
+              {expressionWeight > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onExpressionWeightChange(0)}
+                  aria-label="Reset expression to neutral"
+                  className="rounded px-1 text-[10px] font-semibold text-amber-300 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-400"
+                >
+                  Neutral
+                </button>
+              )}
+            </div>
           )}
           <div role="group" aria-label="Camera mode" className="flex items-center rounded-lg border border-white/15 bg-zinc-950/70 p-0.5">
             <button

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CharacterDojo — 12C Multi-Character Performance Benchmark</title>
+    <style>
+      html, body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #141219;
+        color: #f4f4f5;
+        font-family: ui-sans-serif, system-ui, sans-serif;
+      }
+      #canvas-host {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      canvas {
+        display: block;
+        width: 1280px;
+        height: 720px;
+        max-width: 100vw;
+        max-height: 100vh;
+        object-fit: contain;
+        box-shadow: 0 0 0 1px rgba(255,255,255,0.08);
+      }
+      #hud {
+        position: fixed;
+        top: 12px;
+        left: 12px;
+        background: rgba(15, 14, 20, 0.88);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 8px;
+        padding: 10px 14px;
+        font-size: 12px;
+        line-height: 1.5;
+        z-index: 10;
+        min-width: 280px;
+      }
+      #hud h1 {
+        margin: 0 0 6px;
+        font-size: 13px;
+        font-weight: 700;
+        color: #fbbf24;
+      }
+      #controls {
+        position: fixed;
+        top: 12px;
+        right: 12px;
+        background: rgba(15, 14, 20, 0.88);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 8px;
+        padding: 8px 10px;
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        z-index: 10;
+        font-size: 12px;
+      }
+      #controls button, #controls select {
+        background: #27272a;
+        color: #f4f4f5;
+        border: 1px solid #3f3f46;
+        border-radius: 6px;
+        padding: 4px 8px;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      #controls button.active {
+        background: #fbbf24;
+        color: #18181b;
+        border-color: #fbbf24;
+        font-weight: 600;
+      }
+      pre#stats {
+        margin: 4px 0 0;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 11px;
+        white-space: pre-wrap;
+        color: #e4e4e7;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="canvas-host"></div>
+    <div id="hud">
+      <h1>12C Performance Benchmark (1280×720)</h1>
+      <pre id="stats">Initializing…</pre>
+    </div>
+    <div id="controls">
+      <button type="button" data-count="1">1</button>
+      <button type="button" data-count="4" class="active">4</button>
+      <button type="button" data-count="8">8</button>
+      <select id="detail-select" aria-label="Detail level">
+        <option value="isometric">Low (isometric)</option>
+        <option value="closeup">High (closeup)</option>
+      </select>
+      <button type="button" id="run-bench">Run Matrix</button>
+    </div>
+    <script type="module" src="/src/perf-benchmark/main.ts"></script>
+  </body>
+</html>

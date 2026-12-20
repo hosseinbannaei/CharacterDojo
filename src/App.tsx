@@ -69,6 +69,8 @@ function AppWorkspace() {
   const project = useCharacterStore((s) => s.project);
   const duchessPreview = useCharacterStore((s) => s.duchessPreview);
   const setDuchessPreview = useCharacterStore((s) => s.setDuchessPreview);
+  const expressionWeight = useCharacterStore((s) => s.expressionWeight);
+  const setExpressionWeight = useCharacterStore((s) => s.setExpressionWeight);
   const buildMode = project.buildMode;
   const [rig, setRig] = useState<CanonicalRig | null>(null);
   const [playtesting, setPlaytesting] = useState(false);
@@ -90,6 +92,8 @@ function AppWorkspace() {
         onExit={() => setPlaytesting(false)}
         duchessPreview={duchessPreview}
         onToggleDuchessPreview={() => setDuchessPreview(!duchessPreview)}
+        expressionWeight={expressionWeight}
+        onExpressionWeightChange={setExpressionWeight}
       />
     </React.Suspense>
   );
@@ -142,16 +146,53 @@ function AppWorkspace() {
             <>
               <GameButton
                 id="dojo-duchess-preview"
-                ariaLabel="Opt-in 11C preview (continuous knees and elbows, blink and gaze, skin and cloth polish, layered bob hair with root depth and anisotropic highlights)"
+                ariaLabel="Enhanced preview (continuous knees and elbows, sculpted feet, blink and gaze, restrained expression, skin and cloth polish, layered bob hair with root depth and anisotropic highlights)"
                 ariaPressed={duchessPreview}
                 active={duchessPreview}
-                title="Opt-in 11C preview: continuous knees & elbows, blink/gaze, skin/cloth polish, and layered bob hair with root depth & anisotropic highlights"
+                title="Enhanced preview: continuous knees & elbows, sculpted feet, blink/gaze, restrained expression, skin/cloth polish, and layered bob hair with root depth & anisotropic highlights"
                 onActivate={() => setDuchessPreview(!duchessPreview)}
                 variant={duchessPreview ? 'primary' : 'default'}
                 className="min-h-9 px-3 py-1"
               >
-                Duchess 11C
+                Enhanced preview
               </GameButton>
+              {duchessPreview && project.proceduralBody.face === 'illustrated' && (
+                <div
+                  role="group"
+                  aria-label="Temporary expression weight"
+                  className="flex items-center gap-1.5 rounded-lg border border-zinc-700/80 bg-zinc-900/80 px-2.5 py-1 text-xs text-zinc-200"
+                >
+                  <label htmlFor="dojo-expression-weight" className="text-[11px] font-medium text-zinc-300">
+                    Expression
+                  </label>
+                  <input
+                    id="dojo-expression-weight"
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={expressionWeight}
+                    onChange={(e) => setExpressionWeight(parseFloat(e.target.value))}
+                    aria-valuemin={0}
+                    aria-valuemax={1}
+                    aria-valuenow={expressionWeight}
+                    className="w-16 accent-amber-400"
+                  />
+                  <span className="w-8 text-right font-mono text-[10px] text-zinc-400">
+                    {Math.round(expressionWeight * 100)}%
+                  </span>
+                  {expressionWeight > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setExpressionWeight(0)}
+                      aria-label="Reset expression to neutral"
+                      className="rounded px-1 text-[10px] font-semibold text-amber-300 hover:bg-zinc-800"
+                    >
+                      Neutral
+                    </button>
+                  )}
+                </div>
+              )}
               <GameButton id="dojo-playtest"
                 icon={<Play className="h-3.5 w-3.5" />} onActivate={() => setPlaytesting(true)}
                 variant="default" className="min-h-9 px-3 py-1">

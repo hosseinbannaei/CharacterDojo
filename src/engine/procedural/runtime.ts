@@ -36,6 +36,12 @@ export {
 } from './midnightDuchessProject';
 export type { CreateMidnightDuchessOptions } from './midnightDuchessProject';
 
+export const RECOMMENDED_BODY_OPTIONS: BodyCompileOptions = {
+  continuousKnees: 'both',
+  continuousElbows: 'both',
+  sculptedFeet: true,
+};
+
 export interface ProceduralActorOptions {
   face?: ProceduralFaceOptions;
   body?: BodyCompileOptions;

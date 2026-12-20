@@ -98,6 +98,10 @@ function rebuildCharacter() {
   });
   headRestY = computeBoneRestWorldPositions(project.proportions).head.y + 0.085;
   rig.bones.head.rotation.y = THREE.MathUtils.degToRad(headYawDeg);
+  syncExprSlider(0);
+  currentStateLabel = 'Neutral';
+  document.querySelectorAll('#states button').forEach((b) => b.classList.remove('active'));
+  document.querySelector('#states button[data-state="open"]')?.classList.add('active');
   setCamera(currentCam);
   renderer.render(scene, camera);
   updateStats();
@@ -145,7 +149,15 @@ function updateStats() {
     `Face Update: ${(faceStats?.lastUpdateMs ?? 0).toFixed(3)} ms`,
     `blinkL: ${(expr?.blinkL ?? 0).toFixed(2)} | blinkR: ${(expr?.blinkR ?? 0).toFixed(2)}`,
     `gazeX: ${(expr?.gazeX ?? 0).toFixed(2)} | gazeY: ${(expr?.gazeY ?? 0).toFixed(2)}`,
+    `expr: ${(expr?.expression ?? 0).toFixed(2)}`,
   ].join('<br>');
+}
+
+function syncExprSlider(value: number) {
+  const slider = document.getElementById('slider-expr') as HTMLInputElement | null;
+  const label = document.getElementById('val-expr');
+  if (slider) slider.value = String(value);
+  if (label) label.textContent = value.toFixed(2);
 }
 
 function applyPresetState(state: string) {
@@ -155,29 +167,57 @@ function applyPresetState(state: string) {
   if (!face) return;
 
   if (state === 'open') {
-    currentStateLabel = 'Open';
+    currentStateLabel = 'Neutral';
+    syncExprSlider(0);
     face.resetExpression?.();
+  } else if (state === 'restrained') {
+    currentStateLabel = 'Restrained';
+    syncExprSlider(1);
+    face.setExpression?.({ blinkL: 0, blinkR: 0, gazeX: 0, gazeY: 0, expression: 1 });
+  } else if (state === 'expr_half') {
+    currentStateLabel = 'Expr + Half-Blink';
+    syncExprSlider(1);
+    face.setExpression?.({ blinkL: 0.55, blinkR: 0.55, gazeX: 0, gazeY: 0, expression: 1 });
+  } else if (state === 'expr_closed') {
+    currentStateLabel = 'Expr + Closed';
+    syncExprSlider(1);
+    face.setExpression?.({ blinkL: 1, blinkR: 1, gazeX: 0, gazeY: 0, expression: 1 });
+  } else if (state === 'expr_wink_l') {
+    currentStateLabel = 'Expr + Left Wink';
+    syncExprSlider(1);
+    face.setExpression?.({ blinkL: 1, blinkR: 0, gazeX: 0.35, gazeY: 0, expression: 1 });
+  } else if (state === 'expr_glance_r') {
+    currentStateLabel = 'Expr + Side Glance R';
+    syncExprSlider(1);
+    face.setExpression?.({ blinkL: 0, blinkR: 0, gazeX: 0.85, gazeY: 0.08, expression: 1 });
   } else if (state === 'half') {
     currentStateLabel = 'Half-Blink';
-    face.setExpression?.({ blinkL: 0.55, blinkR: 0.55, gazeX: 0, gazeY: 0 });
+    syncExprSlider(0);
+    face.setExpression?.({ blinkL: 0.55, blinkR: 0.55, gazeX: 0, gazeY: 0, expression: 0 });
   } else if (state === 'closed') {
     currentStateLabel = 'Closed';
-    face.setExpression?.({ blinkL: 1, blinkR: 1, gazeX: 0, gazeY: 0 });
+    syncExprSlider(0);
+    face.setExpression?.({ blinkL: 1, blinkR: 1, gazeX: 0, gazeY: 0, expression: 0 });
   } else if (state === 'reopened') {
     currentStateLabel = 'Reopened';
+    syncExprSlider(0);
     face.setTime?.(1.5);
   } else if (state === 'glance_r') {
     currentStateLabel = 'Side Glance R';
-    face.setExpression?.({ blinkL: 0, blinkR: 0, gazeX: 0.85, gazeY: 0.08 });
+    syncExprSlider(0);
+    face.setExpression?.({ blinkL: 0, blinkR: 0, gazeX: 0.85, gazeY: 0.08, expression: 0 });
   } else if (state === 'glance_l') {
     currentStateLabel = 'Side Glance L';
-    face.setExpression?.({ blinkL: 0, blinkR: 0, gazeX: -0.85, gazeY: 0.08 });
+    syncExprSlider(0);
+    face.setExpression?.({ blinkL: 0, blinkR: 0, gazeX: -0.85, gazeY: 0.08, expression: 0 });
   } else if (state === 'wink_l') {
     currentStateLabel = 'Left Wink';
-    face.setExpression?.({ blinkL: 1, blinkR: 0, gazeX: 0.35, gazeY: 0 });
+    syncExprSlider(0);
+    face.setExpression?.({ blinkL: 1, blinkR: 0, gazeX: 0.35, gazeY: 0, expression: 0 });
   } else if (state === 'wink_r') {
     currentStateLabel = 'Right Wink';
-    face.setExpression?.({ blinkL: 0, blinkR: 1, gazeX: -0.35, gazeY: 0 });
+    syncExprSlider(0);
+    face.setExpression?.({ blinkL: 0, blinkR: 1, gazeX: -0.35, gazeY: 0, expression: 0 });
   }
   updateBadge();
   updateStats();
@@ -217,9 +257,22 @@ document.getElementById('btn-play')!.addEventListener('click', (e) => {
 });
 
 document.getElementById('btn-reset')!.addEventListener('click', () => {
+  document.querySelectorAll('#states button').forEach((b) => b.classList.remove('active'));
+  document.querySelector('#states button[data-state="open"]')?.classList.add('active');
   applyPresetState('open');
   (document.getElementById('slider-time') as HTMLInputElement).value = '0';
   document.getElementById('val-time')!.textContent = '0.00';
+});
+
+document.getElementById('slider-expr')!.addEventListener('input', (e) => {
+  const weight = Number((e.currentTarget as HTMLInputElement).value);
+  document.getElementById('val-expr')!.textContent = weight.toFixed(2);
+  playing = false;
+  document.getElementById('btn-play')!.textContent = 'Play Auto-Life';
+  assembled?.face.setExpression?.({ expression: weight });
+  currentStateLabel = `Expr ${weight.toFixed(2)}`;
+  updateBadge();
+  updateStats();
 });
 
 document.getElementById('btn-anim-toggle')!.addEventListener('click', (e) => {
@@ -236,6 +289,7 @@ document.getElementById('slider-time')!.addEventListener('input', (e) => {
   playing = false;
   document.getElementById('btn-play')!.textContent = 'Play Auto-Life';
   assembled?.face.setTime?.(t);
+  syncExprSlider(0);
   currentStateLabel = `t=${t.toFixed(2)}s`;
   updateBadge();
   updateStats();

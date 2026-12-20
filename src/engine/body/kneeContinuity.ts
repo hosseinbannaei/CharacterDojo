@@ -18,6 +18,7 @@ import {
   type Vec3,
 } from './kernel';
 import type { BodyGuideRecipe, BodySection } from './recipe';
+import { ANKLE_BLEND_SPAN, emitSculptedBareFootChain } from './footGeometry';
 
 export type KneeContinuityMode = 'none' | 'left' | 'right' | 'both';
 
@@ -247,13 +248,16 @@ export function buildContinuousKneeLeg(
   recipe: BodyGuideRecipe,
   frames: Record<BodyRegionId, RegionFrame>,
   side: 'L' | 'R',
+  options?: { sculptedBareFoot?: boolean },
 ): ContinuousKneePartResult {
   const upperId: BodyRegionId = `upperLeg.${side}`;
   const lowerId: BodyRegionId = `lowerLeg.${side}`;
+  const footId: BodyRegionId = `foot.${side}`;
   const upper = recipe.regions[upperId]!;
   const lower = recipe.regions[lowerId]!;
   const upperFrame = frames[upperId];
   const lowerFrame = frames[lowerId];
+  const includeBareFoot = Boolean(options?.sculptedBareFoot && frames[footId]);
 
   const upperPolyLen = upper.sections[upper.sections.length - 1]?.polygon.length ?? 8;
   const lowerPolyLen = lower.sections[0]?.polygon.length ?? 8;
@@ -272,14 +276,15 @@ export function buildContinuousKneeLeg(
   }
   upperSamples.push({ ...sampleSectionAt(upper.sections, tProxGuard), t: tProxGuard });
 
-  // Collect lowerLeg sections from distal guard loop (span) to ankle (1)
+  // Collect lowerLeg sections from distal guard loop (span) to ankle (1), or to ankle blend guard if bare foot is welded
+  const lowerEndT = includeBareFoot ? 1 - ANKLE_BLEND_SPAN : 1;
   const lowerSamples: SampledSection[] = [{ ...sampleSectionAt(lower.sections, tDistGuard), t: tDistGuard }];
   for (const s of lower.sections) {
-    if (s.t > tDistGuard + minSectionGap && s.t < 1 - 1e-4) {
+    if (s.t > tDistGuard + minSectionGap && s.t < lowerEndT - minSectionGap) {
       lowerSamples.push(sampleSectionAt(lower.sections, s.t));
     }
   }
-  lowerSamples.push(sampleSectionAt(lower.sections, 1));
+  lowerSamples.push({ ...sampleSectionAt(lower.sections, lowerEndT), t: lowerEndT });
 
   const upperRings = upperSamples.map((s) => buildRingPoints(upperFrame, s, ringVertCount));
   const lowerRingsRaw = lowerSamples.map((s) => buildRingPoints(lowerFrame, s, ringVertCount));
@@ -405,10 +410,23 @@ export function buildContinuousKneeLeg(
     );
   }
 
-  // Distal (ankle) cap only — NO internal cap at knee
+  // Distal (ankle) treatment: either weld sculpted bare foot or close ankle cap
   const lastRing = allRings[allRings.length - 1];
   const ankleJoint = recipe.joints[`foot.${side}`];
-  if (ankleJoint?.mode === 'ballCup' && ankleJoint.owner === 'child') {
+  let bareFootWeights: Array<{ key: string; lowerWeight: number; footWeight: number }> = [];
+  if (includeBareFoot) {
+    const footExt = emitSculptedBareFootChain({
+      side,
+      lowerLegFrame: lowerFrame,
+      lowerLegSections: lower.sections,
+      footFrame: frames[footId],
+      proxShinRing: lastRing.pts,
+      proxShinUv: lastRing.uvs,
+      meta,
+    });
+    tris.push(...footExt.tris);
+    bareFootWeights = footExt.weights;
+  } else if (ankleJoint?.mode === 'ballCup' && ankleJoint.owner === 'child') {
     const r = Math.min(lastRing.halfW, lastRing.halfD);
     emitRecessedSocket(tris, lastRing.pts, lowerFrame.along, r * ankleJoint.recess, ankleJoint.inset, meta);
   } else if (lower.capEnd === 'recessed') {
@@ -418,7 +436,7 @@ export function buildContinuousKneeLeg(
     emitPoleFreeCap(tris, lastRing.pts, lowerFrame.along, lower.capEnd === 'flat' ? 0 : 0.005, lower.capEnd === 'flat', meta);
   }
 
-  if (ankleJoint?.mode === 'ballCup' && ankleJoint.owner === 'parent') {
+  if (!includeBareFoot && ankleJoint?.mode === 'ballCup' && ankleJoint.owner === 'parent') {
     const r = Math.min(lastRing.halfW, lastRing.halfD) * ankleJoint.sizeRatio;
     emitJointBall(
       accentTris,
@@ -434,20 +452,24 @@ export function buildContinuousKneeLeg(
   }
 
   // Build position->weight lookup (every ring & cap pole has unique 3D coordinates)
-  const weightLookup = new Map<string, [number, number]>();
+  const weightLookup = new Map<string, [number, number, number]>();
   for (const ring of allRings) {
     for (const p of ring.pts) {
-      weightLookup.set(keyFor(p), [ring.upperWeight, ring.lowerWeight]);
+      weightLookup.set(keyFor(p), [ring.upperWeight, ring.lowerWeight, 0]);
     }
+  }
+  for (const bw of bareFootWeights) {
+    weightLookup.set(bw.key, [0, bw.lowerWeight, bw.footWeight]);
   }
   // Also register any cap vertices (recessed/poleFree cap centers) to their end's weight
   const firstTriCount = tris.length;
-  const creaseAngle = Math.max(upper.creaseAngleDeg, lower.creaseAngleDeg);
+  const creaseAngle = Math.max(upper.creaseAngleDeg, lower.creaseAngleDeg, includeBareFoot ? 54 : 0);
   const compiled = compileBodyTriangles(tris, creaseAngle);
   const metrics = inspectCompiledGeometry(compiled.positions);
 
   const upperBoneIdx = CANONICAL_BONES.indexOf(upperId);
   const lowerBoneIdx = CANONICAL_BONES.indexOf(lowerId);
+  const footBoneIdx = CANONICAL_BONES.indexOf(footId);
   const vertexCount = firstTriCount * 3;
   const skinIndices = new Uint16Array(vertexCount * 4);
   const skinWeights = new Float32Array(vertexCount * 4);
@@ -460,19 +482,15 @@ export function buildContinuousKneeLeg(
       const vi = i * 3 + k;
       const p = corners[k];
       const found = weightLookup.get(keyFor(p));
-      const [uw, lw] = found ?? (p[1] >= hipMidY ? [1, 0] : [0, 1]);
-      if (lw <= 1e-6) {
-        skinIndices[vi * 4] = upperBoneIdx;
-        skinWeights[vi * 4] = 1;
-      } else if (uw <= 1e-6) {
-        skinIndices[vi * 4] = lowerBoneIdx;
-        skinWeights[vi * 4] = 1;
-      } else {
-        const sum = uw + lw;
-        skinIndices[vi * 4] = upperBoneIdx;
-        skinIndices[vi * 4 + 1] = lowerBoneIdx;
-        skinWeights[vi * 4] = uw / sum;
-        skinWeights[vi * 4 + 1] = lw / sum;
+      const [uw, lw, fw] = found ?? (includeBareFoot && p[1] < 0.09 ? [0, 0, 1] : p[1] >= hipMidY ? [1, 0, 0] : [0, 1, 0]);
+      const pairs: Array<[number, number]> = [];
+      if (uw > 1e-6) pairs.push([upperBoneIdx, uw]);
+      if (lw > 1e-6) pairs.push([lowerBoneIdx, lw]);
+      if (fw > 1e-6) pairs.push([footBoneIdx, fw]);
+      const sum = pairs.reduce((acc, item) => acc + item[1], 0) || 1;
+      for (let slotIdx = 0; slotIdx < Math.min(4, pairs.length); slotIdx++) {
+        skinIndices[vi * 4 + slotIdx] = pairs[slotIdx][0];
+        skinWeights[vi * 4 + slotIdx] = pairs[slotIdx][1] / sum;
       }
     }
   }

@@ -99,9 +99,11 @@ function evalWalk(rig: CanonicalRig, cfg: ProceduralMotionConfig, t: number): vo
   const sinP = Math.sin(phase);
   const cosP = Math.cos(phase);
 
-  // Double-frequency vertical bob
-  const bob = Math.abs(sinP) * 0.045 * bounce;
-  rig.bones.hips.position.y = rig.restPositions.hips.y - 0.02 + bob;
+  // Double-frequency vertical bob: peak at Passing (cosP = ±1), dip at Heel Strike / Toe-Off (sinP = ±1)
+  const legDrop = Math.max(0, 1 - Math.cos(Math.abs(sinP) * 0.52 * stride));
+  const hipDrop = legDrop * rig.restPositions.hips.y * 0.45;
+  const bob = (Math.abs(cosP) - 1) * 0.022 * bounce;
+  rig.bones.hips.position.y = rig.restPositions.hips.y + 0.002 - Math.max(hipDrop, -bob);
   rig.bones.hips.position.x = cosP * 0.025;
 
   applyBoneDelta(rig, 'hips', lean * 0.3, sinP * 0.09 * stride, cosP * 0.04);
@@ -116,13 +118,14 @@ function evalWalk(rig: CanonicalRig, cfg: ProceduralMotionConfig, t: number): vo
   const lKnee = Math.max(0, -cosP) * 0.72 * stride + 0.1;
   const rKnee = Math.max(0, cosP) * 0.72 * stride + 0.1;
 
+  // Ankle pitch: dorsiflex (-X, toes up) on heel strike (leg < 0), flat at passing, plantarflex (+X) on toe-off (leg > 0)
   applyBoneDelta(rig, 'upperLeg.L', lLeg, 0, 0.03);
   applyBoneDelta(rig, 'lowerLeg.L', lKnee, 0, 0);
-  applyBoneDelta(rig, 'foot.L', -lLeg * 0.45 - lKnee * 0.3, 0, 0);
+  applyBoneDelta(rig, 'foot.L', lLeg * 0.35 - lKnee * 0.25, 0, 0);
 
   applyBoneDelta(rig, 'upperLeg.R', rLeg, 0, -0.03);
   applyBoneDelta(rig, 'lowerLeg.R', rKnee, 0, 0);
-  applyBoneDelta(rig, 'foot.R', -rLeg * 0.45 - rKnee * 0.3, 0, 0);
+  applyBoneDelta(rig, 'foot.R', rLeg * 0.35 - rKnee * 0.25, 0, 0);
 
   // Counter-swinging arms
   const armAmp = 0.48 * armSwing;

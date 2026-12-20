@@ -3,7 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>9B Blink & Gaze Preview Harness — Character Dojo</title>
+    <link rel="icon" href="data:," />
+    <title>12A Face Expression Preview Harness — Character Dojo</title>
     <style>
       * { box-sizing: border-box; }
       body {
@@ -68,7 +69,7 @@
       <div id="badge">Midnight Duchess · Front · Open</div>
     </div>
     <aside>
-      <h2>9B Blink & Gaze Harness</h2>
+      <h2>12A Expression Harness</h2>
       <div class="group">
         <div class="label">Preset</div>
         <div class="row" id="presets">
@@ -90,7 +91,12 @@
       <div class="group">
         <div class="label">Expression States</div>
         <div class="row" id="states">
-          <button data-state="open" class="active">Open</button>
+          <button data-state="open" class="active">Neutral</button>
+          <button data-state="restrained">Restrained</button>
+          <button data-state="expr_half">Expr + Half</button>
+          <button data-state="expr_closed">Expr + Closed</button>
+          <button data-state="expr_wink_l">Expr + Wink</button>
+          <button data-state="expr_glance_r">Expr + Glance</button>
           <button data-state="half">Half-Blink</button>
           <button data-state="closed">Closed</button>
           <button data-state="reopened">Reopened</button>
@@ -99,6 +105,10 @@
           <button data-state="wink_l">Left Wink</button>
           <button data-state="wink_r">Right Wink</button>
         </div>
+      </div>
+      <div class="group">
+        <label class="label">Expression Weight: <span id="val-expr">0.00</span></label>
+        <input id="slider-expr" type="range" min="0" max="1" step="0.01" value="0" />
       </div>
       <div class="group">
         <div class="label">Playback & Controls</div>

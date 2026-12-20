@@ -1,5 +1,7 @@
 import {
   getEyeBlinkAmount,
+  getRestrainedBrowDeltas,
+  getRestrainedSmileDeltas,
   NEUTRAL_FACE_EXPRESSION,
   type FaceExpressionState,
 } from './faceExpression';
@@ -418,12 +420,10 @@ function buildSymmetricHalfCurve(halfRight: CubicBezier2D, segments: number): Po
   return [...left, ...right];
 }
 
-function buildLipPartingPolygon(
-  partingHalf: CubicBezier2D,
+function buildLipPartingPolygonFromSpine(
+  spine: ReadonlyArray<Point2D>,
   widths: ReadonlyArray<number>,
-  segments: number,
 ): Point2D[] {
-  const spine = buildSymmetricHalfCurve(partingHalf, segments);
   const mid = (spine.length - 1) / 2;
   const top: Point2D[] = [];
   const bottom: Point2D[] = [];
@@ -435,6 +435,28 @@ function buildLipPartingPolygon(
     bottom.push([px, py - halfW]);
   }
   return [...top, ...bottom.reverse()];
+}
+
+function buildLipPartingPolygon(
+  partingHalf: CubicBezier2D,
+  widths: ReadonlyArray<number>,
+  segments: number,
+): Point2D[] {
+  const spine = buildSymmetricHalfCurve(partingHalf, segments);
+  return buildLipPartingPolygonFromSpine(spine, widths);
+}
+
+function buildAsymmetricFullCurve(
+  leftHalfPositiveX: CubicBezier2D,
+  rightHalfPositiveX: CubicBezier2D,
+  segments: number,
+): Point2D[] {
+  const right = sampleCubicBezier(rightHalfPositiveX, segments);
+  const left = sampleCubicBezier(leftHalfPositiveX, segments)
+    .slice(1)
+    .reverse()
+    .map(([x, y]) => [-x, y] as const);
+  return [...left, ...right];
 }
 
 /**
@@ -953,6 +975,8 @@ export function buildProceduralFaceLayers(
   expression: FaceExpressionState = NEUTRAL_FACE_EXPRESSION,
 ): IllustratedFaceLayer[] {
   const layers: IllustratedFaceLayer[] = [];
+  const rawExpr = expression.expression ?? 0;
+  const expr = Number.isFinite(rawExpr) ? Math.max(0, Math.min(1, rawExpr)) : 0;
 
   // Eyes (arbitrary count 0..N, each independently configurable)
   for (let i = 0; i < config.eyes.length; i++) {
@@ -961,23 +985,40 @@ export function buildProceduralFaceLayers(
     buildEyeUnitLayers(eye, i, layers, blink, expression.gazeX, expression.gazeY);
   }
 
-  // Eyebrows
+  // Eyebrows (exact neutral path when expr === 0 for bit-for-bit restoration)
   if (config.eyebrows.enabled) {
+    const browDeltas = expr > 0 ? getRestrainedBrowDeltas(expr) : null;
     if (config.eyebrows.left.enabled) {
+      const leftBrow = browDeltas
+        ? {
+            ...config.eyebrows.left,
+            yOffset: config.eyebrows.left.yOffset + browDeltas.left.yOffset,
+            arch: config.eyebrows.left.arch + browDeltas.left.arch,
+            tilt: config.eyebrows.left.tilt + browDeltas.left.tilt,
+          }
+        : config.eyebrows.left;
       layers.push({
         id: 'brow_L',
         part: 'brow',
-        polygon: buildBrowSidePolygon(config.eyebrows.left, -1),
+        polygon: buildBrowSidePolygon(leftBrow, -1),
         color: config.eyebrows.color,
         depth: 1,
         subdivide: 1,
       });
     }
     if (config.eyebrows.right.enabled) {
+      const rightBrow = browDeltas
+        ? {
+            ...config.eyebrows.right,
+            yOffset: config.eyebrows.right.yOffset + browDeltas.right.yOffset,
+            arch: config.eyebrows.right.arch + browDeltas.right.arch,
+            tilt: config.eyebrows.right.tilt + browDeltas.right.tilt,
+          }
+        : config.eyebrows.right;
       layers.push({
         id: 'brow_R',
         part: 'brow',
-        polygon: buildBrowSidePolygon(config.eyebrows.right, 1),
+        polygon: buildBrowSidePolygon(rightBrow, 1),
         color: config.eyebrows.color,
         depth: 1,
         subdivide: 1,
@@ -1010,7 +1051,7 @@ export function buildProceduralFaceLayers(
     });
   }
 
-  // Shaped lips
+  // Shaped lips (exact symmetric path when expr === 0 for bit-for-bit restoration)
   if (config.lips.enabled) {
     const lips = config.lips;
     const base = DEFAULT_ILLUSTRATED_FACE_SPEC.lips;
@@ -1019,50 +1060,83 @@ export function buildProceduralFaceLayers(
     const dy = lips.yOffset;
     const lift = lips.cornerLift;
 
-    const upperTopHalf: CubicBezier2D = [
-      [0, partCenterY + (base.upperTopHalf[0][1] - partCenterY) * lips.upperFullness + dy],
-      [
-        base.upperTopHalf[1][0] * w,
-        partCenterY +
-          ((base.upperTopHalf[0][1] - partCenterY) +
-            (base.upperTopHalf[1][1] - base.upperTopHalf[0][1]) * lips.cupidBow) *
-            lips.upperFullness +
-          dy,
-      ],
-      [
-        base.upperTopHalf[2][0] * w,
-        partCenterY + (base.upperTopHalf[2][1] - partCenterY) * lips.upperFullness + lift * 0.4 + dy,
-      ],
-      [base.upperTopHalf[3][0] * w, base.upperTopHalf[3][1] + lift + dy],
-    ];
+    const buildHalfCurves = (sideW: number, sideLift: number, centerDrop: number) => {
+      const upperTopHalf: CubicBezier2D = [
+        [0, partCenterY + (base.upperTopHalf[0][1] - partCenterY) * lips.upperFullness + centerDrop * 0.5 + dy],
+        [
+          base.upperTopHalf[1][0] * sideW,
+          partCenterY +
+            ((base.upperTopHalf[0][1] - partCenterY) +
+              (base.upperTopHalf[1][1] - base.upperTopHalf[0][1]) * lips.cupidBow) *
+              lips.upperFullness +
+            centerDrop * 0.35 +
+            dy,
+        ],
+        [
+          base.upperTopHalf[2][0] * sideW,
+          partCenterY + (base.upperTopHalf[2][1] - partCenterY) * lips.upperFullness + sideLift * 0.4 + dy,
+        ],
+        [base.upperTopHalf[3][0] * sideW, base.upperTopHalf[3][1] + sideLift + dy],
+      ];
 
-    const partingHalf: CubicBezier2D = [
-      [0, base.partingHalf[0][1] + dy],
-      [base.partingHalf[1][0] * w, base.partingHalf[1][1] + lift * 0.15 + dy],
-      [base.partingHalf[2][0] * w, base.partingHalf[2][1] + lift * 0.55 + dy],
-      [base.partingHalf[3][0] * w, base.partingHalf[3][1] + lift + dy],
-    ];
+      const partingHalf: CubicBezier2D = [
+        [0, base.partingHalf[0][1] + centerDrop + dy],
+        [base.partingHalf[1][0] * sideW, base.partingHalf[1][1] + centerDrop * 0.5 + sideLift * 0.15 + dy],
+        [base.partingHalf[2][0] * sideW, base.partingHalf[2][1] + sideLift * 0.55 + dy],
+        [base.partingHalf[3][0] * sideW, base.partingHalf[3][1] + sideLift + dy],
+      ];
 
-    const lowerBottomHalf: CubicBezier2D = [
-      [0, partCenterY + (base.lowerBottomHalf[0][1] - partCenterY) * lips.lowerFullness + dy],
-      [
-        base.lowerBottomHalf[1][0] * w,
-        partCenterY + (base.lowerBottomHalf[1][1] - partCenterY) * lips.lowerFullness + dy,
-      ],
-      [
-        base.lowerBottomHalf[2][0] * w,
-        partCenterY + (base.lowerBottomHalf[2][1] - partCenterY) * lips.lowerFullness + lift * 0.4 + dy,
-      ],
-      [base.lowerBottomHalf[3][0] * w, base.lowerBottomHalf[3][1] + lift + dy],
-    ];
+      const lowerBottomHalf: CubicBezier2D = [
+        [0, partCenterY + (base.lowerBottomHalf[0][1] - partCenterY) * lips.lowerFullness + centerDrop + dy],
+        [
+          base.lowerBottomHalf[1][0] * sideW,
+          partCenterY + (base.lowerBottomHalf[1][1] - partCenterY) * lips.lowerFullness + centerDrop * 0.6 + dy,
+        ],
+        [
+          base.lowerBottomHalf[2][0] * sideW,
+          partCenterY + (base.lowerBottomHalf[2][1] - partCenterY) * lips.lowerFullness + sideLift * 0.4 + dy,
+        ],
+        [base.lowerBottomHalf[3][0] * sideW, base.lowerBottomHalf[3][1] + sideLift + dy],
+      ];
 
-    const upperTop = buildSymmetricHalfCurve(upperTopHalf, base.segments);
-    const parting = buildSymmetricHalfCurve(partingHalf, base.segments);
-    const lowerBottom = buildSymmetricHalfCurve(lowerBottomHalf, base.segments);
+      return { upperTopHalf, partingHalf, lowerBottomHalf };
+    };
+
+    let upperTop: Point2D[];
+    let parting: Point2D[];
+    let lowerBottom: Point2D[];
+    let lipLinePolygon: Point2D[];
+    let hlCenterX = 0;
+    let hlCenterY = partCenterY + (base.highlightCenter[1] - partCenterY) * lips.lowerFullness + dy;
+
+    if (expr === 0) {
+      const sym = buildHalfCurves(w, lift, 0);
+      upperTop = buildSymmetricHalfCurve(sym.upperTopHalf, base.segments);
+      parting = buildSymmetricHalfCurve(sym.partingHalf, base.segments);
+      lowerBottom = buildSymmetricHalfCurve(sym.lowerBottomHalf, base.segments);
+      lipLinePolygon = buildLipPartingPolygon(sym.partingHalf, base.partingWidths, base.segments);
+    } else {
+      const smile = getRestrainedSmileDeltas(expr);
+      const leftHalf = buildHalfCurves(
+        w * smile.leftWidthScale,
+        lift + smile.leftCornerLift,
+        smile.centerDrop,
+      );
+      const rightHalf = buildHalfCurves(
+        w * smile.rightWidthScale,
+        lift + smile.rightCornerLift,
+        smile.centerDrop,
+      );
+      upperTop = buildAsymmetricFullCurve(leftHalf.upperTopHalf, rightHalf.upperTopHalf, base.segments);
+      parting = buildAsymmetricFullCurve(leftHalf.partingHalf, rightHalf.partingHalf, base.segments);
+      lowerBottom = buildAsymmetricFullCurve(leftHalf.lowerBottomHalf, rightHalf.lowerBottomHalf, base.segments);
+      lipLinePolygon = buildLipPartingPolygonFromSpine(parting, base.partingWidths);
+      hlCenterX = smile.highlightShiftX * w;
+      hlCenterY += smile.highlightShiftY + smile.centerDrop * 0.7;
+    }
 
     const upperLipPolygon: Point2D[] = [...upperTop, ...parting.slice(1, -1).reverse()];
     const lowerLipPolygon: Point2D[] = [...parting, ...lowerBottom.slice(1, -1).reverse()];
-    const lipLinePolygon = buildLipPartingPolygon(partingHalf, base.partingWidths, base.segments);
 
     layers.push({
       id: 'lip_lower',
@@ -1090,13 +1164,11 @@ export function buildProceduralFaceLayers(
     });
 
     if (lips.highlightEnabled) {
-      const hlCenterY =
-        partCenterY + (base.highlightCenter[1] - partCenterY) * lips.lowerFullness + dy;
       layers.push({
         id: 'lip_highlight',
         part: 'lipHighlight',
         polygon: buildEllipsePolygon(
-          [0, hlCenterY],
+          [hlCenterX, hlCenterY],
           base.highlightRx * w,
           base.highlightRy * lips.lowerFullness,
           8,

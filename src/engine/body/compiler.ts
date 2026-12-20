@@ -33,12 +33,19 @@ import {
   canBuildContinuousElbowArm,
   type ElbowContinuityMode,
 } from './elbowContinuity';
+import {
+  buildContinuousShinAndBareFoot,
+  buildSculptedBootFoot,
+  canUseSculptedFoot,
+} from './footGeometry';
 import type { BodyGuideRecipe, BodyOverlay, BodyRegionRecipe, BodySection } from './recipe';
 import type { CanonicalBoneName, ProceduralBody, ProportionsConfig } from '../schema/characterSchema';
 
 export interface BodyCompileOptions extends KneeBodyCompileOptions {
   /** Opt-in experimental elbow continuity (default: 'none'). */
   continuousElbows?: ElbowContinuityMode;
+  /** Opt-in sculpted anatomical feet, boots, and ankle continuity on authored human presets (default: false). */
+  sculptedFeet?: boolean;
 }
 
 export type { ElbowContinuityMode, KneeContinuityMode };
@@ -627,6 +634,11 @@ export function compileBodyGuideRecipe(
   if (canBuildContinuousElbowArm(recipe, 'L', options)) continuousElbowSides.add('L');
   if (canBuildContinuousElbowArm(recipe, 'R', options)) continuousElbowSides.add('R');
 
+  const sculptedFootSides = new Set<'L' | 'R'>();
+  if (canUseSculptedFoot(recipe, 'L', options?.sculptedFeet)) sculptedFootSides.add('L');
+  if (canUseSculptedFoot(recipe, 'R', options?.sculptedFeet)) sculptedFootSides.add('R');
+  const isBareFootMode = recipe.footMode === 'bare';
+
   for (const regionId of BODY_REGION_IDS) {
     const region = recipe.regions[regionId];
     if (!region) continue;
@@ -637,12 +649,16 @@ export function compileBodyGuideRecipe(
     const isContinuousLowerLeg = side !== null && regionId === `lowerLeg.${side}` && continuousKneeSides.has(side);
     const isContinuousUpperArm = side !== null && regionId === `upperArm.${side}` && continuousElbowSides.has(side);
     const isContinuousLowerArm = side !== null && regionId === `lowerArm.${side}` && continuousElbowSides.has(side);
+    const isSculptedFootSide = side !== null && sculptedFootSides.has(side);
+    const isWeldedShinBareFoot = isSculptedFootSide && isBareFootMode && !continuousKneeSides.has(side!) && regionId === `lowerLeg.${side}`;
+    const isMergedBareFoot = isSculptedFootSide && isBareFootMode && regionId === `foot.${side}`;
+    const isSculptedBootFoot = isSculptedFootSide && !isBareFootMode && regionId === `foot.${side}`;
 
-    // Base geometry (continuous knee leg / continuous elbow arm, intact, or fractured into explicit pieceIds)
+    // Base geometry (continuous knee leg / continuous elbow arm / sculpted feet, intact, or fractured into explicit pieceIds)
     const fracture = region.fracture?.enabled ? region.fracture : null;
     if ((isContinuousUpperLeg || isContinuousUpperArm) && side) {
       const joined = isContinuousUpperLeg
-        ? buildContinuousKneeLeg(recipe, frames, side)
+        ? buildContinuousKneeLeg(recipe, frames, side, { sculptedBareFoot: isSculptedFootSide && isBareFootMode })
         : buildContinuousElbowArm(recipe, frames, side);
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute('position', new THREE.Float32BufferAttribute(joined.positions, 3));
@@ -674,8 +690,29 @@ export function compileBodyGuideRecipe(
           diagnostics,
         });
       }
-    } else if (isContinuousLowerLeg || isContinuousLowerArm) {
-      // Base lower limb geometry is welded into upperLeg/upperArm.<side>; overlays below still compile on lower limb.<side>.
+    } else if (isContinuousLowerLeg || isContinuousLowerArm || isMergedBareFoot) {
+      // Base lower limb (or bare sculpted foot) geometry is welded into parent segment; overlays below still compile on this regionId.
+    } else if ((isWeldedShinBareFoot || isSculptedBootFoot) && side) {
+      const built = isWeldedShinBareFoot
+        ? buildContinuousShinAndBareFoot(recipe, frames, side)
+        : buildSculptedBootFoot(recipe, frames, side);
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(built.positions, 3));
+      geometry.setAttribute('normal', new THREE.Float32BufferAttribute(built.normals, 3));
+      geometry.setAttribute('_outlineNormal', new THREE.Float32BufferAttribute(built.outlineNormals, 3));
+      geometry.setAttribute('uv', new THREE.Float32BufferAttribute(built.uvs, 2));
+      parts.push({
+        regionId: built.regionId,
+        slot: built.slot,
+        bone: built.bone,
+        layerId: built.layerId,
+        pieceId: built.pieceId,
+        materialRole: built.materialRole,
+        geometry,
+        skinIndices: built.skinIndices,
+        skinWeights: built.skinWeights,
+        diagnostics: built.diagnostics,
+      });
     } else if (fracture) {
       for (let i = 0; i < fracture.intervals.length; i++) {
         const iv = fracture.intervals[i];

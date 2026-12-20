@@ -187,6 +187,7 @@ interface CharacterStore {
   showSkeleton: boolean;
   wireframeMode: boolean;
   duchessPreview: boolean;
+  expressionWeight: number;
   manifest: PartsManifest | null;
   silhouetteParts: ReconstructedParts | null;
   transitionSource: CharacterProjectV1 | null;
@@ -202,6 +203,7 @@ interface CharacterStore {
   setShowSkeleton: (v: boolean) => void;
   setWireframeMode: (v: boolean) => void;
   setDuchessPreview: (v: boolean) => void;
+  setExpressionWeight: (weight: number) => void;
   setManifest: (m: PartsManifest) => void;
   setSilhouetteParts: (parts: ReconstructedParts | null) => void;
 
@@ -246,6 +248,7 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
   showSkeleton: false,
   wireframeMode: false,
   duchessPreview: false,
+  expressionWeight: 0,
   manifest: null,
   silhouetteParts: null,
   transitionSource: null,
@@ -282,7 +285,8 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
   setLightingMode: (lightingMode) => set({ lightingMode }),
   setShowSkeleton: (showSkeleton) => set({ showSkeleton }),
   setWireframeMode: (wireframeMode) => set({ wireframeMode }),
-  setDuchessPreview: (duchessPreview) => set({ duchessPreview }),
+  setDuchessPreview: (duchessPreview) => set({ duchessPreview, ...(duchessPreview ? {} : { expressionWeight: 0 }) }),
+  setExpressionWeight: (weight) => set({ expressionWeight: Number.isFinite(weight) ? Math.max(0, Math.min(1, weight)) : 0 }),
 
   updatePartMeta: (partId, patch) => {
     const manifest = get().manifest;

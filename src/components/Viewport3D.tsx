@@ -26,6 +26,7 @@ import { evaluateProceduralMotion, resetRigToRest } from '../engine/motion/proce
 import { createFaceMaskController, type FaceMaskController } from '../engine/face/svgFaceMask';
 import { WEAPON_PRESETS } from '../engine/parts/proceduralWeapons';
 import { assembleProceduralCharacter, RECOMMENDED_HAIR_SHADING } from '../engine/procedural/assemble';
+import { RECOMMENDED_BODY_OPTIONS } from '../engine/procedural/runtime';
 import { setProceduralCoverage } from '../engine/procedural/transition';
 import { getCoveredSlotOwners, useCharacterStore, type CameraPreset, type PartEntry } from '../store/useCharacterStore';
 
@@ -67,6 +68,7 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
   const showSkeleton = useCharacterStore((s) => s.showSkeleton);
   const wireframeMode = useCharacterStore((s) => s.wireframeMode);
   const duchessPreview = useCharacterStore((s) => s.duchessPreview);
+  const expressionWeight = useCharacterStore((s) => s.expressionWeight);
 
   const setCameraPreset = useCharacterStore((s) => s.setCameraPreset);
   const setLightingMode = useCharacterStore((s) => s.setLightingMode);
@@ -388,9 +390,7 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
           duchessPreview ? RECOMMENDED_MATERIAL_ENHANCEMENTS : DEFAULT_MATERIAL_ENHANCEMENTS,
         );
         const faceOptions = duchessPreview ? { animate: true } : undefined;
-        const bodyOptions = duchessPreview
-          ? { continuousKnees: 'both' as const, continuousElbows: 'both' as const }
-          : undefined;
+        const bodyOptions = duchessPreview ? RECOMMENDED_BODY_OPTIONS : undefined;
         const hairOptions = duchessPreview
           ? { useLayeredDuchessBob: true, shading: RECOMMENDED_HAIR_SHADING }
           : undefined;
@@ -403,6 +403,8 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
           bodyOptions,
           hairOptions,
         );
+        const exprWeight = duchessPreview ? useCharacterStore.getState().expressionWeight : 0;
+        proceduralRef.current.face.setExpressionWeight?.(exprWeight);
         setProceduralCoverage(rig.rootGroup, useCharacterStore.getState().transitionProgress);
         return;
       } else if (project.buildMode === 'silhouette' && silhouetteParts) {
@@ -551,6 +553,10 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
   ]);
 
   useEffect(() => {
+    proceduralRef.current?.face.setExpressionWeight?.(duchessPreview ? expressionWeight : 0);
+  }, [duchessPreview, expressionWeight]);
+
+  useEffect(() => {
     const scene = sceneRef.current;
     if (!scene || !transitionSource || project.buildMode !== 'procedural') return;
     const bundle = createStylizedMaterialBundle(
@@ -562,9 +568,7 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
     rig.helper.visible = false;
     scene.add(rig.rootGroup);
     const faceOptions = duchessPreview ? { animate: true } : undefined;
-    const bodyOptions = duchessPreview
-      ? { continuousKnees: 'both' as const, continuousElbows: 'both' as const }
-      : undefined;
+    const bodyOptions = duchessPreview ? RECOMMENDED_BODY_OPTIONS : undefined;
     const hairOptions = duchessPreview
       ? { useLayeredDuchessBob: true, shading: RECOMMENDED_HAIR_SHADING }
       : undefined;

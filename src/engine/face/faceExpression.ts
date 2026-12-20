@@ -9,6 +9,8 @@ export interface FaceExpressionState {
   gazeX: number;
   /** Restrained vertical gaze [-1, 1] (+Y = up). */
   gazeY: number;
+  /** Optional temporary restrained expression weight [0, 1] (subtle brow lift + asymmetric smile). */
+  expression?: number;
 }
 
 export const NEUTRAL_FACE_EXPRESSION: Readonly<FaceExpressionState> = Object.freeze({
@@ -16,7 +18,61 @@ export const NEUTRAL_FACE_EXPRESSION: Readonly<FaceExpressionState> = Object.fre
   blinkR: 0,
   gazeX: 0,
   gazeY: 0,
+  expression: 0,
 });
+
+export interface RestrainedBrowDeltas {
+  left: { yOffset: number; arch: number; tilt: number };
+  right: { yOffset: number; arch: number; tilt: number };
+}
+
+export interface RestrainedSmileDeltas {
+  leftWidthScale: number;
+  rightWidthScale: number;
+  leftCornerLift: number;
+  rightCornerLift: number;
+  centerDrop: number;
+  highlightShiftX: number;
+  highlightShiftY: number;
+}
+
+/**
+ * Compute subtle, composed brow deltas for Midnight Duchess's mature gothic character:
+ * a gentle asymmetric lift / poised interest with no cartoonish arch exaggeration.
+ */
+export function getRestrainedBrowDeltas(weight: number): RestrainedBrowDeltas {
+  const e = clamp01(weight);
+  return {
+    left: {
+      yOffset: 0.0012 * e,
+      arch: 0.0014 * e,
+      tilt: 1.4 * e,
+    },
+    right: {
+      yOffset: 0.0003 * e,
+      arch: 0.0005 * e,
+      tilt: 0.4 * e,
+    },
+  };
+}
+
+/**
+ * Compute restrained, slightly asymmetric smile deltas preserving upper/lower lip
+ * proportions and gothic palette. Viewer's right (+X) lifts slightly more to pair
+ * diagonally with the subtle left (-X) brow lift.
+ */
+export function getRestrainedSmileDeltas(weight: number): RestrainedSmileDeltas {
+  const e = clamp01(weight);
+  return {
+    leftWidthScale: 1 + 0.025 * e,
+    rightWidthScale: 1 + 0.055 * e,
+    leftCornerLift: 0.0009 * e,
+    rightCornerLift: 0.0024 * e,
+    centerDrop: -0.0002 * e,
+    highlightShiftX: 0.0005 * e,
+    highlightShiftY: 0.0001 * e,
+  };
+}
 
 function clamp01(value: number): number {
   if (!Number.isFinite(value)) return 0;
@@ -41,18 +97,21 @@ export function clampFaceExpressionState(
     blinkR: clamp01(state.blinkR ?? 0),
     gazeX: clampSigned(state.gazeX ?? 0),
     gazeY: clampSigned(state.gazeY ?? 0),
+    expression: clamp01(state.expression ?? 0),
   };
 }
 
 /**
- * Determine whether a face config should run idle blink/gaze animation.
+ * Determine whether a face config should run idle blink/gaze/expression animation.
  * Symbolic presets remain static unless explicitly opted in.
  */
 export function shouldAnimateProceduralFace(
   config: ProceduralFaceConfig,
   animateSymbolic = false,
 ): boolean {
-  if (config.eyes.length === 0) return false;
+  const hasAnimatableFeature =
+    config.eyes.length > 0 || config.eyebrows.enabled || config.lips.enabled;
+  if (!hasAnimatableFeature) return false;
   if (config.presetId.startsWith('symbolic_')) return Boolean(animateSymbolic);
   return true;
 }
@@ -118,6 +177,7 @@ export function evaluateAutoLifeExpression(timeSeconds: number): FaceExpressionS
     blinkR: blink,
     gazeX,
     gazeY,
+    expression: 0,
   };
 }
 
@@ -126,6 +186,7 @@ export class FaceExpressionController {
   private elapsed = 0;
   private paused = false;
   private manualOverride = false;
+  private expressionOverlay = 0;
   private dirty = true;
 
   getState(): Readonly<FaceExpressionState> {
@@ -134,6 +195,10 @@ export class FaceExpressionController {
 
   getElapsedTime(): number {
     return this.elapsed;
+  }
+
+  getExpressionWeight(): number {
+    return this.expressionOverlay;
   }
 
   isPaused(): boolean {
@@ -151,7 +216,21 @@ export class FaceExpressionController {
   setTime(timeSeconds: number): void {
     this.manualOverride = false;
     this.elapsed = Math.max(0, Number.isFinite(timeSeconds) ? timeSeconds : 0);
-    this.applyState(evaluateAutoLifeExpression(this.elapsed));
+    const auto = evaluateAutoLifeExpression(this.elapsed);
+    this.applyState({ ...auto, expression: this.expressionOverlay });
+  }
+
+  /**
+   * Non-destructive restrained expression channel [0, 1].
+   * Does NOT enable manualOverride, so auto-blink and gaze continue running.
+   */
+  setExpressionWeight(weight: number): void {
+    const nextWeight = clamp01(weight);
+    this.expressionOverlay = nextWeight;
+    this.applyState({
+      ...this.state,
+      expression: nextWeight,
+    });
   }
 
   setExpression(partial: Partial<FaceExpressionState>): void {
@@ -167,6 +246,7 @@ export class FaceExpressionController {
   reset(): void {
     this.manualOverride = false;
     this.elapsed = 0;
+    this.expressionOverlay = 0;
     this.applyState(NEUTRAL_FACE_EXPRESSION);
   }
 
@@ -174,7 +254,8 @@ export class FaceExpressionController {
     if (this.paused || this.manualOverride) return this.consumeDirty();
     if (!Number.isFinite(dt) || dt <= 0) return this.consumeDirty();
     this.elapsed += dt;
-    this.applyState(evaluateAutoLifeExpression(this.elapsed));
+    const auto = evaluateAutoLifeExpression(this.elapsed);
+    this.applyState({ ...auto, expression: this.expressionOverlay });
     return this.consumeDirty();
   }
 
@@ -185,11 +266,14 @@ export class FaceExpressionController {
   }
 
   private applyState(next: FaceExpressionState): void {
+    const nextExpr = next.expression ?? 0;
+    const prevExpr = this.state.expression ?? 0;
     if (
       Math.abs(next.blinkL - this.state.blinkL) > 1e-5 ||
       Math.abs(next.blinkR - this.state.blinkR) > 1e-5 ||
       Math.abs(next.gazeX - this.state.gazeX) > 1e-5 ||
-      Math.abs(next.gazeY - this.state.gazeY) > 1e-5
+      Math.abs(next.gazeY - this.state.gazeY) > 1e-5 ||
+      Math.abs(nextExpr - prevExpr) > 1e-5
     ) {
       this.state = next;
       this.dirty = true;

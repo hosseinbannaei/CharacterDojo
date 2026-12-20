@@ -1,6 +1,10 @@
-# CharacterDojo roadmap | Rounds 1–8 complete
+# CharacterDojo roadmap | Round 12D checkpoint
 
-**Start here** — [Round 9 research review, roadmap and Neon prompts](ROUND-9.md). Midnight Duchess, the hand pass and the profile changes landed in 3280bf1. Use [HANDOFF.md](../HANDOFF.md) for setup only. The earlier assignments below are historical.
+Start with the [12D handoff](12D-HANDOFF.md). The following plans are historical. Read the [12C handoff](12C-HANDOFF.md) for the working tree and evidence, the [creator roadmap](CREATOR-ROADMAP.md) for the proposed 12D–12F sequence, and the [research plan](RESEARCH-PLAN.md) for Humanoit and later animation research. Round 13 is deferred. These notes do not assign implementation work.
+
+## Historical Round 9 starting point
+
+[Round 9 research review, roadmap and Neon prompts](ROUND-9.md). Midnight Duchess, the hand pass and the profile changes landed in 3280bf1. Use [HANDOFF.md](../HANDOFF.md) for setup only. The earlier assignments below are historical.
 
 ## Historical plan from a64c110
 

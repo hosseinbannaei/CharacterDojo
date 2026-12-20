@@ -29,6 +29,8 @@ export interface ProceduralFaceHandle {
   group: THREE.Group;
   update?: (dt: number) => void;
   setExpression?: (state: Partial<FaceExpressionState>) => void;
+  /** Non-destructive restrained expression channel [0, 1] that preserves auto-blink and gaze. */
+  setExpressionWeight?: (weight: number) => void;
   resetExpression?: () => void;
   setPaused?: (paused: boolean) => void;
   setTime?: (timeSeconds: number) => void;
@@ -46,6 +48,19 @@ const EYE_PARTS = new Set<IllustratedFacePart>([
   'upperLid',
   'upperCrease',
   'lowerLid',
+]);
+
+const EXPRESSION_PARTS = new Set<IllustratedFacePart>([
+  'brow',
+  'lipUpper',
+  'lipLower',
+  'lipLine',
+  'lipHighlight',
+]);
+
+const DYNAMIC_PARTS = new Set<IllustratedFacePart>([
+  ...EYE_PARTS,
+  ...EXPRESSION_PARTS,
 ]);
 
 const LEFT_EYE = [[-0.064, 0.102], [-0.019, 0.091], [-0.027, 0.077], [-0.059, 0.083]] as const;
@@ -350,7 +365,7 @@ function buildIllustratedFaceMeshes(
     const offset = (0.0018 + layer.depth * 0.00032) * scale;
     const tris = THREE.ShapeUtils.triangulateShape(points, []);
 
-    if (EYE_PARTS.has(layer.part)) {
+    if (DYNAMIC_PARTS.has(layer.part)) {
       let db = dynamicBuckets.get(bucketKey);
       if (!db) {
         const estimatedFloats = Math.max(tris.length * (1 << (layer.subdivide * 2)) * 9 * 3, 768 * 3);
@@ -478,17 +493,33 @@ function buildIllustratedFaceMeshes(
   const controller = new FaceExpressionController();
   controller.consumeDirty(); // neutral already baked above
   let lastUpdateMs = 0;
-  const reuseVec2Pool: THREE.Vector2[] = [];
+  let appliedState: FaceExpressionState = { ...NEUTRAL_FACE_EXPRESSION };
+  const ptsByLen = new Map<number, THREE.Vector2[]>();
 
   const applyExpressionToBuffers = (expression: FaceExpressionState) => {
+    const updateEyes =
+      Math.abs(expression.blinkL - appliedState.blinkL) > 1e-6 ||
+      Math.abs(expression.blinkR - appliedState.blinkR) > 1e-6 ||
+      Math.abs(expression.gazeX - appliedState.gazeX) > 1e-6 ||
+      Math.abs(expression.gazeY - appliedState.gazeY) > 1e-6;
+    const updateBrowLip =
+      Math.abs((expression.expression ?? 0) - (appliedState.expression ?? 0)) > 1e-6;
+    if (!updateEyes && !updateBrowLip) return;
+
     const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
     for (const db of dynamicBuckets.values()) {
-      db.cursor = 0;
+      const part = db.part as IllustratedFacePart;
+      if ((updateEyes && EYE_PARTS.has(part)) || (updateBrowLip && EXPRESSION_PARTS.has(part))) {
+        db.cursor = 0;
+      }
     }
 
     const nextLayers = buildProceduralFaceLayers(faceConfig, expression);
     for (const layer of nextLayers) {
-      if (!EYE_PARTS.has(layer.part)) continue;
+      const shouldUpdate =
+        (updateEyes && EYE_PARTS.has(layer.part)) ||
+        (updateBrowLip && EXPRESSION_PARTS.has(layer.part));
+      if (!shouldUpdate) continue;
       const useSymbolColor = Boolean(layer.useSymbolColor);
       const emissiveScale = layer.emissiveScale ?? 0;
       const bucketKey = `${layer.part}|${layer.color}|${layer.depth}|${useSymbolColor ? 1 : 0}|${emissiveScale}`;
@@ -497,8 +528,11 @@ function buildIllustratedFaceMeshes(
 
       const n = layer.polygon.length;
       if (n < 3) continue;
-      while (reuseVec2Pool.length < n) reuseVec2Pool.push(new THREE.Vector2());
-      const pts = reuseVec2Pool.slice(0, n);
+      let pts = ptsByLen.get(n);
+      if (!pts) {
+        pts = Array.from({ length: n }, () => new THREE.Vector2());
+        ptsByLen.set(n, pts);
+      }
       for (let i = 0; i < n; i++) {
         const [x, y] = layer.polygon[i];
         const dy = y - center;
@@ -527,9 +561,19 @@ function buildIllustratedFaceMeshes(
     }
 
     for (const db of dynamicBuckets.values()) {
-      db.posAttr.needsUpdate = true;
-      db.geometry.setDrawRange(0, db.cursor / 3);
+      const part = db.part as IllustratedFacePart;
+      if ((updateEyes && EYE_PARTS.has(part)) || (updateBrowLip && EXPRESSION_PARTS.has(part))) {
+        db.posAttr.needsUpdate = true;
+        db.geometry.setDrawRange(0, db.cursor / 3);
+      }
     }
+    appliedState = {
+      blinkL: expression.blinkL,
+      blinkR: expression.blinkR,
+      gazeX: expression.gazeX,
+      gazeY: expression.gazeY,
+      expression: expression.expression ?? 0,
+    };
     lastUpdateMs = typeof performance !== 'undefined' ? performance.now() - t0 : 0;
   };
 
@@ -543,6 +587,12 @@ function buildIllustratedFaceMeshes(
     },
     setExpression: (state: Partial<FaceExpressionState>) => {
       controller.setExpression(state);
+      if (controller.consumeDirty()) {
+        applyExpressionToBuffers(controller.getState());
+      }
+    },
+    setExpressionWeight: (weight: number) => {
+      controller.setExpressionWeight(weight);
       if (controller.consumeDirty()) {
         applyExpressionToBuffers(controller.getState());
       }
