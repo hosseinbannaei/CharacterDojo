@@ -23,6 +23,8 @@ import { Step5BehaviorExport } from './components/steps/Step5BehaviorExport';
 import { GameButton, GameUIProvider, THEMES, useThemeStore, type ThemeTokens } from 'wrench-gui';
 
 const Playtest = React.lazy(() => import('./components/Playtest').then(({ Playtest }) => ({ default: Playtest })));
+const WrenchStudio = React.lazy(() => import('./studio/WrenchStudio').then(({ WrenchStudio }) => ({ default: WrenchStudio })));
+const PlayerApp = React.lazy(() => import('./player/PlayerApp').then(({ PlayerApp }) => ({ default: PlayerApp })));
 
 const DOJO_THEME: ThemeTokens = {
   ...THEMES['field-instruments'],
@@ -74,6 +76,8 @@ function AppWorkspace() {
   const buildMode = project.buildMode;
   const [rig, setRig] = useState<CanonicalRig | null>(null);
   const [playtesting, setPlaytesting] = useState(false);
+  const [studioOpen, setStudioOpen] = useState(false);
+  const [studioPlaytestDoc, setStudioPlaytestDoc] = useState<import('./engine/project/projectSchema').WrenchProjectDocument | null>(null);
 
   useEffect(() => {
     if (appMode !== 'assets' && buildMode !== 'modular') return;
@@ -84,6 +88,16 @@ function AppWorkspace() {
   }, [appMode, buildMode, setManifest]);
 
   const currentMeta = WIZARD_STEPS.find((w) => w.step === activeStep)!;
+
+  if (studioPlaytestDoc) return (
+    <React.Suspense fallback={<div role="status" className="grid h-screen place-items-center">Launching Wrench player…</div>}>
+      <PlayerApp
+        initialProject={studioPlaytestDoc}
+        isPlaytest
+        onExit={() => setStudioPlaytestDoc(null)}
+      />
+    </React.Suspense>
+  );
 
   if (playtesting) return (
     <React.Suspense fallback={<div role="status" className="grid h-screen place-items-center">Preparing the arena…</div>}>
@@ -117,24 +131,39 @@ function AppWorkspace() {
         <div className="dojo-mode-switch flex items-center gap-1 rounded-lg border p-1">
           <GameButton
             id="dojo-mode-forge"
+            layoutGroup="dojo-mode-switch"
             ariaLabel="Character Forge mode"
-            ariaPressed={appMode === 'forge'}
-            onActivate={() => setAppMode('forge')}
-            active={appMode === 'forge'}
+            ariaPressed={appMode === 'forge' && !studioOpen}
+            onActivate={() => { setStudioOpen(false); setAppMode('forge'); }}
+            active={appMode === 'forge' && !studioOpen}
             icon={<User className="h-3.5 w-3.5" />}
-            variant={appMode === 'forge' ? 'primary' : 'ghost'}
+            variant={appMode === 'forge' && !studioOpen ? 'primary' : 'ghost'}
             className="min-h-9 px-3 py-1"
           >
             Character Forge
           </GameButton>
           <GameButton
+            id="dojo-mode-studio"
+            layoutGroup="dojo-mode-switch"
+            ariaLabel="Wrench Studio mode"
+            ariaPressed={studioOpen}
+            onActivate={() => setStudioOpen(true)}
+            active={studioOpen}
+            icon={<Sparkles className="h-3.5 w-3.5" />}
+            variant={studioOpen ? 'primary' : 'ghost'}
+            className="min-h-9 px-3 py-1"
+          >
+            Wrench Studio
+          </GameButton>
+          <GameButton
             id="dojo-mode-assets"
+            layoutGroup="dojo-mode-switch"
             ariaLabel="Asset Manager mode"
-            ariaPressed={appMode === 'assets'}
-            onActivate={() => setAppMode('assets')}
-            active={appMode === 'assets'}
+            ariaPressed={appMode === 'assets' && !studioOpen}
+            onActivate={() => { setStudioOpen(false); setAppMode('assets'); }}
+            active={appMode === 'assets' && !studioOpen}
             icon={<Wrench className="h-3.5 w-3.5" />}
-            variant={appMode === 'assets' ? 'primary' : 'ghost'}
+            variant={appMode === 'assets' && !studioOpen ? 'primary' : 'ghost'}
             className="min-h-9 px-3 py-1"
           >
             Asset Manager
@@ -204,7 +233,17 @@ function AppWorkspace() {
       </header>
 
       {/* Main Content */}
-      {appMode === 'assets' ? (
+      {studioOpen ? (
+        <div className="dojo-workspace min-h-0 flex-1">
+          <React.Suspense fallback={<div role="status" className="grid h-full place-items-center">Opening Wrench Studio…</div>}>
+            <WrenchStudio
+              activeCharacterProject={project}
+              onOpenCharacterForge={() => { setStudioOpen(false); setAppMode('forge'); }}
+              onPlaytest={(doc) => setStudioPlaytestDoc(doc)}
+            />
+          </React.Suspense>
+        </div>
+      ) : appMode === 'assets' ? (
         <div className="dojo-workspace min-h-0 flex-1">
           <AssetManagerView />
         </div>

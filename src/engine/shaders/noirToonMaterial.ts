@@ -333,9 +333,10 @@ const OUTLINE_FRAG_SHADER = /* glsl */ `
   uniform vec3 uOutlineColor;
   uniform vec3 uOutlineTintColor;
   uniform float uOutlineTintMix;
+  uniform float uOpacity;
   void main() {
     vec3 finalOutline = mix(uOutlineColor, uOutlineTintColor, clamp(uOutlineTintMix, 0.0, 1.0));
-    gl_FragColor = vec4(finalOutline, 1.0);
+    gl_FragColor = vec4(finalOutline, uOpacity);
   }
 `;
 
@@ -362,6 +363,7 @@ const FRAG_SHADER = /* glsl */ `
   #endif
   uniform float uToonBands;
   uniform float uEmissive;
+  uniform float uOpacity;
   uniform float uClayMode;
   uniform float uPainterlyMode;
   uniform vec3 uLightDir;
@@ -529,7 +531,7 @@ const FRAG_SHADER = /* glsl */ `
         finalColor = vec3(0.42, 0.44, 0.48) * (keyLight + hemiLight);
       }
     #endif
-    gl_FragColor = vec4(finalColor, 1.0);
+    gl_FragColor = vec4(finalColor, uOpacity);
     #ifdef WRENCH_STUDY_OUTPUT
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -556,6 +558,7 @@ function makeToonShader(
       uRimIntensity: { value: cfg.rimIntensity },
       uToonBands: { value: cfg.toonBands },
       uEmissive: { value: emissive },
+      uOpacity: { value: 1.0 },
       uClayMode: { value: 0.0 },
       uPainterlyMode: { value: cfg.preset === 'painterly_anime' ? 1.0 : 0.0 },
       uPs1Snap: { value: cfg.ps1Snap },
@@ -592,6 +595,7 @@ function makeOutlineShader(
       uOutlineRoleScale: { value: roleScale },
       uOutlineTintColor: { value: new THREE.Color(tintColorHex) },
       uOutlineTintMix: { value: tintMixScale * selectiveOutlines },
+      uOpacity: { value: 1.0 },
     },
   });
 }

@@ -39,6 +39,7 @@ export interface ThirdPersonCameraConfig {
   pointerPitchSpeed: number;
   wheelZoomSpeed: number;
   gamepadOrbitSpeed: number;
+  shoulderOffset?: number;
 }
 
 export const ISOMETRIC_CAMERA_OFFSET: Readonly<Vec3Like> = { x: 6, y: 7, z: 7 };
@@ -46,21 +47,67 @@ export const ISOMETRIC_VIEW_HEIGHT = 4.5;
 export const ISOMETRIC_TARGET_HEIGHT = 0.95;
 
 export const THIRD_PERSON_CONFIG: Readonly<ThirdPersonCameraConfig> = {
-  fov: 42,
+  fov: 52,
   near: 0.1,
   far: 80,
-  defaultPitch: 0.28,
+  defaultPitch: 0.22,
   minPitch: 0.06,
   maxPitch: 1.05,
-  defaultDistance: 3.9,
-  minDistance: 2.5,
+  defaultDistance: 4.15,
+  minDistance: 2.6,
   maxDistance: 6.0,
-  targetHeight: 0.95,
+  targetHeight: 1.32,
   pointerYawSpeed: 0.0065,
   pointerPitchSpeed: 0.005,
   wheelZoomSpeed: 0.0025,
   gamepadOrbitSpeed: 1.9,
+  shoulderOffset: 0.58,
 };
+
+export interface CameraProfile {
+  id: 'exploration' | 'combat' | 'close';
+  fov: number;
+  distance: number;
+  pitch: number;
+  targetHeight: number;
+}
+
+export const CAMERA_PROFILES: Record<CameraProfile['id'], Readonly<CameraProfile>> = {
+  exploration: {
+    id: 'exploration',
+    fov: 46,
+    distance: 4.4,
+    pitch: 0.28,
+    targetHeight: 0.95,
+  },
+  combat: {
+    id: 'combat',
+    fov: 48,
+    distance: 4.9,
+    pitch: 0.34,
+    targetHeight: 0.98,
+  },
+  close: {
+    id: 'close',
+    fov: 44,
+    distance: 3.1,
+    pitch: 0.2,
+    targetHeight: 1.15,
+  },
+};
+
+/**
+ * Computes a safe camera distance that frames an actor of `actorHeight` inside
+ * a vertical field of view `fovDeg` with the given safety `margin`.
+ */
+export function computeSafeCameraDistance(
+  actorHeight: number,
+  fovDeg: number,
+  margin = 1.28,
+): number {
+  const halfFovRad = (fovDeg * Math.PI) / 360;
+  return (actorHeight * 0.5 * margin) / Math.max(1e-4, Math.tan(halfFovRad));
+}
 
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -111,10 +158,13 @@ export function computeThirdPersonCameraPose(
   orbit: Readonly<ThirdPersonOrbitState>,
   config: Readonly<ThirdPersonCameraConfig> = THIRD_PERSON_CONFIG,
 ): { position: Vec3Like; lookAt: Vec3Like } {
+  const shoulderOffset = config.shoulderOffset ?? 0;
+  const rightX = Math.cos(orbit.yaw) * shoulderOffset;
+  const rightZ = -Math.sin(orbit.yaw) * shoulderOffset;
   const lookAt: Vec3Like = {
-    x: target.x,
+    x: target.x + rightX,
     y: target.y + config.targetHeight,
-    z: target.z,
+    z: target.z + rightZ,
   };
   const horizontalDistance = orbit.distance * Math.cos(orbit.pitch);
   const verticalOffset = orbit.distance * Math.sin(orbit.pitch);
@@ -124,6 +174,86 @@ export function computeThirdPersonCameraPose(
     z: lookAt.z + Math.cos(orbit.yaw) * horizontalDistance,
   };
   return { position, lookAt };
+}
+
+export interface CameraSpringState {
+  position: Vec3Like;
+  positionVelocity: Vec3Like;
+  lookAt: Vec3Like;
+  lookAtVelocity: Vec3Like;
+}
+
+export function createCameraSpringState(
+  pos: Readonly<Vec3Like>,
+  lookAt: Readonly<Vec3Like>,
+): CameraSpringState {
+  return {
+    position: { ...pos },
+    positionVelocity: { x: 0, y: 0, z: 0 },
+    lookAt: { ...lookAt },
+    lookAtVelocity: { x: 0, y: 0, z: 0 },
+  };
+}
+
+function smoothDampAxis(
+  current: number,
+  target: number,
+  velocity: number,
+  smoothTime: number,
+  dt: number,
+): { value: number; velocity: number } {
+  const safeSmooth = Math.max(1e-4, smoothTime);
+  const omega = 2 / safeSmooth;
+  const x = omega * dt;
+  const exp = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+  const change = current - target;
+  const temp = (velocity + omega * change) * dt;
+  const newVelocity = (velocity - omega * temp) * exp;
+  const output = target + (change + temp) * exp;
+  return { value: output, velocity: newVelocity };
+}
+
+/**
+ * Advances a critically damped spring camera state (Simon Green / Game Programming Gems 4)
+ * toward `targetPos` and `targetLookAt`, returning smoothed `{ position, lookAt }`.
+ */
+export function stepCameraSpring(
+  state: CameraSpringState,
+  targetPos: Readonly<Vec3Like>,
+  targetLookAt: Readonly<Vec3Like>,
+  smoothTime: number,
+  dt: number,
+): { position: Vec3Like; lookAt: Vec3Like } {
+  if (!Number.isFinite(dt) || dt <= 0) {
+    return { position: { ...state.position }, lookAt: { ...state.lookAt } };
+  }
+
+  const px = smoothDampAxis(state.position.x, targetPos.x, state.positionVelocity.x, smoothTime, dt);
+  const py = smoothDampAxis(state.position.y, targetPos.y, state.positionVelocity.y, smoothTime, dt);
+  const pz = smoothDampAxis(state.position.z, targetPos.z, state.positionVelocity.z, smoothTime, dt);
+
+  state.position.x = px.value;
+  state.position.y = py.value;
+  state.position.z = pz.value;
+  state.positionVelocity.x = px.velocity;
+  state.positionVelocity.y = py.velocity;
+  state.positionVelocity.z = pz.velocity;
+
+  const lx = smoothDampAxis(state.lookAt.x, targetLookAt.x, state.lookAtVelocity.x, smoothTime, dt);
+  const ly = smoothDampAxis(state.lookAt.y, targetLookAt.y, state.lookAtVelocity.y, smoothTime, dt);
+  const lz = smoothDampAxis(state.lookAt.z, targetLookAt.z, state.lookAtVelocity.z, smoothTime, dt);
+
+  state.lookAt.x = lx.value;
+  state.lookAt.y = ly.value;
+  state.lookAt.z = lz.value;
+  state.lookAtVelocity.x = lx.velocity;
+  state.lookAtVelocity.y = ly.velocity;
+  state.lookAtVelocity.z = lz.velocity;
+
+  return {
+    position: { ...state.position },
+    lookAt: { ...state.lookAt },
+  };
 }
 
 /**
@@ -163,8 +293,9 @@ export function computeCameraRelativeTravel(
 }
 
 /**
- * Pulls a third-person camera forward along its lookAt->position ray whenever
- * a foreground obstacle sphere intersects the camera line of sight.
+ * Lifts camera pitch over low foreground obstacles when possible, or pulls the
+ * camera forward along its lookAt->position ray without crushing below
+ * `minDistance` (defaults to `THIRD_PERSON_CONFIG.minDistance`) unless explicitly overridden.
  */
 export function resolveThirdPersonCameraObstruction(
   pose: { position: Readonly<Vec3Like>; lookAt: Readonly<Vec3Like> },
@@ -172,7 +303,7 @@ export function resolveThirdPersonCameraObstruction(
   options: { clearance?: number; minDistance?: number } = {},
 ): { position: Vec3Like; lookAt: Vec3Like; obstructed: boolean } {
   const clearance = options.clearance ?? 0.32;
-  const minDistance = options.minDistance ?? 1.2;
+  const minDistance = options.minDistance ?? THIRD_PERSON_CONFIG.minDistance;
   const dx = pose.position.x - pose.lookAt.x;
   const dy = pose.position.y - pose.lookAt.y;
   const dz = pose.position.z - pose.lookAt.z;
@@ -181,45 +312,69 @@ export function resolveThirdPersonCameraObstruction(
     return { position: { ...pose.position }, lookAt: { ...pose.lookAt }, obstructed: false };
   }
 
-  const dirX = dx / fullDist;
-  const dirY = dy / fullDist;
-  const dirZ = dz / fullDist;
-
-  let clampedDist = fullDist;
-  let obstructed = false;
-
-  for (const obs of obstacles) {
-    const ocX = pose.lookAt.x - obs.x;
-    const ocY = pose.lookAt.y - obs.y;
-    const ocZ = pose.lookAt.z - obs.z;
-    const expandedR = obs.radius + clearance;
-    const b = ocX * dirX + ocY * dirY + ocZ * dirZ;
-    const c = ocX * ocX + ocY * ocY + ocZ * ocZ - expandedR * expandedR;
-    const disc = b * b - c;
-    if (disc < 0) continue;
-
-    const sqrtDisc = Math.sqrt(disc);
-    const tEnter = -b - sqrtDisc;
-    const tExit = -b + sqrtDisc;
-    // Ignore obstacles wholly behind lookAt or beyond the camera position
-    if (tExit <= 0 || tEnter >= fullDist) continue;
-
-    const safeDist = Math.max(minDistance, tEnter);
-    if (safeDist < clampedDist) {
-      clampedDist = safeDist;
-      obstructed = true;
+  const findHit = (candX: number, candY: number, candZ: number) => {
+    const cdx = candX - pose.lookAt.x;
+    const cdy = candY - pose.lookAt.y;
+    const cdz = candZ - pose.lookAt.z;
+    const dist = Math.hypot(cdx, cdy, cdz);
+    if (dist <= 1e-5) return { hit: false, clampedDist: dist };
+    const dirX = cdx / dist;
+    const dirY = cdy / dist;
+    const dirZ = cdz / dist;
+    let clamped = dist;
+    let hit = false;
+    for (const obs of obstacles) {
+      const ocX = pose.lookAt.x - obs.x;
+      const ocY = pose.lookAt.y - obs.y;
+      const ocZ = pose.lookAt.z - obs.z;
+      const expandedR = obs.radius + clearance;
+      const b = ocX * dirX + ocY * dirY + ocZ * dirZ;
+      const c = ocX * ocX + ocY * ocY + ocZ * ocZ - expandedR * expandedR;
+      const disc = b * b - c;
+      if (disc < 0) continue;
+      const sqrtDisc = Math.sqrt(disc);
+      const tEnter = -b - sqrtDisc;
+      const tExit = -b + sqrtDisc;
+      if (tExit <= 0 || tEnter >= dist) continue;
+      const safeDist = Math.max(minDistance, tEnter);
+      if (safeDist < clamped) {
+        clamped = safeDist;
+        hit = true;
+      }
     }
-  }
+    return { hit, clampedDist: clamped, dirX, dirY, dirZ };
+  };
 
-  if (!obstructed) {
+  const initial = findHit(pose.position.x, pose.position.y, pose.position.z);
+  if (!initial.hit) {
     return { position: { ...pose.position }, lookAt: { ...pose.lookAt }, obstructed: false };
   }
 
+  // Try lifting pitch over low foreground obstacles while preserving full distance
+  const basePitch = Math.asin(clamp(dy / fullDist, -1, 1));
+  const yaw = Math.atan2(dx, dz);
+  for (const lift of [0.18, 0.35, 0.55, 0.78]) {
+    const liftedPitch = clamp(basePitch + lift, THIRD_PERSON_CONFIG.minPitch, THIRD_PERSON_CONFIG.maxPitch);
+    if (liftedPitch <= basePitch + 1e-3) continue;
+    const hDist = fullDist * Math.cos(liftedPitch);
+    const candX = pose.lookAt.x + Math.sin(yaw) * hDist;
+    const candY = pose.lookAt.y + fullDist * Math.sin(liftedPitch);
+    const candZ = pose.lookAt.z + Math.cos(yaw) * hDist;
+    if (!findHit(candX, candY, candZ).hit) {
+      return {
+        position: { x: candX, y: candY, z: candZ },
+        lookAt: { ...pose.lookAt },
+        obstructed: true,
+      };
+    }
+  }
+
+  const finalDist = Math.max(minDistance, initial.clampedDist);
   return {
     position: {
-      x: pose.lookAt.x + dirX * clampedDist,
-      y: pose.lookAt.y + dirY * clampedDist,
-      z: pose.lookAt.z + dirZ * clampedDist,
+      x: pose.lookAt.x + (initial.dirX ?? dx / fullDist) * finalDist,
+      y: pose.lookAt.y + (initial.dirY ?? dy / fullDist) * finalDist,
+      z: pose.lookAt.z + (initial.dirZ ?? dz / fullDist) * finalDist,
     },
     lookAt: { ...pose.lookAt },
     obstructed: true,

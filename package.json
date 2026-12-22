@@ -14,8 +14,11 @@
   ],
   "scripts": {
     "dev": "vite",
+    "dev:player": "vite --config vite.player.config.ts",
     "build": "tsc -b && vite build",
     "build:runtime": "vite build --mode runtime && tsc -p tsconfig.runtime.json",
+    "build:player": "node scripts/build-player.mjs",
+    "verify:player": "node scripts/verify-procedural-gate.mjs dist-player",
     "preview": "vite preview",
     "test": "vitest run",
     "mcp:doll": "node scripts/doll-mcp.mjs",

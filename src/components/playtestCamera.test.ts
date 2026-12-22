@@ -1,15 +1,20 @@
 import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
 import {
+  CAMERA_PROFILES,
   ISOMETRIC_CAMERA_OFFSET,
   THIRD_PERSON_CONFIG,
   behindCharacterYaw,
   computeCameraMovementBasis,
   computeCameraRelativeTravel,
+  computeSafeCameraDistance,
   computeThirdPersonCameraPose,
+  createCameraSpringState,
   createThirdPersonOrbitState,
   normalizeAngle,
   orbitThirdPersonState,
   resolveThirdPersonCameraObstruction,
+  stepCameraSpring,
 } from './playtestCamera';
 
 describe('playtestCamera', () => {
@@ -17,19 +22,23 @@ describe('playtestCamera', () => {
     const orbit = createThirdPersonOrbitState(0);
     const pose = computeThirdPersonCameraPose({ x: 0, y: 0, z: 0 }, orbit);
 
+    const expectedOffset = THIRD_PERSON_CONFIG.shoulderOffset ?? 0;
     expect(orbit.yaw).toBeCloseTo(Math.PI, 6);
-    expect(pose.position.x).toBeCloseTo(0, 5);
+    expect(pose.position.x).toBeCloseTo(-expectedOffset, 5);
     expect(pose.position.z).toBeLessThan(-3);
     expect(pose.position.y).toBeGreaterThan(pose.lookAt.y);
-    expect(pose.lookAt).toEqual({ x: 0, y: THIRD_PERSON_CONFIG.targetHeight, z: 0 });
+    expect(pose.lookAt.x).toBeCloseTo(-expectedOffset, 6);
+    expect(pose.lookAt.y).toBeCloseTo(THIRD_PERSON_CONFIG.targetHeight, 6);
+    expect(pose.lookAt.z).toBeCloseTo(0, 6);
   });
 
   it('frames behind arbitrary character facing angles on reset or mode entry', () => {
     // Character facing +X (rotation.y = PI / 2) => behind is -X (yaw = -PI / 2)
     const orbitEast = createThirdPersonOrbitState(Math.PI / 2);
     const poseEast = computeThirdPersonCameraPose({ x: 2, y: 0, z: -1 }, orbitEast);
+    const expectedOffset = THIRD_PERSON_CONFIG.shoulderOffset ?? 0;
     expect(poseEast.position.x).toBeLessThan(2);
-    expect(poseEast.position.z).toBeCloseTo(-1, 5);
+    expect(poseEast.position.z).toBeCloseTo(-1 + expectedOffset, 5);
 
     // Character facing -Z (rotation.y = PI) => behind is +Z (yaw = 0)
     expect(behindCharacterYaw(Math.PI)).toBeCloseTo(0, 6);
@@ -122,23 +131,122 @@ describe('playtestCamera', () => {
     expect(clear.position.x).toBeCloseTo(pose.position.x, 5);
     expect(clear.position.z).toBeCloseTo(pose.position.z, 5);
 
-    // Foreground rock directly on the camera ray pulls the camera in front of it
+    // Foreground rock directly on the camera ray lifts pitch without crushing below minDistance (2.9)
     const midX = (pose.lookAt.x + pose.position.x) * 0.55;
     const midY = (pose.lookAt.y + pose.position.y) * 0.55;
     const midZ = (pose.lookAt.z + pose.position.z) * 0.55;
     const blocked = resolveThirdPersonCameraObstruction(pose, [{ x: midX, y: midY, z: midZ, radius: 0.5 }]);
     expect(blocked.obstructed).toBe(true);
-    const origDist = Math.hypot(
-      pose.position.x - pose.lookAt.x,
-      pose.position.y - pose.lookAt.y,
-      pose.position.z - pose.lookAt.z,
-    );
     const resolvedDist = Math.hypot(
       blocked.position.x - pose.lookAt.x,
       blocked.position.y - pose.lookAt.y,
       blocked.position.z - pose.lookAt.z,
     );
-    expect(resolvedDist).toBeLessThan(origDist - 0.8);
-    expect(resolvedDist).toBeGreaterThanOrEqual(1.2);
+    expect(resolvedDist).toBeGreaterThanOrEqual(THIRD_PERSON_CONFIG.minDistance);
+    expect(blocked.position.y).toBeGreaterThan(pose.position.y);
+
+    // Explicit minDistance override still pulls in closer if requested
+    const crushed = resolveThirdPersonCameraObstruction(
+      pose,
+      [{ x: midX, y: midY, z: midZ, radius: 2.0 }],
+      { minDistance: 1.2 },
+    );
+    expect(crushed.obstructed).toBe(true);
+    const crushedDist = Math.hypot(
+      crushed.position.x - pose.lookAt.x,
+      crushed.position.y - pose.lookAt.y,
+      crushed.position.z - pose.lookAt.z,
+    );
+    expect(crushedDist).toBeGreaterThanOrEqual(1.2 - 1e-6);
+  });
+
+  it('exposes bumped defaults, CAMERA_PROFILES, and computeSafeCameraDistance', () => {
+    expect(THIRD_PERSON_CONFIG.fov).toBe(52);
+    expect(THIRD_PERSON_CONFIG.defaultPitch).toBe(0.22);
+    expect(THIRD_PERSON_CONFIG.targetHeight).toBe(1.32);
+    expect(THIRD_PERSON_CONFIG.defaultDistance).toBe(4.15);
+    expect(THIRD_PERSON_CONFIG.minDistance).toBe(2.6);
+    expect(THIRD_PERSON_CONFIG.shoulderOffset).toBe(0.58);
+    expect(CAMERA_PROFILES.exploration.distance).toBe(4.4);
+    expect(computeSafeCameraDistance(1.82, 52, 1.28)).toBeGreaterThan(2.3);
+  });
+
+  it('shifts camera and lookAt to camera-right with positive shoulderOffset and stays backward compatible when omitted', () => {
+    const orbit = createThirdPersonOrbitState(0); // yaw = PI, screenRight = (-1, 0)
+    const basis = computeCameraMovementBasis('third-person', orbit.yaw);
+    const centered = computeThirdPersonCameraPose(
+      { x: 0, y: 0, z: 0 },
+      orbit,
+      { ...THIRD_PERSON_CONFIG, shoulderOffset: undefined },
+    );
+    const shifted = computeThirdPersonCameraPose(
+      { x: 0, y: 0, z: 0 },
+      orbit,
+      { ...THIRD_PERSON_CONFIG, shoulderOffset: 0.6 },
+    );
+
+    expect(centered.lookAt.x).toBeCloseTo(0, 5);
+    expect(centered.position.x).toBeCloseTo(0, 5);
+    expect(shifted.lookAt.x - centered.lookAt.x).toBeCloseTo(basis.screenRight.x * 0.6, 5);
+    expect(shifted.lookAt.z - centered.lookAt.z).toBeCloseTo(basis.screenRight.z * 0.6, 5);
+    expect(shifted.position.x - centered.position.x).toBeCloseTo(basis.screenRight.x * 0.6, 5);
+    expect(shifted.position.z - centered.position.z).toBeCloseTo(basis.screenRight.z * 0.6, 5);
+  });
+
+  it('stepCameraSpring converges smoothly without overshoot or NaN at dt=0 and dt=0.1', () => {
+    const startPos = { x: 0, y: 2, z: -4 };
+    const startLook = { x: 0, y: 1.3, z: 0 };
+    const targetPos = { x: 3, y: 2.5, z: -2 };
+    const targetLook = { x: 3, y: 1.3, z: 2 };
+    const state = createCameraSpringState(startPos, startLook);
+
+    const zeroStep = stepCameraSpring(state, targetPos, targetLook, 0.12, 0);
+    expect(zeroStep.position).toEqual(startPos);
+    expect(zeroStep.lookAt).toEqual(startLook);
+
+    let prevX = zeroStep.position.x;
+    for (let i = 0; i < 20; i++) {
+      const next = stepCameraSpring(state, targetPos, targetLook, 0.12, 0.1);
+      expect(Number.isFinite(next.position.x)).toBe(true);
+      expect(Number.isFinite(next.lookAt.z)).toBe(true);
+      expect(next.position.x).toBeGreaterThanOrEqual(prevX);
+      expect(next.position.x).toBeLessThanOrEqual(targetPos.x + 1e-6);
+      prevX = next.position.x;
+    }
+
+    expect(state.position.x).toBeCloseTo(targetPos.x, 3);
+    expect(state.position.y).toBeCloseTo(targetPos.y, 3);
+    expect(state.position.z).toBeCloseTo(targetPos.z, 3);
+    expect(state.lookAt.x).toBeCloseTo(targetLook.x, 3);
+    expect(state.lookAt.z).toBeCloseTo(targetLook.z, 3);
+  });
+
+  it('keeps a 1.82m actor head-to-feet inside NDC [-0.92, 0.92] across a 180deg turn', () => {
+    const camera = new THREE.PerspectiveCamera(
+      THIRD_PERSON_CONFIG.fov,
+      16 / 9,
+      THIRD_PERSON_CONFIG.near,
+      THIRD_PERSON_CONFIG.far,
+    );
+    const baseOrbit = createThirdPersonOrbitState(0);
+    const feet = new THREE.Vector3(0, 0, 0);
+    const head = new THREE.Vector3(0, 1.82, 0);
+
+    for (let step = 0; step <= 8; step++) {
+      const yawDelta = (step / 8) * Math.PI;
+      const orbit = orbitThirdPersonState(baseOrbit, yawDelta, 0, 0);
+      const pose = computeThirdPersonCameraPose({ x: 0, y: 0, z: 0 }, orbit);
+      camera.position.set(pose.position.x, pose.position.y, pose.position.z);
+      camera.lookAt(pose.lookAt.x, pose.lookAt.y, pose.lookAt.z);
+      camera.updateMatrixWorld(true);
+
+      const ndcFeet = feet.clone().project(camera);
+      const ndcHead = head.clone().project(camera);
+
+      expect(ndcFeet.y).toBeGreaterThanOrEqual(-0.92);
+      expect(ndcFeet.y).toBeLessThanOrEqual(0.92);
+      expect(ndcHead.y).toBeGreaterThanOrEqual(-0.92);
+      expect(ndcHead.y).toBeLessThanOrEqual(0.92);
+    }
   });
 });
