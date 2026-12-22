@@ -100,17 +100,17 @@ export const DEFAULT_ACTION_MOVES: Record<MoveId, FighterMoveDef> = {
   dodge: {
     id: 'dodge',
     startupTicks: 1,
-    activeTicks: 5,
-    recoveryTicks: 3,
+    activeTicks: 6,
+    recoveryTicks: 2,
     damage: 0,
     chipDamage: 0,
     range: 0,
     knockback: 0,
     hitstopTicks: 0,
-    staminaCost: 16,
-    iframeStartTick: 1,
-    iframeEndTick: 6,
-    lungeSpeed: 11.5,
+    staminaCost: 10,
+    iframeStartTick: 0,
+    iframeEndTick: 7,
+    lungeSpeed: 13.0,
   },
   guard: {
     id: 'guard',
@@ -620,6 +620,18 @@ function updateFighterPreMove(
         fighter.facingZ = toOpp.z;
       }
     }
+    return;
+  }
+
+  // BloodRayne dodge-cancel: allow Shift/dodge to immediately cancel attack recovery or guard
+  if (
+    fighter.id === 'player' &&
+    input.dodge &&
+    fighter.activeMove !== 'dodge' &&
+    fighter.stamina >= DEFAULT_ACTION_MOVES.dodge.staminaCost
+  ) {
+    startMove(fighter, 'dodge', input.moveX ?? 0, input.moveZ ?? 0);
+    fighter.iframeTicks = Math.max(fighter.iframeTicks, 1);
     return;
   }
 

@@ -371,9 +371,18 @@ export function PlayerApp({
               </div>
             </div>
 
-            {/* Notices / Validation Errors */}
+            {/* Notices / Validation Errors (positioned bottom-right so it never overlaps the HP bar) */}
             {(notice || validationError) && (
-              <div className="player-cluster player-hud-interactive">
+              <div
+                className="player-cluster player-hud-interactive"
+                style={{
+                  position: 'fixed',
+                  bottom: 82,
+                  right: 20,
+                  zIndex: 45,
+                  maxWidth: 420,
+                }}
+              >
                 {notice && <div className="player-banner player-banner-notice">{notice}</div>}
                 {validationError && <div className="player-banner">{validationError}</div>}
               </div>
@@ -605,7 +614,7 @@ export function PlayerApp({
                   <div className="player-field-row">
                     <GameToggle
                       label="Translucent Hero"
-                      checked={hud?.translucentHero ?? true}
+                      checked={hud?.translucentHero ?? false}
                       onChange={(checked: boolean) =>
                         gameRef.current?.setTranslucentHero(checked)
                       }

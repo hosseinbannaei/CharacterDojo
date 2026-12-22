@@ -17,6 +17,7 @@ import { createCombatVfx, type CombatVfx } from './combatVfx';
 import type { DamagePopup } from './PlayerCrosshair';
 import { createSoundEngine, type SoundEngine } from '../engine/audio/soundEngine';
 import {
+  type DodgeStyle,
   type PersonalityId,
   PERSONALITY_PROFILES,
   createResponsiveMotionState,
@@ -24,6 +25,7 @@ import {
   type ResponsiveMotionAction,
   type ResponsiveMotionState,
 } from '../engine/motion/responsiveMotion';
+import { probeObstaclesProximity } from '../engine/motion/environmentReactivity';
 import { createNetClient, type NetClient } from '../engine/net/netClient';
 import {
   PROTOCOL_VERSION,
@@ -273,7 +275,7 @@ export function buildInitialHudSnapshot(
     paused: false,
     muted: true,
     reducedMotion: false,
-    translucentHero: true,
+    translucentHero: false,
     playerHp: 100,
     playerMaxHp: 100,
     playerStamina: 100,
@@ -398,7 +400,7 @@ export function createPlayerGame(
   let quality: QualityTier = options.quality ?? 'standard';
   let paused = false;
   let reducedMotion = Boolean(options.reducedMotion);
-  let translucentHero = options.translucentHero ?? true;
+  let translucentHero = options.translucentHero ?? false;
   let disposed = false;
   let ready = false;
   let lastNotification: string | null = null;
@@ -656,12 +658,31 @@ export function createPlayerGame(
   let camShakeTimer = 0;
   let camShakeIntensity = 0;
   let aimingTimer = 0;
+  const HUB_DASH_DURATION = 0.4;
+  const HUB_DASH_SPEED = 13.0;
   let hubVelX = 0;
   let hubVelZ = 0;
+  let hubDashDirX = 0;
+  let hubDashDirZ = 1;
+  let hubDashStyle: DodgeStyle = 'dive';
   let hubDodgeTimer = 0;
+  let combatDodgeStyle: DodgeStyle = 'dive';
+  let airJumpsRemaining = 1;
+  let isFlippingJump = false;
+  let flipJumpTimer = 0;
+  let prevHeroVelX = 0;
+  let prevHeroVelZ = 0;
   let landAnimTimer = 0;
   let heroTurnRate = 0;
   let heroPhysics: CharacterPhysicsState = createCharacterPhysicsState(0);
+
+  function pickDodgeStyle(right: number, back: number): DodgeStyle {
+    if (Math.abs(right) > Math.abs(back) + 0.15) {
+      return right < 0 ? 'cartwheel-left' : 'cartwheel-right';
+    }
+    if (back > 0.2) return 'backflip';
+    return 'dive';
+  }
 
   function fighterToMotionIntent(
     fighter: CombatFighterState,
@@ -773,6 +794,12 @@ export function createPlayerGame(
   let fpsEstimate = 60;
   let hudThrottleTimer = 0;
   let combatAccum = 0;
+  let prevSimPlayerX = 0;
+  let prevSimPlayerZ = 0;
+  let prevSimEnemyX = 0;
+  let prevSimEnemyZ = 0;
+  let simEnemyYaw = 0;
+  let hasSimPrev = false;
   const COMBAT_TICK_HZ = 20;
   const COMBAT_TICK_DT = 1 / COMBAT_TICK_HZ;
 
@@ -815,6 +842,8 @@ export function createPlayerGame(
     enemyWasFlashActive = false;
     lastPlayerActiveMove = null;
     enemyOrbCooldown = 2.6;
+    hasSimPrev = false;
+    combatAccum = 0;
     camSpring = null;
     for (const mesh of chunkMeshes.values()) {
       chunkGroup.remove(mesh);
@@ -969,7 +998,13 @@ export function createPlayerGame(
         maxRounds: 1,
       });
       spawnEnemyActor('sentinel', target.kind);
-      orbit = { yaw: Math.PI + 0.12, pitch: THIRD_PERSON_CONFIG.defaultPitch, distance: THIRD_PERSON_CONFIG.defaultDistance };
+      orbit = { yaw: Math.PI, pitch: THIRD_PERSON_CONFIG.defaultPitch, distance: THIRD_PERSON_CONFIG.defaultDistance };
+      prevSimPlayerX = combatSim.player.x;
+      prevSimPlayerZ = combatSim.player.z;
+      prevSimEnemyX = combatSim.enemy.x;
+      prevSimEnemyZ = combatSim.enemy.z;
+      simEnemyYaw = Math.atan2(combatSim.enemy.facingX, combatSim.enemy.facingZ);
+      hasSimPrev = true;
     } else if (target.kind === 'duel') {
       combatSim = createCombatSim({
         mode: 'duel',
@@ -1247,9 +1282,21 @@ export function createPlayerGame(
           emitSave();
         }
       } else if (combatSim && enemyActor) {
+        if (!hasSimPrev) {
+          prevSimPlayerX = combatSim.player.x;
+          prevSimPlayerZ = combatSim.player.z;
+          prevSimEnemyX = combatSim.enemy.x;
+          prevSimEnemyZ = combatSim.enemy.z;
+          simEnemyYaw = Math.atan2(combatSim.enemy.facingX, combatSim.enemy.facingZ);
+          hasSimPrev = true;
+        }
         combatAccum += dt;
         while (combatAccum >= COMBAT_TICK_DT) {
           combatAccum -= COMBAT_TICK_DT;
+          prevSimPlayerX = combatSim.player.x;
+          prevSimPlayerZ = combatSim.player.z;
+          prevSimEnemyX = combatSim.enemy.x;
+          prevSimEnemyZ = combatSim.enemy.z;
           const prevEvents = combatSim.events.length;
           stepCombatSim(combatSim, {
             moveX: travel.x,
@@ -1320,6 +1367,7 @@ export function createPlayerGame(
               }
             } else if (ev.type === 'dodge') {
               sound.play('dodge');
+              combatVfx.spawnImpactRing(new THREE.Vector3(heroPos.x, heroPos.y + 0.08, heroPos.z), 0x67e8f9);
             } else if (ev.type === 'counter') {
               sound.play('parry');
               camShakeTimer = 0.15;
@@ -1376,21 +1424,44 @@ export function createPlayerGame(
             );
           }
         }
-        heroPos = { x: combatSim.player.x, y: heroPhysics.y, z: combatSim.player.z };
-        enemyActor.rootGroup.position.set(combatSim.enemy.x, 0, combatSim.enemy.z);
-        enemyActor.rootGroup.rotation.y = Math.atan2(combatSim.enemy.facingX, combatSim.enemy.facingZ);
+        const interpAlpha = Math.max(0, Math.min(1, combatAccum / COMBAT_TICK_DT));
+        const renderPX = prevSimPlayerX + (combatSim.player.x - prevSimPlayerX) * interpAlpha;
+        const renderPZ = prevSimPlayerZ + (combatSim.player.z - prevSimPlayerZ) * interpAlpha;
+        const renderEX = prevSimEnemyX + (combatSim.enemy.x - prevSimEnemyX) * interpAlpha;
+        const renderEZ = prevSimEnemyZ + (combatSim.enemy.z - prevSimEnemyZ) * interpAlpha;
+        const targetEnemyYaw = Math.atan2(combatSim.enemy.facingX, combatSim.enemy.facingZ);
+        const eYawDiff = Math.atan2(Math.sin(targetEnemyYaw - simEnemyYaw), Math.cos(targetEnemyYaw - simEnemyYaw));
+        simEnemyYaw += eYawDiff * (1 - Math.exp(-14 * dt));
+        heroPos = { x: renderPX, y: heroPhysics.y, z: renderPZ };
+        enemyActor.rootGroup.position.set(renderEX, 0, renderEZ);
+        enemyActor.rootGroup.rotation.y = simEnemyYaw;
         enemyActor.rootGroup.visible = !combatSim.enemy.defeated;
       } else {
-        // Snappy Hub/exploration movement: crisp accel/decel + dodge dash burst
-        const targetSpeed = input.dodge && hubDodgeTimer <= 0 ? 11.5 : 6.2;
+        // Fixed BloodRayne Hub/exploration movement: sustained acrobatic directional dash burst
         if (input.dodge && hubDodgeTimer <= 0) {
-          hubDodgeTimer = 0.24;
+          hubDodgeTimer = HUB_DASH_DURATION;
+          hubDashStyle = pickDodgeStyle(input.right, input.back);
+          if (moveSpeed > 0.08) {
+            hubDashDirX = travel.x / moveSpeed;
+            hubDashDirZ = travel.z / moveSpeed;
+          } else {
+            // Standing still? Dash cleanly forward along hero facing direction!
+            hubDashDirX = Math.sin(heroYaw);
+            hubDashDirZ = Math.cos(heroYaw);
+          }
           sound.play('dodge');
+          combatVfx.spawnImpactRing(new THREE.Vector3(heroPos.x, heroPos.y + 0.08, heroPos.z), 0x67e8f9);
         }
-        hubDodgeTimer = Math.max(0, hubDodgeTimer - dt);
-        const targetVx = travel.x * targetSpeed;
-        const targetVz = travel.z * targetSpeed;
-        const accelRate = moveSpeed > 0.05 ? 24 : 28;
+        let targetVx = travel.x * 6.2;
+        let targetVz = travel.z * 6.2;
+        if (hubDodgeTimer > 0) {
+          hubDodgeTimer = Math.max(0, hubDodgeTimer - dt);
+          const dashProg = 1 - hubDodgeTimer / HUB_DASH_DURATION;
+          const speedCurve = dashProg < 0.7 ? 1.0 : Math.max(0.35, 1.0 - (dashProg - 0.7) / 0.3 * 0.65);
+          targetVx = hubDashDirX * HUB_DASH_SPEED * speedCurve;
+          targetVz = hubDashDirZ * HUB_DASH_SPEED * speedCurve;
+        }
+        const accelRate = hubDodgeTimer > 0 ? 40 : moveSpeed > 0.05 ? 24 : 28;
         const blend = 1 - Math.exp(-accelRate * dt);
         hubVelX += (targetVx - hubVelX) * blend;
         hubVelZ += (targetVz - hubVelZ) * blend;
@@ -1442,16 +1513,38 @@ export function createPlayerGame(
       const onRoad = (currentZone.kind === 'hub' || currentZone.kind === 'road' || currentZone.kind === 'action') && Math.abs(heroPos.x) <= 1.8;
       const groundHeight = onRoad ? floorSample.height + 0.11 : floorSample.height;
 
-      // Real jump, gravity, and ground collision (coyote time + jump buffer)
+      // Update combat dodge style whenever Shift/dodge is requested
+      if (combatSim && input.dodge) {
+        combatDodgeStyle = pickDodgeStyle(input.right, input.back);
+      }
+
+      // Real BloodRayne parkour jump, gravity, ground collision, and mid-air double-jump front-flip
       if (!raceState) {
-        heroPhysics = stepCharacterPhysics(heroPhysics, dt, groundHeight);
+        heroPhysics = stepCharacterPhysics(heroPhysics, dt, groundHeight, {
+          jumpVelocity: 11.2,
+          gravity: -27.5,
+        });
         heroPos.y = heroPhysics.y;
         if (heroPhysics.justJumped) {
+          airJumpsRemaining = 1;
+          isFlippingJump = false;
+          flipJumpTimer = 0;
           sound.play('dodge');
+          combatVfx.spawnImpactRing(new THREE.Vector3(heroPos.x, heroPos.y + 0.08, heroPos.z), 0xe2e8f0);
+        }
+        if (heroPhysics.isGrounded) {
+          airJumpsRemaining = 1;
+          isFlippingJump = false;
+          flipJumpTimer = 0;
+        } else if (isFlippingJump) {
+          flipJumpTimer += dt;
         }
         if (heroPhysics.landedThisFrame) {
-          landAnimTimer = 0.16;
-          if (heroPhysics.landingImpact > 0.2) sound.play('footstep');
+          landAnimTimer = 0.22;
+          if (heroPhysics.landingImpact > 0.15) {
+            sound.play('footstep');
+            combatVfx.spawnImpactRing(new THREE.Vector3(heroPos.x, groundHeight + 0.06, heroPos.z), 0x94a3b8);
+          }
         }
         if (landAnimTimer > 0) landAnimTimer = Math.max(0, landAnimTimer - dt);
       } else {
@@ -1493,23 +1586,54 @@ export function createPlayerGame(
           })
         : {
             action: (hubDodgeTimer > 0 ? 'dodge' : moveSpeed > 0.7 ? 'run' : moveSpeed > 0.08 ? 'walk' : 'idle') as ResponsiveMotionAction,
-            actionProgress: hubDodgeTimer > 0 ? 1 - hubDodgeTimer / 0.24 : undefined,
+            actionProgress: hubDodgeTimer > 0 ? 1 - hubDodgeTimer / HUB_DASH_DURATION : undefined,
             moveSpeed: Math.hypot(hubVelX, hubVelZ),
             facingYaw: heroYaw,
             lookTarget: heroLookTarget,
           };
+      const isHeroJump = !heroPhysics.isGrounded && heroIntentBase.action !== 'melee' && heroIntentBase.action !== 'dodge';
       const heroIntent = {
         ...heroIntentBase,
         turnRate: heroTurnRate,
-        action: !heroPhysics.isGrounded && heroIntentBase.action !== 'melee' && heroIntentBase.action !== 'dodge'
-          ? ((heroPhysics.vy > 0.5 ? 'jump' : 'fall') as ResponsiveMotionAction)
+        dodgeStyle: combatSim ? combatDodgeStyle : hubDashStyle,
+        jumpFlip: isFlippingJump,
+        action: isHeroJump
+          ? ((isFlippingJump || heroPhysics.vy > 0.4 ? 'jump' : 'fall') as ResponsiveMotionAction)
           : landAnimTimer > 0 && heroIntentBase.action === 'idle'
             ? ('land' as ResponsiveMotionAction)
             : heroIntentBase.action,
-        actionProgress: landAnimTimer > 0 && heroIntentBase.action === 'idle'
-          ? 1 - landAnimTimer / 0.16
-          : heroIntentBase.actionProgress,
+        actionProgress: isHeroJump
+          ? Math.min(1, isFlippingJump ? flipJumpTimer / 0.56 : heroPhysics.airTime / 0.48)
+          : landAnimTimer > 0 && heroIntentBase.action === 'idle'
+            ? 1 - landAnimTimer / 0.22
+            : heroIntentBase.actionProgress,
       };
+
+      // Live Foot Ground IK samples & Mafia 2-style environment proximity / inertial acceleration
+      const curVx = combatSim ? combatSim.player.vx : hubVelX;
+      const curVz = combatSim ? combatSim.player.vz : hubVelZ;
+      const ax = (curVx - prevHeroVelX) / Math.max(0.001, dt);
+      const az = (curVz - prevHeroVelZ) / Math.max(0.001, dt);
+      prevHeroVelX = curVx;
+      prevHeroVelZ = curVz;
+      const sinY = Math.sin(heroYaw);
+      const cosY = Math.cos(heroYaw);
+      const forwardAccel = ax * sinY + az * cosY;
+      const lateralAccel = ax * cosY - az * sinY;
+      const footSideX = cosY * 0.16;
+      const footSideZ = -sinY * 0.16;
+      const leftSample = sampleFloor(heroPos.x + footSideX, heroPos.z + footSideZ);
+      const rightSample = sampleFloor(heroPos.x - footSideX, heroPos.z - footSideZ);
+      const nearbyObstacles: Array<{ x: number; z: number; radius: number }> = [];
+      if (combatSim && !combatSim.enemy.defeated) {
+        nearbyObstacles.push({ x: combatSim.enemy.x, z: combatSim.enemy.z, radius: 0.45 });
+      }
+      if (currentZone) {
+        for (const npc of currentZone.npcs) {
+          nearbyObstacles.push({ x: npc.position.x, z: npc.position.z, radius: 0.42 });
+        }
+      }
+      const wallProbe = probeObstaclesProximity(heroPos.x, heroPos.z, heroYaw, nearbyObstacles);
 
       heroActor.actor.update(heroAnimDt);
       evaluateResponsiveMotion(
@@ -1519,6 +1643,13 @@ export function createPlayerGame(
         {
           floorHeight: heroPos.y,
           floorNormal: floorSample.normal,
+          leftFoot: { height: onRoad ? leftSample.height + 0.11 : leftSample.height, normal: leftSample.normal },
+          rightFoot: { height: onRoad ? rightSample.height + 0.11 : rightSample.height, normal: rightSample.normal },
+          leftWallDist: wallProbe.leftWallDist,
+          rightWallDist: wallProbe.rightWallDist,
+          frontWallDist: wallProbe.frontWallDist,
+          forwardAccel,
+          lateralAccel,
           actorHeight: 1.82,
           worldPos: heroPos,
         },
@@ -1530,11 +1661,14 @@ export function createPlayerGame(
 
       // Update REAL procedural enemy/opponent actor synced to combatSim (including telegraph pose!)
       if (combatSim && enemyActor && enemyActor.rootGroup.visible) {
-        const eFloor = sampleFloor(combatSim.enemy.x, combatSim.enemy.z);
-        const eOnRoad = currentZone.kind === 'action' && Math.abs(combatSim.enemy.x) <= 1.8;
+        const eInterp = Math.max(0, Math.min(1, combatAccum / COMBAT_TICK_DT));
+        const eRenderX = prevSimEnemyX + (combatSim.enemy.x - prevSimEnemyX) * eInterp;
+        const eRenderZ = prevSimEnemyZ + (combatSim.enemy.z - prevSimEnemyZ) * eInterp;
+        const eFloor = sampleFloor(eRenderX, eRenderZ);
+        const eOnRoad = currentZone.kind === 'action' && Math.abs(eRenderX) <= 1.8;
         const eY = eOnRoad ? eFloor.height + 0.11 : eFloor.height;
-        const eYaw = Math.atan2(combatSim.enemy.facingX, combatSim.enemy.facingZ);
-        enemyActor.rootGroup.position.set(combatSim.enemy.x, eY, combatSim.enemy.z);
+        const eYaw = simEnemyYaw;
+        enemyActor.rootGroup.position.set(eRenderX, eY, eRenderZ);
         enemyActor.rootGroup.rotation.y = eYaw;
         const eIntent = fighterToMotionIntent(
           combatSim.enemy,
@@ -1614,7 +1748,12 @@ export function createPlayerGame(
         camSpring = createCameraSpringState(pose.position, pose.lookAt);
       }
       const smoothed = stepCameraSpring(camSpring, pose.position, pose.lookAt, 0.08, dt);
-      camera.position.set(smoothed.position.x + shakeX, smoothed.position.y + shakeY, smoothed.position.z);
+      const camGround = sampleFloor(smoothed.position.x, smoothed.position.z).height + 0.35;
+      camera.position.set(
+        smoothed.position.x + shakeX,
+        Math.max(camGround, smoothed.position.y + shakeY),
+        smoothed.position.z,
+      );
       camera.lookAt(smoothed.lookAt.x, smoothed.lookAt.y, smoothed.lookAt.z);
     }
 
@@ -1648,6 +1787,14 @@ export function createPlayerGame(
     if (e.code === 'Space') {
       if (raceState) {
         // Space acts as handbrake in racing mode
+      } else if (!heroPhysics.isGrounded && airJumpsRemaining > 0) {
+        // BloodRayne mid-air parkour double-jump front-flip!
+        airJumpsRemaining -= 1;
+        isFlippingJump = true;
+        flipJumpTimer = 0;
+        heroPhysics = { ...heroPhysics, vy: 10.6, coyoteTimer: 0 };
+        sound.play('dodge');
+        combatVfx.spawnImpactRing(new THREE.Vector3(heroPos.x, heroPos.y + 0.12, heroPos.z), 0x67e8f9);
       } else {
         heroPhysics = requestJump(heroPhysics);
       }
@@ -1839,6 +1986,8 @@ export function createPlayerGame(
     },
     resetCurrentZone(): void {
       if (combatSim) resetCombatSim(combatSim);
+      hasSimPrev = false;
+      combatAccum = 0;
       if (raceState) raceState = resetRaceState(raceState);
       if (currentZone) {
         const spawn = currentZone.spawns[0]?.position ?? { x: 0, y: 0, z: 0 };

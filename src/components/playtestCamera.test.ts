@@ -160,15 +160,25 @@ describe('playtestCamera', () => {
     expect(crushedDist).toBeGreaterThanOrEqual(1.2 - 1e-6);
   });
 
-  it('exposes bumped defaults, CAMERA_PROFILES, and computeSafeCameraDistance', () => {
-    expect(THIRD_PERSON_CONFIG.fov).toBe(52);
-    expect(THIRD_PERSON_CONFIG.defaultPitch).toBe(0.22);
-    expect(THIRD_PERSON_CONFIG.targetHeight).toBe(1.32);
-    expect(THIRD_PERSON_CONFIG.defaultDistance).toBe(4.15);
+  it('exposes BloodRayne 1 centered elevated chase defaults with free vertical look', () => {
+    expect(THIRD_PERSON_CONFIG.fov).toBe(54);
+    expect(THIRD_PERSON_CONFIG.defaultPitch).toBe(0.24);
+    expect(THIRD_PERSON_CONFIG.minPitch).toBeLessThan(-0.5);
+    expect(THIRD_PERSON_CONFIG.maxPitch).toBeGreaterThan(1.0);
+    expect(THIRD_PERSON_CONFIG.targetHeight).toBe(1.62);
+    expect(THIRD_PERSON_CONFIG.defaultDistance).toBe(5.0);
     expect(THIRD_PERSON_CONFIG.minDistance).toBe(2.6);
-    expect(THIRD_PERSON_CONFIG.shoulderOffset).toBe(0.58);
+    expect(THIRD_PERSON_CONFIG.shoulderOffset).toBe(0);
     expect(CAMERA_PROFILES.exploration.distance).toBe(4.4);
-    expect(computeSafeCameraDistance(1.82, 52, 1.28)).toBeGreaterThan(2.3);
+    expect(computeSafeCameraDistance(1.82, 54, 1.28)).toBeGreaterThan(2.2);
+
+    // Tilting upward (negative pitch) tilts lookAt above target while keeping camera safely above ground
+    const lookingUp = computeThirdPersonCameraPose(
+      { x: 0, y: 0, z: 0 },
+      { yaw: Math.PI, pitch: THIRD_PERSON_CONFIG.minPitch, distance: 5.0 },
+    );
+    expect(lookingUp.position.y).toBeGreaterThanOrEqual(0.55);
+    expect(lookingUp.lookAt.y).toBeGreaterThan(lookingUp.position.y);
   });
 
   it('shifts camera and lookAt to camera-right with positive shoulderOffset and stays backward compatible when omitted', () => {

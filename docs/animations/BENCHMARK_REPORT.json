@@ -1,0 +1,3828 @@
+{
+  "sourceDataset": "CMU Graphics Lab Motion Capture Database (una-dinosauria/cmu-mocap BVH)",
+  "method": "Orthonormal-style DCT-II cosine harmonic synthesis (adaptive K in {10,14,18,22,28}) on peak 3.6s action windows; zero shipped BVH keyframes",
+  "summary": {
+    "totalClips": 136,
+    "failedClips": 0,
+    "meanRmseDeg": 2.062,
+    "medianRmseDeg": 1.966,
+    "p95RmseDeg": 3.849,
+    "meanMaeDeg": 1.154,
+    "meanPearsonR": 0.9673,
+    "minPearsonR": 0.8342,
+    "meanHipYRmseCm": 1.446,
+    "meanPeakVelRatio": 0.385,
+    "pctPearsonAbove095": 84.6,
+    "pctPearsonAbove098": 27.9
+  },
+  "clips": [
+    {
+      "id": "cmu_105_16_limp",
+      "cmuId": "105_16",
+      "category": "locomotion_walk",
+      "description": "Limp",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 1893,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 1.245,
+        "maeDeg": 0.922,
+        "pearsonR": 0.9784,
+        "peakVelRatio": 0.667,
+        "peakAngVelDegS": 220.1,
+        "hipYRangeCm": 4.1,
+        "hipYRmseCm": 0.488,
+        "loopSeamDeg": 13.71,
+        "rootAvgSpeedMs": 0.386,
+        "rootPeakSpeedMs": 1.386,
+        "activeBones": 14,
+        "harmonics": 22,
+        "windowFrames": [
+          793,
+          1225
+        ]
+      }
+    },
+    {
+      "id": "cmu_111_34_walk",
+      "cmuId": "111_34",
+      "category": "locomotion_walk",
+      "description": "Walk",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 1838,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 1.44,
+        "maeDeg": 0.654,
+        "pearsonR": 0.9509,
+        "peakVelRatio": 0.305,
+        "peakAngVelDegS": 542.5,
+        "hipYRangeCm": 2.52,
+        "hipYRmseCm": 0.221,
+        "loopSeamDeg": 16.61,
+        "rootAvgSpeedMs": 0.633,
+        "rootPeakSpeedMs": 1.073,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_111_35_walk",
+      "cmuId": "111_35",
+      "category": "locomotion_walk",
+      "description": "Walk",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 1504,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 1.713,
+        "maeDeg": 0.75,
+        "pearsonR": 0.9496,
+        "peakVelRatio": 0.254,
+        "peakAngVelDegS": 613.2,
+        "hipYRangeCm": 3.42,
+        "hipYRmseCm": 0.241,
+        "loopSeamDeg": 13.75,
+        "rootAvgSpeedMs": 0.769,
+        "rootPeakSpeedMs": 1.117,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_113_25_walk",
+      "cmuId": "113_25",
+      "category": "locomotion_walk",
+      "description": "Walk",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 690,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 1.767,
+        "maeDeg": 0.8,
+        "pearsonR": 0.9376,
+        "peakVelRatio": 0.277,
+        "peakAngVelDegS": 607.6,
+        "hipYRangeCm": 5.48,
+        "hipYRmseCm": 0.223,
+        "loopSeamDeg": 13.57,
+        "rootAvgSpeedMs": 0.868,
+        "rootPeakSpeedMs": 1.435,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_114_13_walk",
+      "cmuId": "114_13",
+      "category": "locomotion_walk",
+      "description": "Walk",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 3133,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 2.169,
+        "maeDeg": 0.96,
+        "pearsonR": 0.9246,
+        "peakVelRatio": 0.233,
+        "peakAngVelDegS": 738.9,
+        "hipYRangeCm": 3.73,
+        "hipYRmseCm": 0.307,
+        "loopSeamDeg": 13.59,
+        "rootAvgSpeedMs": 0.855,
+        "rootPeakSpeedMs": 1.083,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_114_14_walk",
+      "cmuId": "114_14",
+      "category": "locomotion_walk",
+      "description": "Walk",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 5855,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 1.227,
+        "maeDeg": 0.825,
+        "pearsonR": 0.98,
+        "peakVelRatio": 0.413,
+        "peakAngVelDegS": 233.8,
+        "hipYRangeCm": 3.19,
+        "hipYRmseCm": 0.292,
+        "loopSeamDeg": 16.48,
+        "rootAvgSpeedMs": 0.568,
+        "rootPeakSpeedMs": 0.925,
+        "activeBones": 14,
+        "harmonics": 18,
+        "windowFrames": [
+          4937,
+          5369
+        ]
+      }
+    },
+    {
+      "id": "cmu_114_15_walk",
+      "cmuId": "114_15",
+      "category": "locomotion_walk",
+      "description": "Walk",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 1385,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 1.196,
+        "maeDeg": 0.837,
+        "pearsonR": 0.9833,
+        "peakVelRatio": 0.565,
+        "peakAngVelDegS": 222.3,
+        "hipYRangeCm": 3.52,
+        "hipYRmseCm": 0.288,
+        "loopSeamDeg": 22.93,
+        "rootAvgSpeedMs": 0.566,
+        "rootPeakSpeedMs": 0.873,
+        "activeBones": 14,
+        "harmonics": 18,
+        "windowFrames": [
+          758,
+          1190
+        ]
+      }
+    },
+    {
+      "id": "cmu_120_20_walk",
+      "cmuId": "120_20",
+      "category": "locomotion_walk",
+      "description": "Walk",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 10736,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 0.918,
+        "maeDeg": 0.362,
+        "pearsonR": 0.9402,
+        "peakVelRatio": 0.272,
+        "peakAngVelDegS": 341.1,
+        "hipYRangeCm": 1.86,
+        "hipYRmseCm": 0.111,
+        "loopSeamDeg": 7.48,
+        "rootAvgSpeedMs": 0.215,
+        "rootPeakSpeedMs": 0.869,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_133_21_walk",
+      "cmuId": "133_21",
+      "category": "locomotion_walk",
+      "description": "Walk",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 787,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 1.486,
+        "maeDeg": 0.671,
+        "pearsonR": 0.9396,
+        "peakVelRatio": 0.341,
+        "peakAngVelDegS": 512.7,
+        "hipYRangeCm": 4.32,
+        "hipYRmseCm": 0.438,
+        "loopSeamDeg": 12.51,
+        "rootAvgSpeedMs": 0.494,
+        "rootPeakSpeedMs": 1.722,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_133_22_walk",
+      "cmuId": "133_22",
+      "category": "locomotion_walk",
+      "description": "Walk",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 760,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 1.747,
+        "maeDeg": 0.919,
+        "pearsonR": 0.963,
+        "peakVelRatio": 0.36,
+        "peakAngVelDegS": 617.1,
+        "hipYRangeCm": 5.39,
+        "hipYRmseCm": 0.624,
+        "loopSeamDeg": 32.0,
+        "rootAvgSpeedMs": 0.711,
+        "rootPeakSpeedMs": 1.731,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_133_23_walk",
+      "cmuId": "133_23",
+      "category": "locomotion_walk",
+      "description": "Walk",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 849,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 1.866,
+        "maeDeg": 0.98,
+        "pearsonR": 0.9534,
+        "peakVelRatio": 0.303,
+        "peakAngVelDegS": 608.7,
+        "hipYRangeCm": 5.31,
+        "hipYRmseCm": 0.639,
+        "loopSeamDeg": 21.23,
+        "rootAvgSpeedMs": 0.692,
+        "rootPeakSpeedMs": 1.596,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_141_19_walk",
+      "cmuId": "141_19",
+      "category": "locomotion_walk",
+      "description": "Walk",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 1194,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 3.017,
+        "maeDeg": 1.852,
+        "pearsonR": 0.9515,
+        "peakVelRatio": 0.367,
+        "peakAngVelDegS": 787.6,
+        "hipYRangeCm": 3.54,
+        "hipYRmseCm": 0.625,
+        "loopSeamDeg": 31.03,
+        "rootAvgSpeedMs": 1.371,
+        "rootPeakSpeedMs": 2.336,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          704,
+          1136
+        ]
+      }
+    },
+    {
+      "id": "cmu_141_25_walk",
+      "cmuId": "141_25",
+      "category": "locomotion_walk",
+      "description": "Walk",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 615,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 3.176,
+        "maeDeg": 2.122,
+        "pearsonR": 0.9408,
+        "peakVelRatio": 0.316,
+        "peakAngVelDegS": 766.0,
+        "hipYRangeCm": 5.76,
+        "hipYRmseCm": 0.992,
+        "loopSeamDeg": 39.03,
+        "rootAvgSpeedMs": 1.751,
+        "rootPeakSpeedMs": 3.237,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_143_32_walk",
+      "cmuId": "143_32",
+      "category": "locomotion_walk",
+      "description": "Walk",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 781,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 2.261,
+        "maeDeg": 1.345,
+        "pearsonR": 0.9469,
+        "peakVelRatio": 0.402,
+        "peakAngVelDegS": 635.4,
+        "hipYRangeCm": 3.95,
+        "hipYRmseCm": 0.407,
+        "loopSeamDeg": 47.11,
+        "rootAvgSpeedMs": 1.253,
+        "rootPeakSpeedMs": 2.594,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_16_15_walk",
+      "cmuId": "16_15",
+      "category": "locomotion_walk",
+      "description": "walk",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 472,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 1.083,
+        "maeDeg": 0.575,
+        "pearsonR": 0.9627,
+        "peakVelRatio": 0.339,
+        "peakAngVelDegS": 335.0,
+        "hipYRangeCm": 4.64,
+        "hipYRmseCm": 0.302,
+        "loopSeamDeg": 7.12,
+        "rootAvgSpeedMs": 1.09,
+        "rootPeakSpeedMs": 1.442,
+        "activeBones": 13,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_16_16_walk",
+      "cmuId": "16_16",
+      "category": "locomotion_walk",
+      "description": "walk",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 511,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 1.089,
+        "maeDeg": 0.576,
+        "pearsonR": 0.9648,
+        "peakVelRatio": 0.314,
+        "peakAngVelDegS": 352.6,
+        "hipYRangeCm": 3.85,
+        "hipYRmseCm": 0.252,
+        "loopSeamDeg": 6.53,
+        "rootAvgSpeedMs": 1.007,
+        "rootPeakSpeedMs": 1.343,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_16_21_walk",
+      "cmuId": "16_21",
+      "category": "locomotion_walk",
+      "description": "walk",
+      "durationSec": 2.608,
+      "fps": 120.0,
+      "origFrames": 313,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 1.122,
+        "maeDeg": 0.568,
+        "pearsonR": 0.973,
+        "peakVelRatio": 0.32,
+        "peakAngVelDegS": 502.0,
+        "hipYRangeCm": 5.28,
+        "hipYRmseCm": 0.215,
+        "loopSeamDeg": 9.04,
+        "rootAvgSpeedMs": 1.671,
+        "rootPeakSpeedMs": 2.419,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          313
+        ]
+      }
+    },
+    {
+      "id": "cmu_16_22_walk",
+      "cmuId": "16_22",
+      "category": "locomotion_walk",
+      "description": "walk",
+      "durationSec": 2.567,
+      "fps": 120.0,
+      "origFrames": 308,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 1.156,
+        "maeDeg": 0.592,
+        "pearsonR": 0.9708,
+        "peakVelRatio": 0.321,
+        "peakAngVelDegS": 536.1,
+        "hipYRangeCm": 5.45,
+        "hipYRmseCm": 0.218,
+        "loopSeamDeg": 10.42,
+        "rootAvgSpeedMs": 1.612,
+        "rootPeakSpeedMs": 2.265,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          308
+        ]
+      }
+    },
+    {
+      "id": "cmu_16_31_walk",
+      "cmuId": "16_31",
+      "category": "locomotion_walk",
+      "description": "walk",
+      "durationSec": 3.542,
+      "fps": 120.0,
+      "origFrames": 425,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 1.024,
+        "maeDeg": 0.544,
+        "pearsonR": 0.967,
+        "peakVelRatio": 0.336,
+        "peakAngVelDegS": 336.4,
+        "hipYRangeCm": 4.34,
+        "hipYRmseCm": 0.245,
+        "loopSeamDeg": 7.91,
+        "rootAvgSpeedMs": 0.954,
+        "rootPeakSpeedMs": 1.709,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          425
+        ]
+      }
+    },
+    {
+      "id": "cmu_16_32_walk",
+      "cmuId": "16_32",
+      "category": "locomotion_walk",
+      "description": "walk",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 581,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 1.056,
+        "maeDeg": 0.544,
+        "pearsonR": 0.9678,
+        "peakVelRatio": 0.305,
+        "peakAngVelDegS": 338.4,
+        "hipYRangeCm": 4.01,
+        "hipYRmseCm": 0.316,
+        "loopSeamDeg": 7.8,
+        "rootAvgSpeedMs": 0.829,
+        "rootPeakSpeedMs": 1.726,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_16_47_walk",
+      "cmuId": "16_47",
+      "category": "locomotion_walk",
+      "description": "walk",
+      "durationSec": 3.475,
+      "fps": 120.0,
+      "origFrames": 417,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 1.163,
+        "maeDeg": 0.639,
+        "pearsonR": 0.97,
+        "peakVelRatio": 0.339,
+        "peakAngVelDegS": 362.7,
+        "hipYRangeCm": 4.61,
+        "hipYRmseCm": 0.298,
+        "loopSeamDeg": 8.1,
+        "rootAvgSpeedMs": 1.301,
+        "rootPeakSpeedMs": 1.773,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          417
+        ]
+      }
+    },
+    {
+      "id": "cmu_16_58_walk",
+      "cmuId": "16_58",
+      "category": "locomotion_walk",
+      "description": "walk",
+      "durationSec": 2.858,
+      "fps": 120.0,
+      "origFrames": 343,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 1.104,
+        "maeDeg": 0.54,
+        "pearsonR": 0.9699,
+        "peakVelRatio": 0.305,
+        "peakAngVelDegS": 462.7,
+        "hipYRangeCm": 4.72,
+        "hipYRmseCm": 0.279,
+        "loopSeamDeg": 9.04,
+        "rootAvgSpeedMs": 1.279,
+        "rootPeakSpeedMs": 1.83,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          343
+        ]
+      }
+    },
+    {
+      "id": "cmu_111_23_run",
+      "cmuId": "111_23",
+      "category": "locomotion_run",
+      "description": "Run",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 1130,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 1.614,
+        "maeDeg": 0.789,
+        "pearsonR": 0.9727,
+        "peakVelRatio": 0.356,
+        "peakAngVelDegS": 549.7,
+        "hipYRangeCm": 4.39,
+        "hipYRmseCm": 0.695,
+        "loopSeamDeg": 19.83,
+        "rootAvgSpeedMs": 0.733,
+        "rootPeakSpeedMs": 1.397,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_111_24_run",
+      "cmuId": "111_24",
+      "category": "locomotion_run",
+      "description": "Run",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 863,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 1.851,
+        "maeDeg": 0.92,
+        "pearsonR": 0.9592,
+        "peakVelRatio": 0.329,
+        "peakAngVelDegS": 626.5,
+        "hipYRangeCm": 7.51,
+        "hipYRmseCm": 0.615,
+        "loopSeamDeg": 18.68,
+        "rootAvgSpeedMs": 1.032,
+        "rootPeakSpeedMs": 1.503,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_113_07_run",
+      "cmuId": "113_07",
+      "category": "locomotion_run",
+      "description": "Run",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 583,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 1.413,
+        "maeDeg": 0.818,
+        "pearsonR": 0.9707,
+        "peakVelRatio": 0.42,
+        "peakAngVelDegS": 433.5,
+        "hipYRangeCm": 11.98,
+        "hipYRmseCm": 1.544,
+        "loopSeamDeg": 17.06,
+        "rootAvgSpeedMs": 1.119,
+        "rootPeakSpeedMs": 2.414,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_127_03_run",
+      "cmuId": "127_03",
+      "category": "locomotion_run",
+      "description": "Run",
+      "durationSec": 2.775,
+      "fps": 120.0,
+      "origFrames": 333,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 1.903,
+        "maeDeg": 0.954,
+        "pearsonR": 0.9638,
+        "peakVelRatio": 0.406,
+        "peakAngVelDegS": 864.6,
+        "hipYRangeCm": 9.58,
+        "hipYRmseCm": 0.521,
+        "loopSeamDeg": 24.67,
+        "rootAvgSpeedMs": 1.564,
+        "rootPeakSpeedMs": 5.632,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          333
+        ]
+      }
+    },
+    {
+      "id": "cmu_127_06_run",
+      "cmuId": "127_06",
+      "category": "locomotion_run",
+      "description": "Run",
+      "durationSec": 1.45,
+      "fps": 120.0,
+      "origFrames": 174,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 2.389,
+        "maeDeg": 0.957,
+        "pearsonR": 0.9556,
+        "peakVelRatio": 0.251,
+        "peakAngVelDegS": 2209.6,
+        "hipYRangeCm": 14.22,
+        "hipYRmseCm": 0.188,
+        "loopSeamDeg": 21.95,
+        "rootAvgSpeedMs": 3.759,
+        "rootPeakSpeedMs": 5.287,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          174
+        ]
+      }
+    },
+    {
+      "id": "cmu_127_07_run",
+      "cmuId": "127_07",
+      "category": "locomotion_run",
+      "description": "Run",
+      "durationSec": 1.217,
+      "fps": 120.0,
+      "origFrames": 146,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 2.462,
+        "maeDeg": 0.976,
+        "pearsonR": 0.956,
+        "peakVelRatio": 0.233,
+        "peakAngVelDegS": 2681.8,
+        "hipYRangeCm": 13.64,
+        "hipYRmseCm": 0.157,
+        "loopSeamDeg": 21.44,
+        "rootAvgSpeedMs": 4.162,
+        "rootPeakSpeedMs": 6.435,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          146
+        ]
+      }
+    },
+    {
+      "id": "cmu_127_08_run",
+      "cmuId": "127_08",
+      "category": "locomotion_run",
+      "description": "Run",
+      "durationSec": 1.167,
+      "fps": 120.0,
+      "origFrames": 140,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 2.585,
+        "maeDeg": 1.023,
+        "pearsonR": 0.9605,
+        "peakVelRatio": 0.231,
+        "peakAngVelDegS": 2987.7,
+        "hipYRangeCm": 11.76,
+        "hipYRmseCm": 0.162,
+        "loopSeamDeg": 21.33,
+        "rootAvgSpeedMs": 4.405,
+        "rootPeakSpeedMs": 7.312,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          140
+        ]
+      }
+    },
+    {
+      "id": "cmu_139_10_run",
+      "cmuId": "139_10",
+      "category": "locomotion_run",
+      "description": "Run",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 691,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 3.036,
+        "maeDeg": 2.133,
+        "pearsonR": 0.9407,
+        "peakVelRatio": 0.55,
+        "peakAngVelDegS": 568.4,
+        "hipYRangeCm": 11.93,
+        "hipYRmseCm": 1.942,
+        "loopSeamDeg": 34.2,
+        "rootAvgSpeedMs": 2.333,
+        "rootPeakSpeedMs": 6.054,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          259,
+          691
+        ]
+      }
+    },
+    {
+      "id": "cmu_141_01_run",
+      "cmuId": "141_01",
+      "category": "locomotion_run",
+      "description": "Run",
+      "durationSec": 0.625,
+      "fps": 120.0,
+      "origFrames": 75,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 2.262,
+        "maeDeg": 1.146,
+        "pearsonR": 0.9658,
+        "peakVelRatio": 0.386,
+        "peakAngVelDegS": 3280.5,
+        "hipYRangeCm": 11.51,
+        "hipYRmseCm": 0.42,
+        "loopSeamDeg": 23.47,
+        "rootAvgSpeedMs": 5.551,
+        "rootPeakSpeedMs": 6.379,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          75
+        ]
+      }
+    },
+    {
+      "id": "cmu_141_02_run",
+      "cmuId": "141_02",
+      "category": "locomotion_run",
+      "description": "Run",
+      "durationSec": 0.942,
+      "fps": 120.0,
+      "origFrames": 113,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 2.376,
+        "maeDeg": 1.159,
+        "pearsonR": 0.9623,
+        "peakVelRatio": 0.278,
+        "peakAngVelDegS": 2959.9,
+        "hipYRangeCm": 11.86,
+        "hipYRmseCm": 0.406,
+        "loopSeamDeg": 13.41,
+        "rootAvgSpeedMs": 3.857,
+        "rootPeakSpeedMs": 10.015,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          113
+        ]
+      }
+    },
+    {
+      "id": "cmu_141_03_run",
+      "cmuId": "141_03",
+      "category": "locomotion_run",
+      "description": "Run",
+      "durationSec": 1.925,
+      "fps": 120.0,
+      "origFrames": 231,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 2.677,
+        "maeDeg": 1.657,
+        "pearsonR": 0.9666,
+        "peakVelRatio": 0.397,
+        "peakAngVelDegS": 1305.5,
+        "hipYRangeCm": 10.59,
+        "hipYRmseCm": 1.451,
+        "loopSeamDeg": 28.78,
+        "rootAvgSpeedMs": 2.627,
+        "rootPeakSpeedMs": 7.177,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          231
+        ]
+      }
+    },
+    {
+      "id": "cmu_141_34_run",
+      "cmuId": "141_34",
+      "category": "locomotion_run",
+      "description": "Run",
+      "durationSec": 2.625,
+      "fps": 120.0,
+      "origFrames": 315,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 3.11,
+        "maeDeg": 2.057,
+        "pearsonR": 0.9698,
+        "peakVelRatio": 0.385,
+        "peakAngVelDegS": 1015.7,
+        "hipYRangeCm": 10.66,
+        "hipYRmseCm": 1.375,
+        "loopSeamDeg": 29.16,
+        "rootAvgSpeedMs": 1.829,
+        "rootPeakSpeedMs": 5.581,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          315
+        ]
+      }
+    },
+    {
+      "id": "cmu_143_01_run",
+      "cmuId": "143_01",
+      "category": "locomotion_run",
+      "description": "Run",
+      "durationSec": 0.842,
+      "fps": 120.0,
+      "origFrames": 101,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 2.566,
+        "maeDeg": 1.176,
+        "pearsonR": 0.9615,
+        "peakVelRatio": 0.259,
+        "peakAngVelDegS": 3768.7,
+        "hipYRangeCm": 9.55,
+        "hipYRmseCm": 0.349,
+        "loopSeamDeg": 20.05,
+        "rootAvgSpeedMs": 5.736,
+        "rootPeakSpeedMs": 11.245,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          101
+        ]
+      }
+    },
+    {
+      "id": "cmu_143_42_run",
+      "cmuId": "143_42",
+      "category": "locomotion_run",
+      "description": "Run",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 538,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 3.542,
+        "maeDeg": 2.342,
+        "pearsonR": 0.9467,
+        "peakVelRatio": 0.411,
+        "peakAngVelDegS": 727.8,
+        "hipYRangeCm": 11.35,
+        "hipYRmseCm": 1.663,
+        "loopSeamDeg": 47.43,
+        "rootAvgSpeedMs": 2.259,
+        "rootPeakSpeedMs": 5.808,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_118_01_jump",
+      "cmuId": "118_01",
+      "category": "parkour_jump",
+      "description": "Jump",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 715,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 0.865,
+        "maeDeg": 0.399,
+        "pearsonR": 0.9786,
+        "peakVelRatio": 0.527,
+        "peakAngVelDegS": 347.4,
+        "hipYRangeCm": 42.69,
+        "hipYRmseCm": 1.372,
+        "loopSeamDeg": 25.09,
+        "rootAvgSpeedMs": 0.151,
+        "rootPeakSpeedMs": 1.297,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_118_02_jump",
+      "cmuId": "118_02",
+      "category": "parkour_jump",
+      "description": "Jump",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 686,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 1.466,
+        "maeDeg": 0.78,
+        "pearsonR": 0.9713,
+        "peakVelRatio": 0.413,
+        "peakAngVelDegS": 469.3,
+        "hipYRangeCm": 76.21,
+        "hipYRmseCm": 1.538,
+        "loopSeamDeg": 12.96,
+        "rootAvgSpeedMs": 0.233,
+        "rootPeakSpeedMs": 1.423,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_118_03_jump",
+      "cmuId": "118_03",
+      "category": "parkour_jump",
+      "description": "Jump",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 498,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 1.046,
+        "maeDeg": 0.483,
+        "pearsonR": 0.9748,
+        "peakVelRatio": 0.347,
+        "peakAngVelDegS": 377.7,
+        "hipYRangeCm": 32.42,
+        "hipYRmseCm": 1.399,
+        "loopSeamDeg": 7.31,
+        "rootAvgSpeedMs": 0.162,
+        "rootPeakSpeedMs": 0.845,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_118_04_jump",
+      "cmuId": "118_04",
+      "category": "parkour_jump",
+      "description": "Jump",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 646,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 1.017,
+        "maeDeg": 0.46,
+        "pearsonR": 0.9746,
+        "peakVelRatio": 0.357,
+        "peakAngVelDegS": 364.8,
+        "hipYRangeCm": 52.78,
+        "hipYRmseCm": 1.26,
+        "loopSeamDeg": 7.72,
+        "rootAvgSpeedMs": 0.194,
+        "rootPeakSpeedMs": 0.953,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_118_05_jump",
+      "cmuId": "118_05",
+      "category": "parkour_jump",
+      "description": "Jump",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 709,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 1.157,
+        "maeDeg": 0.634,
+        "pearsonR": 0.9771,
+        "peakVelRatio": 0.489,
+        "peakAngVelDegS": 362.7,
+        "hipYRangeCm": 75.45,
+        "hipYRmseCm": 1.248,
+        "loopSeamDeg": 5.21,
+        "rootAvgSpeedMs": 0.227,
+        "rootPeakSpeedMs": 1.201,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_118_06_jump",
+      "cmuId": "118_06",
+      "category": "parkour_jump",
+      "description": "Jump",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 544,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 0.935,
+        "maeDeg": 0.431,
+        "pearsonR": 0.9661,
+        "peakVelRatio": 0.34,
+        "peakAngVelDegS": 325.5,
+        "hipYRangeCm": 27.24,
+        "hipYRmseCm": 1.663,
+        "loopSeamDeg": 5.94,
+        "rootAvgSpeedMs": 0.216,
+        "rootPeakSpeedMs": 1.208,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_118_07_jump",
+      "cmuId": "118_07",
+      "category": "parkour_jump",
+      "description": "Jump",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 697,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 0.975,
+        "maeDeg": 0.461,
+        "pearsonR": 0.9525,
+        "peakVelRatio": 0.352,
+        "peakAngVelDegS": 334.5,
+        "hipYRangeCm": 34.01,
+        "hipYRmseCm": 0.981,
+        "loopSeamDeg": 7.92,
+        "rootAvgSpeedMs": 0.196,
+        "rootPeakSpeedMs": 1.257,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_118_08_jump",
+      "cmuId": "118_08",
+      "category": "parkour_jump",
+      "description": "Jump",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 644,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 1.009,
+        "maeDeg": 0.497,
+        "pearsonR": 0.9603,
+        "peakVelRatio": 0.366,
+        "peakAngVelDegS": 349.4,
+        "hipYRangeCm": 38.04,
+        "hipYRmseCm": 1.944,
+        "loopSeamDeg": 5.5,
+        "rootAvgSpeedMs": 0.258,
+        "rootPeakSpeedMs": 1.508,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_13_39_jump",
+      "cmuId": "13_39",
+      "category": "parkour_jump",
+      "description": "jump",
+      "durationSec": 2.933,
+      "fps": 120.0,
+      "origFrames": 352,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 1.226,
+        "maeDeg": 0.639,
+        "pearsonR": 0.9807,
+        "peakVelRatio": 0.409,
+        "peakAngVelDegS": 500.6,
+        "hipYRangeCm": 71.27,
+        "hipYRmseCm": 0.939,
+        "loopSeamDeg": 5.75,
+        "rootAvgSpeedMs": 0.115,
+        "rootPeakSpeedMs": 0.852,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          352
+        ]
+      }
+    },
+    {
+      "id": "cmu_13_40_jump",
+      "cmuId": "13_40",
+      "category": "parkour_jump",
+      "description": "jump",
+      "durationSec": 2.667,
+      "fps": 120.0,
+      "origFrames": 320,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 1.023,
+        "maeDeg": 0.529,
+        "pearsonR": 0.9802,
+        "peakVelRatio": 0.428,
+        "peakAngVelDegS": 451.9,
+        "hipYRangeCm": 65.71,
+        "hipYRmseCm": 1.031,
+        "loopSeamDeg": 6.61,
+        "rootAvgSpeedMs": 0.119,
+        "rootPeakSpeedMs": 0.981,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          320
+        ]
+      }
+    },
+    {
+      "id": "cmu_13_41_jump",
+      "cmuId": "13_41",
+      "category": "parkour_jump",
+      "description": "jump",
+      "durationSec": 3.083,
+      "fps": 120.0,
+      "origFrames": 370,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 1.921,
+        "maeDeg": 1.195,
+        "pearsonR": 0.9752,
+        "peakVelRatio": 0.376,
+        "peakAngVelDegS": 487.8,
+        "hipYRangeCm": 88.6,
+        "hipYRmseCm": 1.192,
+        "loopSeamDeg": 4.33,
+        "rootAvgSpeedMs": 0.162,
+        "rootPeakSpeedMs": 1.401,
+        "activeBones": 14,
+        "harmonics": 18,
+        "windowFrames": [
+          0,
+          370
+        ]
+      }
+    },
+    {
+      "id": "cmu_13_42_jump",
+      "cmuId": "13_42",
+      "category": "parkour_jump",
+      "description": "jump",
+      "durationSec": 3.342,
+      "fps": 120.0,
+      "origFrames": 401,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 1.233,
+        "maeDeg": 0.674,
+        "pearsonR": 0.9823,
+        "peakVelRatio": 0.503,
+        "peakAngVelDegS": 441.9,
+        "hipYRangeCm": 91.45,
+        "hipYRmseCm": 1.285,
+        "loopSeamDeg": 6.18,
+        "rootAvgSpeedMs": 0.148,
+        "rootPeakSpeedMs": 1.289,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          401
+        ]
+      }
+    },
+    {
+      "id": "cmu_75_10_2_jump",
+      "cmuId": "75_10",
+      "category": "parkour_jump",
+      "description": "2 jump",
+      "durationSec": 2.3,
+      "fps": 120.0,
+      "origFrames": 276,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 2.164,
+        "maeDeg": 1.401,
+        "pearsonR": 0.9631,
+        "peakVelRatio": 0.435,
+        "peakAngVelDegS": 821.7,
+        "hipYRangeCm": 46.75,
+        "hipYRmseCm": 5.288,
+        "loopSeamDeg": 6.58,
+        "rootAvgSpeedMs": 1.407,
+        "rootPeakSpeedMs": 6.494,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          276
+        ]
+      }
+    },
+    {
+      "id": "cmu_75_11_2_jump",
+      "cmuId": "75_11",
+      "category": "parkour_jump",
+      "description": "2 jump",
+      "durationSec": 1.475,
+      "fps": 120.0,
+      "origFrames": 177,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 1.801,
+        "maeDeg": 1.181,
+        "pearsonR": 0.9779,
+        "peakVelRatio": 0.423,
+        "peakAngVelDegS": 925.8,
+        "hipYRangeCm": 47.91,
+        "hipYRmseCm": 1.661,
+        "loopSeamDeg": 7.36,
+        "rootAvgSpeedMs": 2.179,
+        "rootPeakSpeedMs": 6.687,
+        "activeBones": 14,
+        "harmonics": 22,
+        "windowFrames": [
+          0,
+          177
+        ]
+      }
+    },
+    {
+      "id": "cmu_75_01_run_jump",
+      "cmuId": "75_01",
+      "category": "parkour_jump",
+      "description": "run jump",
+      "durationSec": 3.158,
+      "fps": 120.0,
+      "origFrames": 379,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 2.73,
+        "maeDeg": 1.432,
+        "pearsonR": 0.9418,
+        "peakVelRatio": 0.403,
+        "peakAngVelDegS": 907.7,
+        "hipYRangeCm": 38.12,
+        "hipYRmseCm": 3.729,
+        "loopSeamDeg": 25.87,
+        "rootAvgSpeedMs": 1.109,
+        "rootPeakSpeedMs": 6.461,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          379
+        ]
+      }
+    },
+    {
+      "id": "cmu_75_02_run_jump",
+      "cmuId": "75_02",
+      "category": "parkour_jump",
+      "description": "run jump",
+      "durationSec": 2.0,
+      "fps": 120.0,
+      "origFrames": 240,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 1.82,
+        "maeDeg": 1.079,
+        "pearsonR": 0.9742,
+        "peakVelRatio": 0.489,
+        "peakAngVelDegS": 954.4,
+        "hipYRangeCm": 50.56,
+        "hipYRmseCm": 2.505,
+        "loopSeamDeg": 11.3,
+        "rootAvgSpeedMs": 1.904,
+        "rootPeakSpeedMs": 8.163,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          240
+        ]
+      }
+    },
+    {
+      "id": "cmu_75_03_run_jump",
+      "cmuId": "75_03",
+      "category": "parkour_jump",
+      "description": "run jump",
+      "durationSec": 1.733,
+      "fps": 120.0,
+      "origFrames": 208,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 1.62,
+        "maeDeg": 0.999,
+        "pearsonR": 0.9827,
+        "peakVelRatio": 0.471,
+        "peakAngVelDegS": 1001.9,
+        "hipYRangeCm": 58.23,
+        "hipYRmseCm": 1.762,
+        "loopSeamDeg": 8.4,
+        "rootAvgSpeedMs": 2.068,
+        "rootPeakSpeedMs": 7.207,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          208
+        ]
+      }
+    },
+    {
+      "id": "cmu_75_06_180_jump",
+      "cmuId": "75_06",
+      "category": "parkour_jump",
+      "description": "180 jump",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 730,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 1.943,
+        "maeDeg": 1.085,
+        "pearsonR": 0.9654,
+        "peakVelRatio": 0.391,
+        "peakAngVelDegS": 613.8,
+        "hipYRangeCm": 43.22,
+        "hipYRmseCm": 4.783,
+        "loopSeamDeg": 18.64,
+        "rootAvgSpeedMs": 0.307,
+        "rootPeakSpeedMs": 2.1,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_85_06_kickflip",
+      "cmuId": "85_06",
+      "category": "acrobatics",
+      "description": "KickFlip",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 951,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 2.012,
+        "maeDeg": 1.013,
+        "pearsonR": 0.9681,
+        "peakVelRatio": 0.312,
+        "peakAngVelDegS": 674.4,
+        "hipYRangeCm": 15.38,
+        "hipYRmseCm": 2.089,
+        "loopSeamDeg": 24.45,
+        "rootAvgSpeedMs": 0.277,
+        "rootPeakSpeedMs": 1.289,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_87_03_backflip",
+      "cmuId": "87_03",
+      "category": "acrobatics",
+      "description": "Backflip",
+      "durationSec": 2.067,
+      "fps": 120.0,
+      "origFrames": 248,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 5.228,
+        "maeDeg": 2.908,
+        "pearsonR": 0.953,
+        "peakVelRatio": 0.359,
+        "peakAngVelDegS": 2461.9,
+        "hipYRangeCm": 55.69,
+        "hipYRmseCm": 4.165,
+        "loopSeamDeg": 63.14,
+        "rootAvgSpeedMs": 1.065,
+        "rootPeakSpeedMs": 5.637,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          248
+        ]
+      }
+    },
+    {
+      "id": "cmu_87_04_backflip",
+      "cmuId": "87_04",
+      "category": "acrobatics",
+      "description": "backflip",
+      "durationSec": 1.808,
+      "fps": 120.0,
+      "origFrames": 217,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 4.227,
+        "maeDeg": 2.392,
+        "pearsonR": 0.9633,
+        "peakVelRatio": 0.414,
+        "peakAngVelDegS": 2293.4,
+        "hipYRangeCm": 55.25,
+        "hipYRmseCm": 4.899,
+        "loopSeamDeg": 35.08,
+        "rootAvgSpeedMs": 1.033,
+        "rootPeakSpeedMs": 7.753,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          217
+        ]
+      }
+    },
+    {
+      "id": "cmu_88_01_backflip",
+      "cmuId": "88_01",
+      "category": "acrobatics",
+      "description": "backflip",
+      "durationSec": 1.692,
+      "fps": 120.0,
+      "origFrames": 203,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 3.263,
+        "maeDeg": 1.687,
+        "pearsonR": 0.976,
+        "peakVelRatio": 0.364,
+        "peakAngVelDegS": 2346.4,
+        "hipYRangeCm": 64.76,
+        "hipYRmseCm": 4.865,
+        "loopSeamDeg": 43.65,
+        "rootAvgSpeedMs": 0.95,
+        "rootPeakSpeedMs": 5.589,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          203
+        ]
+      }
+    },
+    {
+      "id": "cmu_111_21_roll_over",
+      "cmuId": "111_21",
+      "category": "acrobatics",
+      "description": "Roll over",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 2276,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 1.861,
+        "maeDeg": 0.934,
+        "pearsonR": 0.9768,
+        "peakVelRatio": 0.289,
+        "peakAngVelDegS": 512.4,
+        "hipYRangeCm": 47.16,
+        "hipYRmseCm": 1.503,
+        "loopSeamDeg": 20.32,
+        "rootAvgSpeedMs": 1.229,
+        "rootPeakSpeedMs": 12.144,
+        "activeBones": 14,
+        "harmonics": 18,
+        "windowFrames": [
+          1192,
+          1624
+        ]
+      }
+    },
+    {
+      "id": "cmu_49_06_cartwheel",
+      "cmuId": "49_06",
+      "category": "acrobatics",
+      "description": "cartwheel",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 482,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 2.06,
+        "maeDeg": 1.064,
+        "pearsonR": 0.9838,
+        "peakVelRatio": 0.31,
+        "peakAngVelDegS": 675.5,
+        "hipYRangeCm": 15.46,
+        "hipYRmseCm": 0.652,
+        "loopSeamDeg": 18.88,
+        "rootAvgSpeedMs": 0.817,
+        "rootPeakSpeedMs": 2.229,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_49_07_cartwheel",
+      "cmuId": "49_07",
+      "category": "acrobatics",
+      "description": "cartwheel",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 472,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 2.263,
+        "maeDeg": 1.258,
+        "pearsonR": 0.9779,
+        "peakVelRatio": 0.337,
+        "peakAngVelDegS": 692.5,
+        "hipYRangeCm": 16.68,
+        "hipYRmseCm": 1.193,
+        "loopSeamDeg": 27.54,
+        "rootAvgSpeedMs": 0.842,
+        "rootPeakSpeedMs": 2.029,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_85_01_jumptwist",
+      "cmuId": "85_01",
+      "category": "acrobatics",
+      "description": "JumpTwist",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 999,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 2.817,
+        "maeDeg": 1.865,
+        "pearsonR": 0.9846,
+        "peakVelRatio": 0.578,
+        "peakAngVelDegS": 735.5,
+        "hipYRangeCm": 71.02,
+        "hipYRmseCm": 2.586,
+        "loopSeamDeg": 16.56,
+        "rootAvgSpeedMs": 0.807,
+        "rootPeakSpeedMs": 2.536,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          257,
+          689
+        ]
+      }
+    },
+    {
+      "id": "cmu_85_02_jumptwist",
+      "cmuId": "85_02",
+      "category": "acrobatics",
+      "description": "JumpTwist",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 811,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 2.565,
+        "maeDeg": 1.77,
+        "pearsonR": 0.9866,
+        "peakVelRatio": 0.7,
+        "peakAngVelDegS": 679.3,
+        "hipYRangeCm": 95.23,
+        "hipYRmseCm": 2.333,
+        "loopSeamDeg": 35.31,
+        "rootAvgSpeedMs": 0.78,
+        "rootPeakSpeedMs": 2.432,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          290,
+          722
+        ]
+      }
+    },
+    {
+      "id": "cmu_88_07_cartwheel",
+      "cmuId": "88_07",
+      "category": "acrobatics",
+      "description": "cartwheel",
+      "durationSec": 1.308,
+      "fps": 120.0,
+      "origFrames": 157,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 2.288,
+        "maeDeg": 1.107,
+        "pearsonR": 0.9854,
+        "peakVelRatio": 0.296,
+        "peakAngVelDegS": 2127.3,
+        "hipYRangeCm": 16.65,
+        "hipYRmseCm": 0.564,
+        "loopSeamDeg": 25.65,
+        "rootAvgSpeedMs": 2.068,
+        "rootPeakSpeedMs": 5.734,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          157
+        ]
+      }
+    },
+    {
+      "id": "cmu_90_02_cartwheel",
+      "cmuId": "90_02",
+      "category": "acrobatics",
+      "description": "cartwheel",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 782,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 2.186,
+        "maeDeg": 1.205,
+        "pearsonR": 0.9823,
+        "peakVelRatio": 0.37,
+        "peakAngVelDegS": 599.7,
+        "hipYRangeCm": 17.7,
+        "hipYRmseCm": 0.813,
+        "loopSeamDeg": 11.95,
+        "rootAvgSpeedMs": 0.95,
+        "rootPeakSpeedMs": 2.875,
+        "activeBones": 14,
+        "harmonics": 22,
+        "windowFrames": [
+          262,
+          694
+        ]
+      }
+    },
+    {
+      "id": "cmu_90_03_cartwheel",
+      "cmuId": "90_03",
+      "category": "acrobatics",
+      "description": "cartwheel",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 885,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 2.254,
+        "maeDeg": 1.18,
+        "pearsonR": 0.9863,
+        "peakVelRatio": 0.369,
+        "peakAngVelDegS": 765.6,
+        "hipYRangeCm": 16.83,
+        "hipYRmseCm": 0.826,
+        "loopSeamDeg": 16.2,
+        "rootAvgSpeedMs": 0.974,
+        "rootPeakSpeedMs": 2.987,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          228,
+          660
+        ]
+      }
+    },
+    {
+      "id": "cmu_90_04_cartwheel",
+      "cmuId": "90_04",
+      "category": "acrobatics",
+      "description": "cartwheel",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 699,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 3.364,
+        "maeDeg": 1.589,
+        "pearsonR": 0.9684,
+        "peakVelRatio": 0.337,
+        "peakAngVelDegS": 912.7,
+        "hipYRangeCm": 15.58,
+        "hipYRmseCm": 1.017,
+        "loopSeamDeg": 24.61,
+        "rootAvgSpeedMs": 0.994,
+        "rootPeakSpeedMs": 2.927,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          215,
+          647
+        ]
+      }
+    },
+    {
+      "id": "cmu_90_08_side_flip",
+      "cmuId": "90_08",
+      "category": "acrobatics",
+      "description": "side flip",
+      "durationSec": 2.817,
+      "fps": 120.0,
+      "origFrames": 338,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 4.651,
+        "maeDeg": 2.531,
+        "pearsonR": 0.9231,
+        "peakVelRatio": 0.379,
+        "peakAngVelDegS": 1708.6,
+        "hipYRangeCm": 46.85,
+        "hipYRmseCm": 5.343,
+        "loopSeamDeg": 47.58,
+        "rootAvgSpeedMs": 0.698,
+        "rootPeakSpeedMs": 5.025,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          338
+        ]
+      }
+    },
+    {
+      "id": "cmu_141_06_jump_twist",
+      "cmuId": "141_06",
+      "category": "acrobatics",
+      "description": "Jump Twist",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 652,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 4.219,
+        "maeDeg": 2.382,
+        "pearsonR": 0.9228,
+        "peakVelRatio": 0.311,
+        "peakAngVelDegS": 1074.8,
+        "hipYRangeCm": 29.54,
+        "hipYRmseCm": 4.796,
+        "loopSeamDeg": 21.49,
+        "rootAvgSpeedMs": 0.286,
+        "rootPeakSpeedMs": 2.133,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          112,
+          544
+        ]
+      }
+    },
+    {
+      "id": "cmu_144_01_cartwheels",
+      "cmuId": "144_01",
+      "category": "acrobatics",
+      "description": "Cartwheels",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 2460,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 4.622,
+        "maeDeg": 2.293,
+        "pearsonR": 0.9593,
+        "peakVelRatio": 0.37,
+        "peakAngVelDegS": 1343.7,
+        "hipYRangeCm": 21.83,
+        "hipYRmseCm": 1.13,
+        "loopSeamDeg": 54.12,
+        "rootAvgSpeedMs": 0.973,
+        "rootPeakSpeedMs": 2.12,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          1840,
+          2272
+        ]
+      }
+    },
+    {
+      "id": "cmu_63_01_swing",
+      "cmuId": "63_01",
+      "category": "climb_crawl",
+      "description": "Swing",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 449,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 1.709,
+        "maeDeg": 1.153,
+        "pearsonR": 0.995,
+        "peakVelRatio": 0.464,
+        "peakAngVelDegS": 318.1,
+        "hipYRangeCm": 2.05,
+        "hipYRmseCm": 0.128,
+        "loopSeamDeg": 35.25,
+        "rootAvgSpeedMs": 0.162,
+        "rootPeakSpeedMs": 0.607,
+        "activeBones": 14,
+        "harmonics": 14,
+        "windowFrames": [
+          17,
+          449
+        ]
+      }
+    },
+    {
+      "id": "cmu_64_01_swing",
+      "cmuId": "64_01",
+      "category": "climb_crawl",
+      "description": "Swing",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 449,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 1.709,
+        "maeDeg": 1.153,
+        "pearsonR": 0.995,
+        "peakVelRatio": 0.464,
+        "peakAngVelDegS": 318.1,
+        "hipYRangeCm": 2.05,
+        "hipYRmseCm": 0.128,
+        "loopSeamDeg": 35.25,
+        "rootAvgSpeedMs": 0.162,
+        "rootPeakSpeedMs": 0.607,
+        "activeBones": 14,
+        "harmonics": 14,
+        "windowFrames": [
+          17,
+          449
+        ]
+      }
+    },
+    {
+      "id": "cmu_64_02_swing",
+      "cmuId": "64_02",
+      "category": "climb_crawl",
+      "description": "Swing",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 494,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 1.834,
+        "maeDeg": 1.234,
+        "pearsonR": 0.9932,
+        "peakVelRatio": 0.447,
+        "peakAngVelDegS": 330.8,
+        "hipYRangeCm": 2.97,
+        "hipYRmseCm": 0.073,
+        "loopSeamDeg": 31.81,
+        "rootAvgSpeedMs": 0.163,
+        "rootPeakSpeedMs": 0.65,
+        "activeBones": 14,
+        "harmonics": 14,
+        "windowFrames": [
+          62,
+          494
+        ]
+      }
+    },
+    {
+      "id": "cmu_64_03_swing",
+      "cmuId": "64_03",
+      "category": "climb_crawl",
+      "description": "Swing",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 445,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 2.106,
+        "maeDeg": 1.406,
+        "pearsonR": 0.9906,
+        "peakVelRatio": 0.383,
+        "peakAngVelDegS": 407.2,
+        "hipYRangeCm": 3.13,
+        "hipYRmseCm": 0.081,
+        "loopSeamDeg": 18.17,
+        "rootAvgSpeedMs": 0.191,
+        "rootPeakSpeedMs": 0.559,
+        "activeBones": 14,
+        "harmonics": 14,
+        "windowFrames": [
+          13,
+          445
+        ]
+      }
+    },
+    {
+      "id": "cmu_64_04_swing",
+      "cmuId": "64_04",
+      "category": "climb_crawl",
+      "description": "Swing",
+      "durationSec": 3.442,
+      "fps": 120.0,
+      "origFrames": 413,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 2.183,
+        "maeDeg": 1.048,
+        "pearsonR": 0.9852,
+        "peakVelRatio": 0.295,
+        "peakAngVelDegS": 709.6,
+        "hipYRangeCm": 4.99,
+        "hipYRmseCm": 0.143,
+        "loopSeamDeg": 22.91,
+        "rootAvgSpeedMs": 0.182,
+        "rootPeakSpeedMs": 0.716,
+        "activeBones": 14,
+        "harmonics": 22,
+        "windowFrames": [
+          0,
+          413
+        ]
+      }
+    },
+    {
+      "id": "cmu_64_05_swing",
+      "cmuId": "64_05",
+      "category": "climb_crawl",
+      "description": "Swing",
+      "durationSec": 3.233,
+      "fps": 120.0,
+      "origFrames": 388,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 2.04,
+        "maeDeg": 0.983,
+        "pearsonR": 0.9888,
+        "peakVelRatio": 0.294,
+        "peakAngVelDegS": 702.5,
+        "hipYRangeCm": 5.49,
+        "hipYRmseCm": 0.076,
+        "loopSeamDeg": 31.32,
+        "rootAvgSpeedMs": 0.21,
+        "rootPeakSpeedMs": 0.546,
+        "activeBones": 14,
+        "harmonics": 22,
+        "windowFrames": [
+          0,
+          388
+        ]
+      }
+    },
+    {
+      "id": "cmu_64_06_swing",
+      "cmuId": "64_06",
+      "category": "climb_crawl",
+      "description": "Swing",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 530,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 1.845,
+        "maeDeg": 1.296,
+        "pearsonR": 0.9915,
+        "peakVelRatio": 0.515,
+        "peakAngVelDegS": 295.3,
+        "hipYRangeCm": 4.59,
+        "hipYRmseCm": 0.132,
+        "loopSeamDeg": 15.9,
+        "rootAvgSpeedMs": 0.202,
+        "rootPeakSpeedMs": 0.641,
+        "activeBones": 14,
+        "harmonics": 14,
+        "windowFrames": [
+          93,
+          525
+        ]
+      }
+    },
+    {
+      "id": "cmu_64_07_swing",
+      "cmuId": "64_07",
+      "category": "climb_crawl",
+      "description": "Swing",
+      "durationSec": 3.142,
+      "fps": 120.0,
+      "origFrames": 377,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 1.99,
+        "maeDeg": 0.989,
+        "pearsonR": 0.9898,
+        "peakVelRatio": 0.304,
+        "peakAngVelDegS": 727.0,
+        "hipYRangeCm": 2.55,
+        "hipYRmseCm": 0.112,
+        "loopSeamDeg": 33.86,
+        "rootAvgSpeedMs": 0.226,
+        "rootPeakSpeedMs": 0.648,
+        "activeBones": 14,
+        "harmonics": 22,
+        "windowFrames": [
+          0,
+          377
+        ]
+      }
+    },
+    {
+      "id": "cmu_64_08_swing",
+      "cmuId": "64_08",
+      "category": "climb_crawl",
+      "description": "Swing",
+      "durationSec": 3.042,
+      "fps": 120.0,
+      "origFrames": 365,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 1.993,
+        "maeDeg": 0.959,
+        "pearsonR": 0.9905,
+        "peakVelRatio": 0.307,
+        "peakAngVelDegS": 734.5,
+        "hipYRangeCm": 3.11,
+        "hipYRmseCm": 0.162,
+        "loopSeamDeg": 30.97,
+        "rootAvgSpeedMs": 0.205,
+        "rootPeakSpeedMs": 0.664,
+        "activeBones": 14,
+        "harmonics": 22,
+        "windowFrames": [
+          0,
+          365
+        ]
+      }
+    },
+    {
+      "id": "cmu_111_03_crawling",
+      "cmuId": "111_03",
+      "category": "climb_crawl",
+      "description": "Crawling",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 1525,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 2.163,
+        "maeDeg": 1.044,
+        "pearsonR": 0.9792,
+        "peakVelRatio": 0.328,
+        "peakAngVelDegS": 624.9,
+        "hipYRangeCm": 292.79,
+        "hipYRmseCm": 3.847,
+        "loopSeamDeg": 23.29,
+        "rootAvgSpeedMs": 3.953,
+        "rootPeakSpeedMs": 8.601,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          1093,
+          1525
+        ]
+      }
+    },
+    {
+      "id": "cmu_133_01_walk_crawl",
+      "cmuId": "133_01",
+      "category": "climb_crawl",
+      "description": "Walk Crawl",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 1376,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 1.596,
+        "maeDeg": 1.208,
+        "pearsonR": 0.9894,
+        "peakVelRatio": 0.56,
+        "peakAngVelDegS": 251.5,
+        "hipYRangeCm": 41.06,
+        "hipYRmseCm": 0.308,
+        "loopSeamDeg": 15.05,
+        "rootAvgSpeedMs": 0.506,
+        "rootPeakSpeedMs": 1.028,
+        "activeBones": 14,
+        "harmonics": 18,
+        "windowFrames": [
+          407,
+          839
+        ]
+      }
+    },
+    {
+      "id": "cmu_133_02_walk_crawl",
+      "cmuId": "133_02",
+      "category": "climb_crawl",
+      "description": "Walk Crawl",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 1435,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 1.916,
+        "maeDeg": 1.481,
+        "pearsonR": 0.9808,
+        "peakVelRatio": 0.491,
+        "peakAngVelDegS": 298.5,
+        "hipYRangeCm": 122.18,
+        "hipYRmseCm": 6.354,
+        "loopSeamDeg": 16.71,
+        "rootAvgSpeedMs": 7.546,
+        "rootPeakSpeedMs": 13.955,
+        "activeBones": 14,
+        "harmonics": 18,
+        "windowFrames": [
+          574,
+          1006
+        ]
+      }
+    },
+    {
+      "id": "cmu_13_33_climb_ladder",
+      "cmuId": "13_33",
+      "category": "climb_crawl",
+      "description": "climb ladder",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 1500,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 1.656,
+        "maeDeg": 0.686,
+        "pearsonR": 0.9717,
+        "peakVelRatio": 0.262,
+        "peakAngVelDegS": 603.6,
+        "hipYRangeCm": 37.55,
+        "hipYRmseCm": 0.298,
+        "loopSeamDeg": 25.81,
+        "rootAvgSpeedMs": 0.192,
+        "rootPeakSpeedMs": 0.596,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_13_34_climb_ladder",
+      "cmuId": "13_34",
+      "category": "climb_crawl",
+      "description": "climb ladder",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 1418,
+      "loop": true,
+      "metrics": {
+        "rmseDeg": 1.303,
+        "maeDeg": 0.908,
+        "pearsonR": 0.9814,
+        "peakVelRatio": 0.348,
+        "peakAngVelDegS": 239.0,
+        "hipYRangeCm": 523.35,
+        "hipYRmseCm": 3.068,
+        "loopSeamDeg": 14.85,
+        "rootAvgSpeedMs": 2.84,
+        "rootPeakSpeedMs": 6.092,
+        "activeBones": 14,
+        "harmonics": 14,
+        "windowFrames": [
+          428,
+          860
+        ]
+      }
+    },
+    {
+      "id": "cmu_74_03_kick",
+      "cmuId": "74_03",
+      "category": "combat_melee",
+      "description": "kick",
+      "durationSec": 3.308,
+      "fps": 120.0,
+      "origFrames": 397,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 2.342,
+        "maeDeg": 1.119,
+        "pearsonR": 0.9517,
+        "peakVelRatio": 0.341,
+        "peakAngVelDegS": 797.1,
+        "hipYRangeCm": 7.95,
+        "hipYRmseCm": 0.864,
+        "loopSeamDeg": 13.71,
+        "rootAvgSpeedMs": 0.544,
+        "rootPeakSpeedMs": 3.18,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          397
+        ]
+      }
+    },
+    {
+      "id": "cmu_74_04_kick",
+      "cmuId": "74_04",
+      "category": "combat_melee",
+      "description": "kick",
+      "durationSec": 2.633,
+      "fps": 120.0,
+      "origFrames": 316,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 2.494,
+        "maeDeg": 1.244,
+        "pearsonR": 0.9556,
+        "peakVelRatio": 0.366,
+        "peakAngVelDegS": 1090.3,
+        "hipYRangeCm": 16.89,
+        "hipYRmseCm": 1.784,
+        "loopSeamDeg": 21.56,
+        "rootAvgSpeedMs": 0.905,
+        "rootPeakSpeedMs": 4.983,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          316
+        ]
+      }
+    },
+    {
+      "id": "cmu_74_05_kick",
+      "cmuId": "74_05",
+      "category": "combat_melee",
+      "description": "kick",
+      "durationSec": 2.7,
+      "fps": 120.0,
+      "origFrames": 324,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 2.532,
+        "maeDeg": 1.175,
+        "pearsonR": 0.9482,
+        "peakVelRatio": 0.32,
+        "peakAngVelDegS": 1116.3,
+        "hipYRangeCm": 7.74,
+        "hipYRmseCm": 0.847,
+        "loopSeamDeg": 14.25,
+        "rootAvgSpeedMs": 0.279,
+        "rootPeakSpeedMs": 2.519,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          324
+        ]
+      }
+    },
+    {
+      "id": "cmu_74_06_kick",
+      "cmuId": "74_06",
+      "category": "combat_melee",
+      "description": "kick",
+      "durationSec": 2.717,
+      "fps": 120.0,
+      "origFrames": 326,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 2.474,
+        "maeDeg": 1.176,
+        "pearsonR": 0.9402,
+        "peakVelRatio": 0.322,
+        "peakAngVelDegS": 1060.7,
+        "hipYRangeCm": 9.28,
+        "hipYRmseCm": 1.087,
+        "loopSeamDeg": 9.74,
+        "rootAvgSpeedMs": 0.388,
+        "rootPeakSpeedMs": 3.021,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          326
+        ]
+      }
+    },
+    {
+      "id": "cmu_15_13_boxing",
+      "cmuId": "15_13",
+      "category": "combat_melee",
+      "description": "boxing",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 9331,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 1.181,
+        "maeDeg": 0.863,
+        "pearsonR": 0.9845,
+        "peakVelRatio": 0.634,
+        "peakAngVelDegS": 237.9,
+        "hipYRangeCm": 13.19,
+        "hipYRmseCm": 1.304,
+        "loopSeamDeg": 4.41,
+        "rootAvgSpeedMs": 0.319,
+        "rootPeakSpeedMs": 0.838,
+        "activeBones": 14,
+        "harmonics": 22,
+        "windowFrames": [
+          420,
+          852
+        ]
+      }
+    },
+    {
+      "id": "cmu_17_10_boxing",
+      "cmuId": "17_10",
+      "category": "combat_melee",
+      "description": "boxing",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 2784,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 2.212,
+        "maeDeg": 1.519,
+        "pearsonR": 0.9668,
+        "peakVelRatio": 0.53,
+        "peakAngVelDegS": 507.2,
+        "hipYRangeCm": 34.14,
+        "hipYRmseCm": 2.836,
+        "loopSeamDeg": 6.16,
+        "rootAvgSpeedMs": 0.635,
+        "rootPeakSpeedMs": 1.611,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          1342,
+          1774
+        ]
+      }
+    },
+    {
+      "id": "cmu_79_08_boxing",
+      "cmuId": "79_08",
+      "category": "combat_melee",
+      "description": "boxing",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 443,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 2.833,
+        "maeDeg": 1.719,
+        "pearsonR": 0.9645,
+        "peakVelRatio": 0.324,
+        "peakAngVelDegS": 740.0,
+        "hipYRangeCm": 5.85,
+        "hipYRmseCm": 0.676,
+        "loopSeamDeg": 8.37,
+        "rootAvgSpeedMs": 0.133,
+        "rootPeakSpeedMs": 0.679,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_80_10_boxing",
+      "cmuId": "80_10",
+      "category": "combat_melee",
+      "description": "boxing",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 774,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 5.459,
+        "maeDeg": 4.391,
+        "pearsonR": 0.9059,
+        "peakVelRatio": 0.413,
+        "peakAngVelDegS": 604.2,
+        "hipYRangeCm": 1.85,
+        "hipYRmseCm": 0.408,
+        "loopSeamDeg": 26.95,
+        "rootAvgSpeedMs": 0.207,
+        "rootPeakSpeedMs": 0.414,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          148,
+          580
+        ]
+      }
+    },
+    {
+      "id": "cmu_13_17_boxing",
+      "cmuId": "13_17",
+      "category": "combat_melee",
+      "description": "boxing",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 4841,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 2.63,
+        "maeDeg": 1.769,
+        "pearsonR": 0.9728,
+        "peakVelRatio": 0.461,
+        "peakAngVelDegS": 617.7,
+        "hipYRangeCm": 29.84,
+        "hipYRmseCm": 2.403,
+        "loopSeamDeg": 14.14,
+        "rootAvgSpeedMs": 0.421,
+        "rootPeakSpeedMs": 1.087,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          1003,
+          1435
+        ]
+      }
+    },
+    {
+      "id": "cmu_13_18_boxing",
+      "cmuId": "13_18",
+      "category": "combat_melee",
+      "description": "boxing",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 3001,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 2.575,
+        "maeDeg": 1.491,
+        "pearsonR": 0.969,
+        "peakVelRatio": 0.297,
+        "peakAngVelDegS": 780.4,
+        "hipYRangeCm": 13.87,
+        "hipYRmseCm": 1.879,
+        "loopSeamDeg": 15.51,
+        "rootAvgSpeedMs": 0.294,
+        "rootPeakSpeedMs": 0.975,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_14_01_boxing",
+      "cmuId": "14_01",
+      "category": "combat_melee",
+      "description": "boxing",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 5595,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 2.065,
+        "maeDeg": 1.288,
+        "pearsonR": 0.9767,
+        "peakVelRatio": 0.494,
+        "peakAngVelDegS": 580.1,
+        "hipYRangeCm": 10.3,
+        "hipYRmseCm": 1.73,
+        "loopSeamDeg": 37.59,
+        "rootAvgSpeedMs": 0.413,
+        "rootPeakSpeedMs": 1.038,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          4244,
+          4676
+        ]
+      }
+    },
+    {
+      "id": "cmu_14_02_boxing",
+      "cmuId": "14_02",
+      "category": "combat_melee",
+      "description": "boxing",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 5424,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 1.843,
+        "maeDeg": 1.334,
+        "pearsonR": 0.9889,
+        "peakVelRatio": 0.578,
+        "peakAngVelDegS": 490.1,
+        "hipYRangeCm": 31.26,
+        "hipYRmseCm": 3.146,
+        "loopSeamDeg": 32.73,
+        "rootAvgSpeedMs": 0.404,
+        "rootPeakSpeedMs": 1.066,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          4055,
+          4487
+        ]
+      }
+    },
+    {
+      "id": "cmu_14_03_boxing",
+      "cmuId": "14_03",
+      "category": "combat_melee",
+      "description": "boxing",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 5537,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 2.424,
+        "maeDeg": 1.614,
+        "pearsonR": 0.9736,
+        "peakVelRatio": 0.518,
+        "peakAngVelDegS": 649.0,
+        "hipYRangeCm": 20.23,
+        "hipYRmseCm": 2.518,
+        "loopSeamDeg": 28.21,
+        "rootAvgSpeedMs": 0.386,
+        "rootPeakSpeedMs": 1.093,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          2646,
+          3078
+        ]
+      }
+    },
+    {
+      "id": "cmu_143_24_kicking",
+      "cmuId": "143_24",
+      "category": "combat_melee",
+      "description": "Kicking",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 1006,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 2.455,
+        "maeDeg": 1.406,
+        "pearsonR": 0.9677,
+        "peakVelRatio": 0.369,
+        "peakAngVelDegS": 732.1,
+        "hipYRangeCm": 13.4,
+        "hipYRmseCm": 0.884,
+        "loopSeamDeg": 44.53,
+        "rootAvgSpeedMs": 0.46,
+        "rootPeakSpeedMs": 1.245,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_143_23_punching",
+      "cmuId": "143_23",
+      "category": "combat_melee",
+      "description": "Punching",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 815,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 3.791,
+        "maeDeg": 2.439,
+        "pearsonR": 0.9496,
+        "peakVelRatio": 0.339,
+        "peakAngVelDegS": 1014.3,
+        "hipYRangeCm": 7.22,
+        "hipYRmseCm": 0.816,
+        "loopSeamDeg": 20.12,
+        "rootAvgSpeedMs": 0.112,
+        "rootPeakSpeedMs": 0.32,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_75_12_box_jump",
+      "cmuId": "75_12",
+      "category": "combat_melee",
+      "description": "box jump",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 463,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 4.023,
+        "maeDeg": 2.596,
+        "pearsonR": 0.9393,
+        "peakVelRatio": 0.399,
+        "peakAngVelDegS": 769.6,
+        "hipYRangeCm": 48.09,
+        "hipYRmseCm": 10.301,
+        "loopSeamDeg": 19.65,
+        "rootAvgSpeedMs": 1.493,
+        "rootPeakSpeedMs": 4.725,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_75_16_jump_kick",
+      "cmuId": "75_16",
+      "category": "combat_melee",
+      "description": "jump kick",
+      "durationSec": 2.867,
+      "fps": 120.0,
+      "origFrames": 344,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 3.261,
+        "maeDeg": 1.913,
+        "pearsonR": 0.9547,
+        "peakVelRatio": 0.435,
+        "peakAngVelDegS": 1080.4,
+        "hipYRangeCm": 51.68,
+        "hipYRmseCm": 2.924,
+        "loopSeamDeg": 13.33,
+        "rootAvgSpeedMs": 0.927,
+        "rootPeakSpeedMs": 4.857,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          344
+        ]
+      }
+    },
+    {
+      "id": "cmu_90_05_jump_kick",
+      "cmuId": "90_05",
+      "category": "combat_melee",
+      "description": "jump kick",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 514,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 2.29,
+        "maeDeg": 1.466,
+        "pearsonR": 0.9868,
+        "peakVelRatio": 0.495,
+        "peakAngVelDegS": 647.1,
+        "hipYRangeCm": 52.63,
+        "hipYRmseCm": 1.501,
+        "loopSeamDeg": 40.29,
+        "rootAvgSpeedMs": 0.859,
+        "rootPeakSpeedMs": 2.722,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_90_06_jump_kick",
+      "cmuId": "90_06",
+      "category": "combat_melee",
+      "description": "jump kick",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 625,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 2.145,
+        "maeDeg": 1.205,
+        "pearsonR": 0.985,
+        "peakVelRatio": 0.442,
+        "peakAngVelDegS": 664.1,
+        "hipYRangeCm": 39.18,
+        "hipYRmseCm": 1.331,
+        "loopSeamDeg": 54.56,
+        "rootAvgSpeedMs": 0.577,
+        "rootPeakSpeedMs": 2.46,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_90_07_jump_kick",
+      "cmuId": "90_07",
+      "category": "combat_melee",
+      "description": "jump kick",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 896,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 2.101,
+        "maeDeg": 1.355,
+        "pearsonR": 0.9907,
+        "peakVelRatio": 0.552,
+        "peakAngVelDegS": 589.6,
+        "hipYRangeCm": 47.18,
+        "hipYRmseCm": 1.954,
+        "loopSeamDeg": 39.66,
+        "rootAvgSpeedMs": 1.032,
+        "rootPeakSpeedMs": 2.838,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          464,
+          896
+        ]
+      }
+    },
+    {
+      "id": "cmu_02_07_swordplay",
+      "cmuId": "02_07",
+      "category": "combat_melee",
+      "description": "swordplay",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 2252,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 1.305,
+        "maeDeg": 1.048,
+        "pearsonR": 0.992,
+        "peakVelRatio": 0.669,
+        "peakAngVelDegS": 106.9,
+        "hipYRangeCm": 2.76,
+        "hipYRmseCm": 0.092,
+        "loopSeamDeg": 4.37,
+        "rootAvgSpeedMs": 0.137,
+        "rootPeakSpeedMs": 0.321,
+        "activeBones": 14,
+        "harmonics": 10,
+        "windowFrames": [
+          846,
+          1278
+        ]
+      }
+    },
+    {
+      "id": "cmu_02_08_swordplay",
+      "cmuId": "02_08",
+      "category": "combat_melee",
+      "description": "swordplay",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 1501,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 1.818,
+        "maeDeg": 1.378,
+        "pearsonR": 0.9898,
+        "peakVelRatio": 0.551,
+        "peakAngVelDegS": 173.7,
+        "hipYRangeCm": 20.1,
+        "hipYRmseCm": 0.248,
+        "loopSeamDeg": 18.34,
+        "rootAvgSpeedMs": 0.203,
+        "rootPeakSpeedMs": 0.451,
+        "activeBones": 14,
+        "harmonics": 10,
+        "windowFrames": [
+          825,
+          1257
+        ]
+      }
+    },
+    {
+      "id": "cmu_139_09_ducking",
+      "cmuId": "139_09",
+      "category": "dodge_react",
+      "description": "Ducking",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 989,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 2.152,
+        "maeDeg": 1.047,
+        "pearsonR": 0.9789,
+        "peakVelRatio": 0.319,
+        "peakAngVelDegS": 715.6,
+        "hipYRangeCm": 41.62,
+        "hipYRmseCm": 1.152,
+        "loopSeamDeg": 31.07,
+        "rootAvgSpeedMs": 0.204,
+        "rootPeakSpeedMs": 0.814,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_134_01_duck_under",
+      "cmuId": "134_01",
+      "category": "dodge_react",
+      "description": "Duck Under",
+      "durationSec": 2.983,
+      "fps": 120.0,
+      "origFrames": 358,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 1.704,
+        "maeDeg": 0.829,
+        "pearsonR": 0.9763,
+        "peakVelRatio": 0.191,
+        "peakAngVelDegS": 568.6,
+        "hipYRangeCm": 46.27,
+        "hipYRmseCm": 0.407,
+        "loopSeamDeg": 8.76,
+        "rootAvgSpeedMs": 1.761,
+        "rootPeakSpeedMs": 2.251,
+        "activeBones": 14,
+        "harmonics": 18,
+        "windowFrames": [
+          0,
+          358
+        ]
+      }
+    },
+    {
+      "id": "cmu_144_07_left_blocks",
+      "cmuId": "144_07",
+      "category": "dodge_react",
+      "description": "Left_Blocks",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 2449,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 1.121,
+        "maeDeg": 0.6,
+        "pearsonR": 0.9819,
+        "peakVelRatio": 0.388,
+        "peakAngVelDegS": 381.5,
+        "hipYRangeCm": 3.27,
+        "hipYRmseCm": 0.166,
+        "loopSeamDeg": 17.93,
+        "rootAvgSpeedMs": 0.331,
+        "rootPeakSpeedMs": 0.916,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_90_18_rugpullfall",
+      "cmuId": "90_18",
+      "category": "dodge_react",
+      "description": "RugPullFall",
+      "durationSec": 3.292,
+      "fps": 120.0,
+      "origFrames": 395,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 1.642,
+        "maeDeg": 0.811,
+        "pearsonR": 0.9759,
+        "peakVelRatio": 0.298,
+        "peakAngVelDegS": 511.7,
+        "hipYRangeCm": 1799.88,
+        "hipYRmseCm": 34.215,
+        "loopSeamDeg": 23.65,
+        "rootAvgSpeedMs": 1.689,
+        "rootPeakSpeedMs": 11.231,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          395
+        ]
+      }
+    },
+    {
+      "id": "cmu_144_26_right_blocks",
+      "cmuId": "144_26",
+      "category": "dodge_react",
+      "description": "Right_Blocks",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 3348,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 1.107,
+        "maeDeg": 0.602,
+        "pearsonR": 0.9795,
+        "peakVelRatio": 0.393,
+        "peakAngVelDegS": 382.3,
+        "hipYRangeCm": 4.9,
+        "hipYRmseCm": 0.195,
+        "loopSeamDeg": 10.48,
+        "rootAvgSpeedMs": 0.333,
+        "rootPeakSpeedMs": 0.983,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_85_15_90twistsfall",
+      "cmuId": "85_15",
+      "category": "dodge_react",
+      "description": "90TwistsFall",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 1326,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 2.202,
+        "maeDeg": 1.653,
+        "pearsonR": 0.983,
+        "peakVelRatio": 0.634,
+        "peakAngVelDegS": 464.9,
+        "hipYRangeCm": 27.63,
+        "hipYRmseCm": 2.024,
+        "loopSeamDeg": 29.01,
+        "rootAvgSpeedMs": 0.577,
+        "rootPeakSpeedMs": 1.431,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          523,
+          955
+        ]
+      }
+    },
+    {
+      "id": "cmu_139_05_pulling_a_gun",
+      "cmuId": "139_05",
+      "category": "dodge_react",
+      "description": "Pulling a Gun",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 512,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 2.271,
+        "maeDeg": 1.0,
+        "pearsonR": 0.9081,
+        "peakVelRatio": 0.256,
+        "peakAngVelDegS": 818.8,
+        "hipYRangeCm": 1.41,
+        "hipYRmseCm": 0.089,
+        "loopSeamDeg": 16.62,
+        "rootAvgSpeedMs": 0.1,
+        "rootPeakSpeedMs": 0.417,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_80_19_pushing_broom",
+      "cmuId": "80_19",
+      "category": "dodge_react",
+      "description": "pushing broom",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 1826,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 3.222,
+        "maeDeg": 1.992,
+        "pearsonR": 0.9856,
+        "peakVelRatio": 0.41,
+        "peakAngVelDegS": 733.8,
+        "hipYRangeCm": 1.05,
+        "hipYRmseCm": 0.089,
+        "loopSeamDeg": 21.9,
+        "rootAvgSpeedMs": 0.155,
+        "rootPeakSpeedMs": 0.504,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          1302,
+          1734
+        ]
+      }
+    },
+    {
+      "id": "cmu_80_21_pushing_swing",
+      "cmuId": "80_21",
+      "category": "dodge_react",
+      "description": "pushing swing",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 1400,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 2.034,
+        "maeDeg": 1.291,
+        "pearsonR": 0.9949,
+        "peakVelRatio": 0.457,
+        "peakAngVelDegS": 652.5,
+        "hipYRangeCm": 2.95,
+        "hipYRmseCm": 0.102,
+        "loopSeamDeg": 47.85,
+        "rootAvgSpeedMs": 0.12,
+        "rootPeakSpeedMs": 0.488,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          811,
+          1243
+        ]
+      }
+    },
+    {
+      "id": "cmu_134_06_push_turn_left",
+      "cmuId": "134_06",
+      "category": "dodge_react",
+      "description": "Push Turn Left",
+      "durationSec": 2.5,
+      "fps": 120.0,
+      "origFrames": 300,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 1.534,
+        "maeDeg": 0.66,
+        "pearsonR": 0.9707,
+        "peakVelRatio": 0.307,
+        "peakAngVelDegS": 815.4,
+        "hipYRangeCm": 17.47,
+        "hipYRmseCm": 0.269,
+        "loopSeamDeg": 18.14,
+        "rootAvgSpeedMs": 2.223,
+        "rootPeakSpeedMs": 3.474,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          300
+        ]
+      }
+    },
+    {
+      "id": "cmu_134_07_push_turn_left",
+      "cmuId": "134_07",
+      "category": "dodge_react",
+      "description": "Push Turn Left",
+      "durationSec": 2.525,
+      "fps": 120.0,
+      "origFrames": 303,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 1.621,
+        "maeDeg": 0.735,
+        "pearsonR": 0.9779,
+        "peakVelRatio": 0.316,
+        "peakAngVelDegS": 842.7,
+        "hipYRangeCm": 22.45,
+        "hipYRmseCm": 0.219,
+        "loopSeamDeg": 17.47,
+        "rootAvgSpeedMs": 2.213,
+        "rootPeakSpeedMs": 3.526,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          303
+        ]
+      }
+    },
+    {
+      "id": "cmu_144_08_left_blocks001",
+      "cmuId": "144_08",
+      "category": "dodge_react",
+      "description": "Left_Blocks001",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 3002,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 1.366,
+        "maeDeg": 0.805,
+        "pearsonR": 0.98,
+        "peakVelRatio": 0.392,
+        "peakAngVelDegS": 377.5,
+        "hipYRangeCm": 4.62,
+        "hipYRmseCm": 0.13,
+        "loopSeamDeg": 21.07,
+        "rootAvgSpeedMs": 0.301,
+        "rootPeakSpeedMs": 1.044,
+        "activeBones": 14,
+        "harmonics": 22,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_111_02_bow",
+      "cmuId": "111_02",
+      "category": "mafia_interaction",
+      "description": "Bow",
+      "durationSec": 3.533,
+      "fps": 120.0,
+      "origFrames": 424,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 1.909,
+        "maeDeg": 0.721,
+        "pearsonR": 0.9457,
+        "peakVelRatio": 0.244,
+        "peakAngVelDegS": 743.8,
+        "hipYRangeCm": 2.25,
+        "hipYRmseCm": 0.021,
+        "loopSeamDeg": 26.81,
+        "rootAvgSpeedMs": 0.08,
+        "rootPeakSpeedMs": 0.271,
+        "activeBones": 12,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          424
+        ]
+      }
+    },
+    {
+      "id": "cmu_113_02_bow",
+      "cmuId": "113_02",
+      "category": "mafia_interaction",
+      "description": "Bow",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 530,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 1.803,
+        "maeDeg": 0.702,
+        "pearsonR": 0.9637,
+        "peakVelRatio": 0.263,
+        "peakAngVelDegS": 681.2,
+        "hipYRangeCm": 4.57,
+        "hipYRmseCm": 0.033,
+        "loopSeamDeg": 13.88,
+        "rootAvgSpeedMs": 0.084,
+        "rootPeakSpeedMs": 0.255,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_111_37_wave",
+      "cmuId": "111_37",
+      "category": "mafia_interaction",
+      "description": "Wave",
+      "durationSec": 2.708,
+      "fps": 120.0,
+      "origFrames": 325,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 2.13,
+        "maeDeg": 0.8,
+        "pearsonR": 0.8342,
+        "peakVelRatio": 0.214,
+        "peakAngVelDegS": 1065.3,
+        "hipYRangeCm": 0.07,
+        "hipYRmseCm": 0.006,
+        "loopSeamDeg": 17.64,
+        "rootAvgSpeedMs": 0.012,
+        "rootPeakSpeedMs": 0.036,
+        "activeBones": 12,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          325
+        ]
+      }
+    },
+    {
+      "id": "cmu_113_27_wave",
+      "cmuId": "113_27",
+      "category": "mafia_interaction",
+      "description": "Wave",
+      "durationSec": 2.983,
+      "fps": 120.0,
+      "origFrames": 358,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 2.109,
+        "maeDeg": 0.825,
+        "pearsonR": 0.8518,
+        "peakVelRatio": 0.238,
+        "peakAngVelDegS": 951.1,
+        "hipYRangeCm": 0.15,
+        "hipYRmseCm": 0.009,
+        "loopSeamDeg": 14.92,
+        "rootAvgSpeedMs": 0.019,
+        "rootPeakSpeedMs": 0.083,
+        "activeBones": 12,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          358
+        ]
+      }
+    },
+    {
+      "id": "cmu_113_24_throw",
+      "cmuId": "113_24",
+      "category": "mafia_interaction",
+      "description": "Throw",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 1106,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 1.521,
+        "maeDeg": 0.776,
+        "pearsonR": 0.9773,
+        "peakVelRatio": 0.346,
+        "peakAngVelDegS": 530.3,
+        "hipYRangeCm": 4.74,
+        "hipYRmseCm": 0.183,
+        "loopSeamDeg": 11.39,
+        "rootAvgSpeedMs": 0.247,
+        "rootPeakSpeedMs": 0.724,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_76_10_turning",
+      "cmuId": "76_10",
+      "category": "mafia_interaction",
+      "description": "turning",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 1366,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 0.489,
+        "maeDeg": 0.375,
+        "pearsonR": 0.9923,
+        "peakVelRatio": 0.548,
+        "peakAngVelDegS": 59.1,
+        "hipYRangeCm": 0.27,
+        "hipYRmseCm": 0.016,
+        "loopSeamDeg": 9.33,
+        "rootAvgSpeedMs": 0.028,
+        "rootPeakSpeedMs": 0.075,
+        "activeBones": 14,
+        "harmonics": 10,
+        "windowFrames": [
+          622,
+          1054
+        ]
+      }
+    },
+    {
+      "id": "cmu_105_48_jumpturn",
+      "cmuId": "105_48",
+      "category": "mafia_interaction",
+      "description": "JumpTurn",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 441,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 1.819,
+        "maeDeg": 0.892,
+        "pearsonR": 0.9755,
+        "peakVelRatio": 0.326,
+        "peakAngVelDegS": 624.1,
+        "hipYRangeCm": 32.24,
+        "hipYRmseCm": 1.186,
+        "loopSeamDeg": 13.76,
+        "rootAvgSpeedMs": 0.206,
+        "rootPeakSpeedMs": 1.213,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_105_50_jumpturn",
+      "cmuId": "105_50",
+      "category": "mafia_interaction",
+      "description": "JumpTurn",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 664,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 2.053,
+        "maeDeg": 0.955,
+        "pearsonR": 0.9788,
+        "peakVelRatio": 0.386,
+        "peakAngVelDegS": 694.7,
+        "hipYRangeCm": 28.44,
+        "hipYRmseCm": 0.444,
+        "loopSeamDeg": 26.91,
+        "rootAvgSpeedMs": 0.159,
+        "rootPeakSpeedMs": 1.003,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_91_48_jumpturn",
+      "cmuId": "91_48",
+      "category": "mafia_interaction",
+      "description": "JumpTurn",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 441,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 1.819,
+        "maeDeg": 0.892,
+        "pearsonR": 0.9755,
+        "peakVelRatio": 0.326,
+        "peakAngVelDegS": 624.1,
+        "hipYRangeCm": 32.24,
+        "hipYRmseCm": 1.186,
+        "loopSeamDeg": 13.76,
+        "rootAvgSpeedMs": 0.206,
+        "rootPeakSpeedMs": 1.213,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_91_50_jumpturn",
+      "cmuId": "91_50",
+      "category": "mafia_interaction",
+      "description": "JumpTurn",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 664,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 2.053,
+        "maeDeg": 0.955,
+        "pearsonR": 0.9788,
+        "peakVelRatio": 0.386,
+        "peakAngVelDegS": 694.7,
+        "hipYRangeCm": 28.44,
+        "hipYRmseCm": 0.444,
+        "loopSeamDeg": 26.91,
+        "rootAvgSpeedMs": 0.159,
+        "rootPeakSpeedMs": 1.003,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_105_46_jump_turn",
+      "cmuId": "105_46",
+      "category": "mafia_interaction",
+      "description": "Jump Turn",
+      "durationSec": 2.692,
+      "fps": 120.0,
+      "origFrames": 323,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 1.852,
+        "maeDeg": 0.9,
+        "pearsonR": 0.9771,
+        "peakVelRatio": 0.322,
+        "peakAngVelDegS": 846.5,
+        "hipYRangeCm": 43.29,
+        "hipYRmseCm": 0.523,
+        "loopSeamDeg": 13.01,
+        "rootAvgSpeedMs": 0.256,
+        "rootPeakSpeedMs": 1.347,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          323
+        ]
+      }
+    },
+    {
+      "id": "cmu_105_47_jump_turn",
+      "cmuId": "105_47",
+      "category": "mafia_interaction",
+      "description": "Jump Turn",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 470,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 2.279,
+        "maeDeg": 1.23,
+        "pearsonR": 0.979,
+        "peakVelRatio": 0.429,
+        "peakAngVelDegS": 740.9,
+        "hipYRangeCm": 52.23,
+        "hipYRmseCm": 0.594,
+        "loopSeamDeg": 14.9,
+        "rootAvgSpeedMs": 0.283,
+        "rootPeakSpeedMs": 1.694,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_105_49_jump_turn",
+      "cmuId": "105_49",
+      "category": "mafia_interaction",
+      "description": "Jump Turn",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 483,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 2.31,
+        "maeDeg": 1.275,
+        "pearsonR": 0.9713,
+        "peakVelRatio": 0.394,
+        "peakAngVelDegS": 745.1,
+        "hipYRangeCm": 45.84,
+        "hipYRmseCm": 0.656,
+        "loopSeamDeg": 17.68,
+        "rootAvgSpeedMs": 0.215,
+        "rootPeakSpeedMs": 1.413,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_91_46_jump_turn",
+      "cmuId": "91_46",
+      "category": "mafia_interaction",
+      "description": "Jump Turn",
+      "durationSec": 2.692,
+      "fps": 120.0,
+      "origFrames": 323,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 1.852,
+        "maeDeg": 0.9,
+        "pearsonR": 0.9771,
+        "peakVelRatio": 0.322,
+        "peakAngVelDegS": 846.5,
+        "hipYRangeCm": 43.29,
+        "hipYRmseCm": 0.523,
+        "loopSeamDeg": 13.01,
+        "rootAvgSpeedMs": 0.256,
+        "rootPeakSpeedMs": 1.347,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          323
+        ]
+      }
+    },
+    {
+      "id": "cmu_91_47_jump_turn",
+      "cmuId": "91_47",
+      "category": "mafia_interaction",
+      "description": "Jump Turn",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 470,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 2.279,
+        "maeDeg": 1.23,
+        "pearsonR": 0.979,
+        "peakVelRatio": 0.429,
+        "peakAngVelDegS": 740.9,
+        "hipYRangeCm": 52.23,
+        "hipYRmseCm": 0.594,
+        "loopSeamDeg": 14.9,
+        "rootAvgSpeedMs": 0.283,
+        "rootPeakSpeedMs": 1.694,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_91_49_jump_turn",
+      "cmuId": "91_49",
+      "category": "mafia_interaction",
+      "description": "Jump Turn",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 483,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 2.31,
+        "maeDeg": 1.275,
+        "pearsonR": 0.9713,
+        "peakVelRatio": 0.394,
+        "peakAngVelDegS": 745.1,
+        "hipYRangeCm": 45.84,
+        "hipYRmseCm": 0.656,
+        "loopSeamDeg": 17.68,
+        "rootAvgSpeedMs": 0.215,
+        "rootPeakSpeedMs": 1.413,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    },
+    {
+      "id": "cmu_114_10_stretching",
+      "cmuId": "114_10",
+      "category": "mafia_interaction",
+      "description": "Stretching",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 8059,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 0.642,
+        "maeDeg": 0.468,
+        "pearsonR": 0.9891,
+        "peakVelRatio": 0.655,
+        "peakAngVelDegS": 78.7,
+        "hipYRangeCm": 7.79,
+        "hipYRmseCm": 0.149,
+        "loopSeamDeg": 7.76,
+        "rootAvgSpeedMs": 0.182,
+        "rootPeakSpeedMs": 0.455,
+        "activeBones": 14,
+        "harmonics": 14,
+        "windowFrames": [
+          5373,
+          5805
+        ]
+      }
+    },
+    {
+      "id": "cmu_114_12_stretching",
+      "cmuId": "114_12",
+      "category": "mafia_interaction",
+      "description": "Stretching",
+      "durationSec": 3.6,
+      "fps": 120.0,
+      "origFrames": 1123,
+      "loop": false,
+      "metrics": {
+        "rmseDeg": 1.315,
+        "maeDeg": 0.499,
+        "pearsonR": 0.9514,
+        "peakVelRatio": 0.239,
+        "peakAngVelDegS": 491.5,
+        "hipYRangeCm": 1.53,
+        "hipYRmseCm": 0.033,
+        "loopSeamDeg": 8.76,
+        "rootAvgSpeedMs": 0.063,
+        "rootPeakSpeedMs": 0.309,
+        "activeBones": 14,
+        "harmonics": 28,
+        "windowFrames": [
+          0,
+          432
+        ]
+      }
+    }
+  ]
+}

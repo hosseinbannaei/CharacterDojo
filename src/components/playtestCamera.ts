@@ -47,21 +47,21 @@ export const ISOMETRIC_VIEW_HEIGHT = 4.5;
 export const ISOMETRIC_TARGET_HEIGHT = 0.95;
 
 export const THIRD_PERSON_CONFIG: Readonly<ThirdPersonCameraConfig> = {
-  fov: 52,
+  fov: 54,
   near: 0.1,
   far: 80,
-  defaultPitch: 0.22,
-  minPitch: 0.06,
-  maxPitch: 1.05,
-  defaultDistance: 4.15,
+  defaultPitch: 0.24,
+  minPitch: -0.78,
+  maxPitch: 1.15,
+  defaultDistance: 5.0,
   minDistance: 2.6,
-  maxDistance: 6.0,
-  targetHeight: 1.32,
+  maxDistance: 7.5,
+  targetHeight: 1.62,
   pointerYawSpeed: 0.0065,
   pointerPitchSpeed: 0.005,
   wheelZoomSpeed: 0.0025,
   gamepadOrbitSpeed: 1.9,
-  shoulderOffset: 0.58,
+  shoulderOffset: 0,
 };
 
 export interface CameraProfile {
@@ -168,11 +168,17 @@ export function computeThirdPersonCameraPose(
   };
   const horizontalDistance = orbit.distance * Math.cos(orbit.pitch);
   const verticalOffset = orbit.distance * Math.sin(orbit.pitch);
+  const minCamY = target.y + 0.55;
+  const rawCamY = lookAt.y + verticalOffset;
   const position: Vec3Like = {
     x: lookAt.x + Math.sin(orbit.yaw) * horizontalDistance,
-    y: lookAt.y + verticalOffset,
+    y: Math.max(minCamY, rawCamY),
     z: lookAt.z + Math.cos(orbit.yaw) * horizontalDistance,
   };
+  // When looking steeply upward (pitch < 0) and clamped above ground, tilt lookAt upward freely
+  if (rawCamY < minCamY) {
+    lookAt.y += minCamY - rawCamY;
+  }
   return { position, lookAt };
 }
 

@@ -2,6 +2,12 @@ import * as THREE from 'three';
 import type { CanonicalRig } from '../rig/canonicalRig';
 import type { CanonicalBoneName, ProceduralMotionConfig } from '../schema/characterSchema';
 import { evaluateProceduralMotion, resetRigToRest } from './proceduralMotion';
+import { applyFootGroundIKToRig, type FootIKSample } from './footGroundIK';
+import {
+  applyEnvironmentReactivityToRig,
+  createEnvironmentReactivityState,
+  type EnvironmentReactivityState,
+} from './environmentReactivity';
 
 export const REFERENCE_MOTION_METRICS = {
   walkStanceFraction: 0.62,
@@ -96,6 +102,8 @@ export interface Vec3Input {
   z: number;
 }
 
+export type DodgeStyle = 'dive' | 'cartwheel-left' | 'cartwheel-right' | 'backflip';
+
 export interface MotionIntent {
   action?: ResponsiveMotionAction;
   moveSpeed?: number;
@@ -103,6 +111,8 @@ export interface MotionIntent {
   lookTarget?: Vec3Input | null;
   actionProgress?: number;
   comboStep?: 0 | 1 | 2 | 3;
+  dodgeStyle?: DodgeStyle;
+  jumpFlip?: boolean;
   aiming?: boolean;
   aimTarget?: Vec3Input | null;
   aimStrength?: number;
@@ -113,6 +123,14 @@ export interface MotionIntent {
 export interface MotionEnvironment {
   floorHeight?: number;
   floorNormal?: Vec3Input;
+  leftFoot?: FootIKSample;
+  rightFoot?: FootIKSample;
+  leftWallDist?: number;
+  rightWallDist?: number;
+  frontWallDist?: number;
+  ceilingHeight?: number;
+  forwardAccel?: number;
+  lateralAccel?: number;
   actorHeight?: number;
   worldPos?: Vec3Input;
 }
@@ -126,6 +144,7 @@ export interface ResponsiveMotionState {
   prevQuats?: Partial<Record<CanonicalBoneName, THREE.Quaternion>>;
   prevHipsPos?: THREE.Vector3 | null;
   prevAction?: ResponsiveMotionAction | null;
+  envState?: EnvironmentReactivityState;
 }
 
 export function createResponsiveMotionState(): ResponsiveMotionState {
@@ -200,30 +219,63 @@ function computeSlopePitch(
   return Math.atan2(nForward, ny);
 }
 
-function evalDodgePose(rig: CanonicalRig, p: number): void {
+function evalDodgePose(rig: CanonicalRig, p: number, style: DodgeStyle = 'dive'): void {
   const cp = clamp(p, 0, 1);
-  const burst = 0.32;
-  const recovery = 1 - burst;
-  const env = cp < burst
-    ? Math.pow(Math.sin((cp / burst) * Math.PI * 0.5), 0.7)
-    : Math.pow(Math.cos(((cp - burst) / recovery) * Math.PI * 0.5), 1.35);
+  const eased = cp < 0.5 ? 2 * cp * cp : 1 - Math.pow(-2 * cp + 2, 2) / 2;
+  const arc = Math.sin(cp * Math.PI);
 
-  // Lower, faster acrobatic dash lunge
-  rig.bones.hips.position.y = rig.restPositions.hips.y - 0.34 * env;
-  multiplyBoneDelta(rig, 'hips', 0.52 * env, 0.14 * env, -0.24 * env);
-  multiplyBoneDelta(rig, 'spine', 0.36 * env, 0.22 * env, -0.14 * env);
-  multiplyBoneDelta(rig, 'chest', 0.28 * env, 0.28 * env, -0.1 * env);
-  multiplyBoneDelta(rig, 'head', -0.62 * env, -0.34 * env, 0.08 * env);
+  if (style === 'backflip') {
+    const pitch = -eased * Math.PI * 2;
+    rig.bones.hips.position.y = rig.restPositions.hips.y + 0.52 * arc;
+    multiplyBoneDelta(rig, 'hips', pitch, 0, 0);
+    multiplyBoneDelta(rig, 'spine', 0.28 * arc, 0, 0);
+    multiplyBoneDelta(rig, 'chest', 0.22 * arc, 0, 0);
+    multiplyBoneDelta(rig, 'head', 0.35 * arc, 0, 0);
+    multiplyBoneDelta(rig, 'upperLeg.L', -1.25 * arc, 0, 0.14 * arc);
+    multiplyBoneDelta(rig, 'lowerLeg.L', 1.65 * arc, 0, 0);
+    multiplyBoneDelta(rig, 'upperLeg.R', -1.08 * arc, 0, -0.14 * arc);
+    multiplyBoneDelta(rig, 'lowerLeg.R', 1.48 * arc, 0, 0);
+    multiplyBoneDelta(rig, 'upperArm.L', -1.45 * arc, 0, -0.45 * arc);
+    multiplyBoneDelta(rig, 'lowerArm.L', -0.95 * arc, 0, 0);
+    multiplyBoneDelta(rig, 'upperArm.R', -1.45 * arc, 0, 0.45 * arc);
+    multiplyBoneDelta(rig, 'lowerArm.R', -0.95 * arc, 0, 0);
+    return;
+  }
 
-  multiplyBoneDelta(rig, 'upperLeg.L', -0.82 * env, 0, 0.14 * env);
-  multiplyBoneDelta(rig, 'lowerLeg.L', 1.18 * env, 0, 0);
-  multiplyBoneDelta(rig, 'upperLeg.R', 0.56 * env, 0, -0.14 * env);
-  multiplyBoneDelta(rig, 'lowerLeg.R', 0.94 * env, 0, 0);
+  if (style === 'cartwheel-left' || style === 'cartwheel-right') {
+    const dir = style === 'cartwheel-left' ? -1 : 1;
+    const roll = dir * eased * Math.PI * 2;
+    rig.bones.hips.position.y = rig.restPositions.hips.y + 0.42 * arc;
+    multiplyBoneDelta(rig, 'hips', 0.18 * arc, dir * 0.28 * arc, roll);
+    multiplyBoneDelta(rig, 'spine', 0.22 * arc, dir * 0.18 * arc, 0);
+    multiplyBoneDelta(rig, 'chest', 0.14 * arc, -dir * 0.15 * arc, 0);
+    multiplyBoneDelta(rig, 'head', -0.18 * arc, -dir * 0.22 * arc, 0);
+    multiplyBoneDelta(rig, 'upperLeg.L', -0.58 * arc, 0, 0.46 * arc);
+    multiplyBoneDelta(rig, 'lowerLeg.L', 0.65 * arc, 0, 0);
+    multiplyBoneDelta(rig, 'upperLeg.R', 0.42 * arc, 0, -0.46 * arc);
+    multiplyBoneDelta(rig, 'lowerLeg.R', 0.55 * arc, 0, 0);
+    multiplyBoneDelta(rig, 'upperArm.L', -0.45 * arc, 0, -1.35 * arc);
+    multiplyBoneDelta(rig, 'lowerArm.L', -0.35 * arc, 0, 0);
+    multiplyBoneDelta(rig, 'upperArm.R', -0.45 * arc, 0, 1.35 * arc);
+    multiplyBoneDelta(rig, 'lowerArm.R', -0.35 * arc, 0, 0);
+    return;
+  }
 
-  multiplyBoneDelta(rig, 'upperArm.L', -0.58 * env, 0, -0.45 * env);
-  multiplyBoneDelta(rig, 'lowerArm.L', -1.12 * env, 0, 0);
-  multiplyBoneDelta(rig, 'upperArm.R', -0.5 * env, 0, 0.45 * env);
-  multiplyBoneDelta(rig, 'lowerArm.R', -1.04 * env, 0, 0);
+  // Forward 360° dive-roll somersault
+  const pitch = eased * Math.PI * 2;
+  rig.bones.hips.position.y = rig.restPositions.hips.y + 0.34 * arc - 0.16 * (1 - arc) * (cp > 0.72 ? 1 : 0);
+  multiplyBoneDelta(rig, 'hips', pitch, 0.12 * arc, -0.16 * arc);
+  multiplyBoneDelta(rig, 'spine', 0.45 * arc, 0, 0);
+  multiplyBoneDelta(rig, 'chest', 0.35 * arc, 0, 0);
+  multiplyBoneDelta(rig, 'head', 0.42 * arc, 0, 0);
+  multiplyBoneDelta(rig, 'upperLeg.L', -1.28 * arc, 0, 0.14 * arc);
+  multiplyBoneDelta(rig, 'lowerLeg.L', 1.72 * arc, 0, 0);
+  multiplyBoneDelta(rig, 'upperLeg.R', -1.16 * arc, 0, -0.14 * arc);
+  multiplyBoneDelta(rig, 'lowerLeg.R', 1.6 * arc, 0, 0);
+  multiplyBoneDelta(rig, 'upperArm.L', -1.05 * arc, 0.25 * arc, -0.48 * arc);
+  multiplyBoneDelta(rig, 'lowerArm.L', -1.25 * arc, 0, 0);
+  multiplyBoneDelta(rig, 'upperArm.R', -1.05 * arc, -0.25 * arc, 0.48 * arc);
+  multiplyBoneDelta(rig, 'lowerArm.R', -1.25 * arc, 0, 0);
 }
 
 function evalTelegraphPose(rig: CanonicalRig, p: number): void {
@@ -418,31 +470,48 @@ function evalHitPose(rig: CanonicalRig, p: number): void {
   multiplyBoneDelta(rig, 'upperArm.R', -0.28 * recoil, 0, 0.42 * recoil);
 }
 
-function evalJumpPose(rig: CanonicalRig, p: number): void {
+function evalJumpPose(rig: CanonicalRig, p: number, flip = false): void {
   const cp = clamp(p, 0, 1);
   const tuck = Math.sin(cp * Math.PI * 0.5);
+  const arc = Math.sin(cp * Math.PI);
 
-  // Athletic takeoff with slight upward hip lift and forward lean
-  rig.bones.hips.position.y = rig.restPositions.hips.y + 0.18 * (0.4 + 0.6 * tuck);
-  multiplyBoneDelta(rig, 'hips', 0.14 * tuck, 0, 0);
-  multiplyBoneDelta(rig, 'spine', 0.18 * tuck, 0.08 * tuck, 0);
-  multiplyBoneDelta(rig, 'chest', 0.12 * tuck, 0.1 * tuck, 0);
-  multiplyBoneDelta(rig, 'head', -0.22 * tuck, -0.06 * tuck, 0);
+  if (flip) {
+    const eased = cp < 0.5 ? 2 * cp * cp : 1 - Math.pow(-2 * cp + 2, 2) / 2;
+    rig.bones.hips.position.y = rig.restPositions.hips.y + 0.32 * arc;
+    multiplyBoneDelta(rig, 'hips', eased * Math.PI * 2, 0.12 * arc, 0);
+    multiplyBoneDelta(rig, 'spine', 0.42 * arc, 0, 0);
+    multiplyBoneDelta(rig, 'chest', 0.36 * arc, 0, 0);
+    multiplyBoneDelta(rig, 'head', 0.38 * arc, 0, 0);
+    multiplyBoneDelta(rig, 'upperLeg.R', -1.32 * arc, 0, -0.1 * arc);
+    multiplyBoneDelta(rig, 'lowerLeg.R', 1.72 * arc, 0, 0);
+    multiplyBoneDelta(rig, 'upperLeg.L', -1.2 * arc, 0, 0.1 * arc);
+    multiplyBoneDelta(rig, 'lowerLeg.L', 1.62 * arc, 0, 0);
+    multiplyBoneDelta(rig, 'upperArm.L', -1.15 * arc, 0, -0.52 * arc);
+    multiplyBoneDelta(rig, 'lowerArm.L', -1.1 * arc, 0, 0);
+    multiplyBoneDelta(rig, 'upperArm.R', -1.15 * arc, 0, 0.52 * arc);
+    multiplyBoneDelta(rig, 'lowerArm.R', -1.1 * arc, 0, 0);
+    return;
+  }
 
-  // Right knee tucked high, left leg trailing slightly extended
-  multiplyBoneDelta(rig, 'upperLeg.R', -1.05 * tuck, 0, -0.08 * tuck);
-  multiplyBoneDelta(rig, 'lowerLeg.R', 1.35 * tuck, 0, 0);
-  multiplyBoneDelta(rig, 'foot.R', -0.25 * tuck, 0, 0);
+  // Parkour vault leap: coiled knee drive, angled athletic lean, soaring trailing leg, wide arm sweep
+  rig.bones.hips.position.y = rig.restPositions.hips.y + 0.28 * (0.35 + 0.65 * tuck);
+  multiplyBoneDelta(rig, 'hips', 0.26 * tuck, -0.16 * tuck, 0.08 * tuck);
+  multiplyBoneDelta(rig, 'spine', 0.28 * tuck, 0.18 * tuck, -0.06 * tuck);
+  multiplyBoneDelta(rig, 'chest', 0.18 * tuck, 0.2 * tuck, 0);
+  multiplyBoneDelta(rig, 'head', -0.32 * tuck, -0.12 * tuck, 0);
 
-  multiplyBoneDelta(rig, 'upperLeg.L', 0.28 * tuck, 0, 0.08 * tuck);
-  multiplyBoneDelta(rig, 'lowerLeg.L', 0.36 * tuck, 0, 0);
-  multiplyBoneDelta(rig, 'foot.L', 0.32 * tuck, 0, 0);
+  multiplyBoneDelta(rig, 'upperLeg.R', -1.28 * tuck, 0, -0.12 * tuck);
+  multiplyBoneDelta(rig, 'lowerLeg.R', 1.62 * tuck, 0, 0);
+  multiplyBoneDelta(rig, 'foot.R', -0.35 * tuck, 0, 0);
 
-  // Arms balanced: opposite drive to the tucked right knee
-  multiplyBoneDelta(rig, 'upperArm.L', -0.82 * tuck, 0, -0.36 * tuck);
-  multiplyBoneDelta(rig, 'lowerArm.L', -0.95 * tuck, 0, 0);
-  multiplyBoneDelta(rig, 'upperArm.R', 0.42 * tuck, 0, 0.38 * tuck);
-  multiplyBoneDelta(rig, 'lowerArm.R', -0.78 * tuck, 0, 0);
+  multiplyBoneDelta(rig, 'upperLeg.L', 0.46 * tuck, 0, 0.12 * tuck);
+  multiplyBoneDelta(rig, 'lowerLeg.L', 0.58 * tuck, 0, 0);
+  multiplyBoneDelta(rig, 'foot.L', 0.42 * tuck, 0, 0);
+
+  multiplyBoneDelta(rig, 'upperArm.L', -1.08 * tuck, 0.15 * tuck, -0.58 * tuck);
+  multiplyBoneDelta(rig, 'lowerArm.L', -0.92 * tuck, 0, 0);
+  multiplyBoneDelta(rig, 'upperArm.R', 0.58 * tuck, -0.15 * tuck, 0.58 * tuck);
+  multiplyBoneDelta(rig, 'lowerArm.R', -0.68 * tuck, 0, 0);
 }
 
 function evalFallPose(rig: CanonicalRig, p: number): void {
@@ -621,11 +690,11 @@ export function evaluateResponsiveMotion(
   if (isCustomPose) {
     resetRigToRest(rig);
     const p = intent.actionProgress ?? (state.actionTime % 1);
-    if (action === 'dodge') evalDodgePose(rig, p);
+    if (action === 'dodge') evalDodgePose(rig, p, intent.dodgeStyle ?? 'dive');
     else if (action === 'guard') evalGuardPose(rig, state.time);
     else if (action === 'counter') evalCounterPose(rig, p);
     else if (action === 'telegraph') evalTelegraphPose(rig, p);
-    else if (action === 'jump') evalJumpPose(rig, p);
+    else if (action === 'jump') evalJumpPose(rig, p, Boolean(intent.jumpFlip));
     else if (action === 'fall') evalFallPose(rig, p);
     else if (action === 'land') evalLandPose(rig, p);
     else evalHitPose(rig, p);
@@ -651,11 +720,54 @@ export function evaluateResponsiveMotion(
   // Athletic torso/spine/head bank & lead during turning
   applyTurnBank(rig, intent.turnRate);
 
-  // Analytical slope ankle pitch from floorNormal
-  const slopePitch = computeSlopePitch(env.floorNormal, facingYaw);
-  if (Math.abs(slopePitch) > 1e-4) {
-    multiplyBoneDelta(rig, 'foot.L', slopePitch, 0, 0);
-    multiplyBoneDelta(rig, 'foot.R', slopePitch, 0, 0);
+  // Analytical slope ankle pitch or full Two-Bone Foot Ground IK when foot samples are supplied
+  const isAirborne = action === 'jump' || action === 'fall' || action === 'dodge';
+  if (!isAirborne && env.leftFoot && env.rightFoot) {
+    applyFootGroundIKToRig(
+      rig,
+      {
+        centerFloorHeight: floorHeight,
+        leftFoot: env.leftFoot,
+        rightFoot: env.rightFoot,
+        gaitPhase: state.phase,
+        weight: 1.0,
+      },
+      facingYaw,
+    );
+  } else {
+    const slopePitch = computeSlopePitch(env.floorNormal, facingYaw);
+    if (Math.abs(slopePitch) > 1e-4) {
+      multiplyBoneDelta(rig, 'foot.L', slopePitch, 0, 0);
+      multiplyBoneDelta(rig, 'foot.R', slopePitch, 0, 0);
+    }
+  }
+
+  // Mafia 2-style environment proximity reactivity & inertial weight-shift lean
+  if (
+    env.leftWallDist !== undefined ||
+    env.rightWallDist !== undefined ||
+    env.frontWallDist !== undefined ||
+    env.ceilingHeight !== undefined ||
+    env.forwardAccel !== undefined ||
+    env.lateralAccel !== undefined
+  ) {
+    const envState = state.envState ?? (state.envState = createEnvironmentReactivityState());
+    applyEnvironmentReactivityToRig(
+      rig,
+      {
+        leftWallDist: env.leftWallDist,
+        rightWallDist: env.rightWallDist,
+        frontWallDist: env.frontWallDist,
+        ceilingHeight: env.ceilingHeight,
+        forwardAccel: env.forwardAccel,
+        lateralAccel: env.lateralAccel,
+        moveSpeed: intent.moveSpeed,
+        actorHeight,
+        airborne: isAirborne,
+      },
+      envState,
+      safeDt,
+    );
   }
 
   // Look-target gaze tracking (head + chest)
@@ -666,9 +778,9 @@ export function evaluateResponsiveMotion(
     applyUpperBodyGunAimLayer(rig, intent.aimTarget, facingYaw, intent.aimStrength ?? 1);
   }
 
-  // Hip height lock so planted (lowest) foot stays flush on floorHeight (skipped when airborne)
+  // Hip height lock so planted (lowest) foot stays flush on floorHeight (skipped when airborne/flipping)
   rig.rootGroup.updateMatrixWorld(true);
-  if (action !== 'jump' && action !== 'fall') {
+  if (action !== 'jump' && action !== 'fall' && action !== 'dodge') {
     rig.bones['foot.L'].getWorldPosition(_footPosL);
     rig.bones['foot.R'].getWorldPosition(_footPosR);
     const plantedFootY = Math.min(_footPosL.y, _footPosR.y);
@@ -707,7 +819,7 @@ export function evaluateResponsiveMotion(
   state.prevAction = action;
 
   rig.rootGroup.updateMatrixWorld(true);
-  if (action !== 'jump' && action !== 'fall') {
+  if (action !== 'jump' && action !== 'fall' && action !== 'dodge') {
     rig.bones['foot.L'].getWorldPosition(_footPosL);
     rig.bones['foot.R'].getWorldPosition(_footPosR);
     const plantedFootY = Math.min(_footPosL.y, _footPosR.y);
