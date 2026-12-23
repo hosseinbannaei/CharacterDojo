@@ -26,6 +26,7 @@ import { evaluateProceduralMotion, resetRigToRest } from '../engine/motion/proce
 import { createFaceMaskController, type FaceMaskController } from '../engine/face/svgFaceMask';
 import { WEAPON_PRESETS } from '../engine/parts/proceduralWeapons';
 import { assembleProceduralCharacter, RECOMMENDED_HAIR_SHADING } from '../engine/procedural/assemble';
+import { getCachedAnatomyPack, loadAnatomyPack } from '../engine/anatomy/anatomyData';
 import { RECOMMENDED_BODY_OPTIONS } from '../engine/procedural/runtime';
 import { setProceduralCoverage } from '../engine/procedural/transition';
 import { getCoveredSlotOwners, useCharacterStore, type CameraPreset, type PartEntry } from '../store/useCharacterStore';
@@ -463,6 +464,9 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
 
     const syncParts = async () => {
       if (project.buildMode === 'procedural') {
+        if (project.anatomy?.enabled && !getCachedAnatomyPack()) {
+          await loadAnatomyPack();
+        }
         proceduralRef.current?.dispose();
         proceduralRef.current = null;
         clearAllEquipped();

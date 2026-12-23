@@ -20,6 +20,8 @@ import {
   type StylizedMaterialBundle,
 } from '../shaders/noirToonMaterial';
 import { createProceduralAttachments } from './attachments';
+import { getCachedAnatomyPack } from '../anatomy/anatomyData';
+import { assembleAnatomyCharacter } from '../anatomy/anatomyRuntime';
 import { bindProceduralBody, compileProceduralBody, getProceduralHeadScale } from './body';
 import { createProceduralFace, type ProceduralFaceOptions } from './face';
 import { createFittedArmor } from './fittedWardrobe';
@@ -83,6 +85,36 @@ export function assembleProceduralCharacter(
   resetRigToRest(rig);
   rig.rootGroup.updateMatrixWorld(true);
   rig.skeleton.calculateInverses();
+
+  if (project.anatomy?.enabled) {
+    const anatomyPack = getCachedAnatomyPack();
+    if (anatomyPack) {
+      const anatomyHandle = assembleAnatomyCharacter(anatomyPack, project.anatomy, rig, {
+        overrideSubdiv: project.proceduralBody.detail === 'isometric' ? 0 : project.anatomy.subdivisionLevel,
+        clayMode: bundle.primary.uniforms?.uClayMode?.value > 0.5,
+        silhouetteMode,
+      });
+      rig.rootGroup.add(anatomyHandle.group);
+      return {
+        face: {
+          group: new THREE.Group(),
+          setExpression: () => {},
+          update: () => {},
+          dispose: () => {},
+        },
+        syncLighting() {
+          const isClay = Boolean(bundle.primary.uniforms?.uClayMode && bundle.primary.uniforms.uClayMode.value > 0.5);
+          anatomyHandle.setClayMode(isClay);
+        },
+        update(dt: number) {
+          anatomyHandle.update(dt, rig, project.motion.activeState);
+        },
+        dispose() {
+          anatomyHandle.dispose();
+        },
+      };
+    }
+  }
 
   const resolvedBodyOptions: BodyCompileOptions | undefined = project.material.referenceLighting
     ? {

@@ -20,8 +20,9 @@ import { createMidnightDuchessProject } from '../engine/procedural/midnightDuche
 import {
   createGothicGunwomanProject,
   createLowPolyMidnightDuchessProject,
-  createVesperProject,
 } from '../engine/procedural/lowPolyProjects';
+import { createVesperAnatomyProject } from '../engine/anatomy/vesperPreset';
+import { AnatomyCustomizerPanel } from './AnatomyCustomizerPanel';
 import type { ProportionsConfig } from '../engine/schema/characterSchema';
 import { MATERIAL_PRESETS } from '../engine/shaders/noirToonMaterial';
 import { useCharacterStore } from '../store/useCharacterStore';
@@ -227,9 +228,9 @@ export function BodyAuthoringPanel() {
         <button
           type="button"
           onClick={() => {
-            loadProject(createVesperProject({ id: project.id }));
+            loadProject(createVesperAnatomyProject({ id: project.id }));
             setCameraPreset('front');
-            setStatusMessage('Loaded Vesper (warm tan skin, amber eyes, wine lips, authored hair & wardrobe).');
+            setStatusMessage('Loaded Vesper (CC0 MPFB2 hybrid anatomy, Catmull-Clark subdiv, GroomLab bob, crimson lacquer outfit & stiletto boots).');
             setIsError(false);
           }}
           className="rounded border border-amber-400/70 bg-amber-950/40 px-2.5 py-1 font-semibold text-amber-100 hover:bg-amber-900/50"
@@ -369,6 +370,8 @@ export function BodyAuthoringPanel() {
           </button>
         )}
       </div>
+
+      <AnatomyCustomizerPanel />
 
       {activeRecipe?.dollArms && (
         <div className="space-y-2 rounded border border-pink-500/30 bg-zinc-950/60 p-2">

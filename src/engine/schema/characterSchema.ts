@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { bodyGuideRecipeSchema, bodyMotifKindSchema } from '../body/recipe';
+import { AnatomyConfigSchema } from '../anatomy/anatomySchema';
 import { ProceduralFaceConfigSchema } from '../face/proceduralFaceSchema';
 import { hairRecipeSchema } from '../hair/recipe';
 import { headRecipeSchema } from '../head/headRecipe';
@@ -286,5 +287,6 @@ export const CharacterProjectV1Schema = z.object({
   material: MaterialStyleSchema.default({}),
   motion: ProceduralMotionSchema.default({}),
   behavior: BehaviorConfigSchema.default({}),
+  anatomy: AnatomyConfigSchema.optional(),
 });
 export type CharacterProjectV1 = z.infer<typeof CharacterProjectV1Schema>;

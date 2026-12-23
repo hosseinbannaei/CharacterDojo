@@ -1,0 +1,92 @@
+import { z } from 'zod';
+
+export const AnatomyMorphsSchema = z.record(z.string(), z.number().finite().min(-1.5).max(2.0)).default({});
+export type AnatomyMorphs = z.infer<typeof AnatomyMorphsSchema>;
+
+export const AnatomyElongationSchema = z.object({
+  legElongation: z.number().finite().min(0.8).max(1.35).default(1.0),
+  torsoElongation: z.number().finite().min(0.85).max(1.25).default(1.0),
+  waistCincher: z.number().finite().min(0.65).max(1.25).default(1.0),
+  hipFlare: z.number().finite().min(0.8).max(1.35).default(1.0),
+  bustSculpt: z.number().finite().min(0.75).max(1.4).default(1.0),
+  shoulderSculpt: z.number().finite().min(0.8).max(1.25).default(1.0),
+  neckElongation: z.number().finite().min(0.8).max(1.35).default(1.0),
+  neckSlim: z.number().finite().min(0.75).max(1.25).default(1.0),
+  thighSculpt: z.number().finite().min(0.75).max(1.3).default(1.0),
+  calfSculpt: z.number().finite().min(0.75).max(1.3).default(1.0),
+  headScale: z.number().finite().min(0.75).max(1.3).default(1.0),
+  heelHeight: z.number().finite().min(0.0).max(0.14).default(0.0),
+}).default({});
+export type AnatomyElongation = z.infer<typeof AnatomyElongationSchema>;
+
+export const AnatomySkinSchema = z.object({
+  baseColor: z.string().default('#d8b09c'),
+  subsurfaceColor: z.string().default('#c96b59'),
+  blushColor: z.string().default('#b85258'),
+  rimColor: z.string().default('#7dd3fc'),
+  rimIntensity: z.number().finite().min(0).max(2.5).default(0.95),
+  lipColor: z.string().default('#6d1729'),
+  lipGloss: z.number().finite().min(0).max(1.5).default(0.85),
+  eyelinerColor: z.string().default('#140d16'),
+  eyelinerIntensity: z.number().finite().min(0).max(1.5).default(0.95),
+  eyebrowColor: z.string().default('#141722'),
+  eyeIrisColor: z.string().default('#e08a1e'),
+  eyeIrisOuterColor: z.string().default('#451a03'),
+  eyeGlowIntensity: z.number().finite().min(0).max(3.0).default(0.55),
+  roughness: z.number().finite().min(0.15).max(0.95).default(0.46),
+  stylizedMix: z.number().finite().min(0).max(1.0).default(0.32),
+  expressionSmile: z.number().finite().min(0).max(1.0).default(0.28),
+  expressionSlit: z.number().finite().min(0).max(1.0).default(0.35),
+  expressionBrowArch: z.number().finite().min(-1.0).max(1.0).default(0.25),
+}).default({});
+export type AnatomySkin = z.infer<typeof AnatomySkinSchema>;
+
+export const AnatomyHairSchema = z.object({
+  enabled: z.boolean().default(true),
+  style: z.enum(['vesper_bob', 'none']).default('vesper_bob'),
+  baseColor: z.string().default('#0f141e'),
+  highlightColor: z.string().default('#7ca7c9'),
+  secondaryHighlightColor: z.string().default('#b8dcff'),
+  length: z.number().finite().min(0.55).max(1.5).default(1.0),
+  volume: z.number().finite().min(0.6).max(1.6).default(1.08),
+  curlStrength: z.number().finite().min(0.0).max(1.8).default(1.05),
+  asymmetry: z.number().finite().min(-1.0).max(1.0).default(0.35),
+  bangsSweep: z.number().finite().min(-1.0).max(1.0).default(0.45),
+  flyaways: z.number().finite().min(0.0).max(1.5).default(0.75),
+  gloss: z.number().finite().min(0.0).max(1.5).default(1.0),
+  physicsStrength: z.number().finite().min(0.0).max(1.5).default(0.7),
+}).default({});
+export type AnatomyHair = z.infer<typeof AnatomyHairSchema>;
+
+export const AnatomyOutfitSchema = z.object({
+  enabled: z.boolean().default(true),
+  style: z.enum(['vesper_lacquer', 'none']).default('vesper_lacquer'),
+  baseColor: z.string().default('#3c0916'),
+  ridgeColor: z.string().default('#a81730'),
+  rimGlintColor: z.string().default('#ff4568'),
+  roughness: z.number().finite().min(0.04).max(0.7).default(0.14),
+  clearcoat: z.number().finite().min(0.0).max(1.0).default(1.0),
+  ridgeHeight: z.number().finite().min(0.2).max(2.0).default(1.0),
+  cutoutScale: z.number().finite().min(0.0).max(1.5).default(1.0),
+  gloveLength: z.number().finite().min(0.0).max(1.0).default(0.82),
+  necklineDrop: z.number().finite().min(0.0).max(1.5).default(1.0),
+  bootLength: z.number().finite().min(0.0).max(1.2).default(0.95),
+  heelHeight: z.number().finite().min(0.0).max(0.14).default(0.095),
+  showBloodVfx: z.boolean().default(true),
+}).default({});
+export type AnatomyOutfit = z.infer<typeof AnatomyOutfitSchema>;
+
+export const AnatomyConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  basePack: z.literal('mpfb2_cc0_v1').default('mpfb2_cc0_v1'),
+  subdivisionLevel: z.union([z.literal(0), z.literal(1)]).default(1),
+  pose: z.enum(['rest', 'contrapposto', 'vesper_cast']).default('vesper_cast'),
+  lightingMood: z.enum(['studio', 'vesper_noir']).default('vesper_noir'),
+  morphs: AnatomyMorphsSchema,
+  elongation: AnatomyElongationSchema,
+  skin: AnatomySkinSchema,
+  hair: AnatomyHairSchema,
+  outfit: AnatomyOutfitSchema,
+}).strict();
+
+export type AnatomyConfig = z.infer<typeof AnatomyConfigSchema>;
