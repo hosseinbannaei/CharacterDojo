@@ -644,6 +644,40 @@ const FRAG_SHADER = /* glsl */ `
         finalColor = vec3(0.42, 0.44, 0.48) * (keyLight + hemiLight);
       }
     #endif
+    #ifdef WRENCH_VESPER_LACQUER
+      if (uClayMode < 0.5) {
+        vec3 lacH = normalize(L + V);
+        vec3 lacFillL = normalize(vec3(-L.x, 0.55, max(L.z, 0.35)));
+        vec3 lacH2 = normalize(lacFillL + V);
+        float lacNdotL = dot(N, L);
+        float lacWrap = smoothstep(-0.35, 0.85, lacNdotL);
+        float lacNdotH = max(dot(N, lacH), 0.0);
+        float lacNdotH2 = max(dot(N, lacH2), 0.0);
+        float lacNdotV = max(dot(N, V), 0.0);
+
+        // Deep wine shadows -> richly lit dark garnet / wet red leather
+        vec3 deepWineShadow = baseAlbedo * vec3(0.42, 0.14, 0.22) + vec3(0.032, 0.004, 0.012);
+        vec3 litGarnet = baseAlbedo * (uKeyColor * (0.35 + 0.95 * lacWrap) * uKeyIntensity + hemiLight * 0.72);
+        vec3 lacBase = mix(deepWineShadow, litGarnet, lacWrap);
+
+        // Smooth shaped cool specular highlights (broad garnet coat + tight cool sheen)
+        float specBroad = smoothstep(0.18, 0.88, pow(lacNdotH, 16.0));
+        float specTight = smoothstep(0.28, 0.95, pow(lacNdotH, 64.0));
+        float specFill = smoothstep(0.22, 0.90, pow(lacNdotH2, 28.0));
+        vec3 coolSpecTint = vec3(0.84, 0.90, 1.0);
+        vec3 coatColor = mix(baseAlbedo * 2.1 + vec3(0.16, 0.02, 0.05), coolSpecTint, 0.38);
+        float keyVis = 0.28 + 0.72 * smoothstep(-0.2, 0.5, lacNdotL);
+        vec3 lacSpec = (coatColor * specBroad * 0.28 + coolSpecTint * specTight * 0.62 + coolSpecTint * specFill * 0.18) * keyVis;
+
+        // Thin crimson fresnel glints along grazing silhouettes
+        float lacFresnel = pow(1.0 - lacNdotV, 4.0);
+        float glintBand = smoothstep(0.42, 0.88, lacFresnel);
+        float glintCore = smoothstep(0.76, 0.97, lacFresnel);
+        vec3 crimsonGlint = (vec3(0.92, 0.12, 0.24) * glintBand * 0.52 + vec3(1.0, 0.48, 0.58) * glintCore * 0.22) * (0.55 + 0.45 * uRimBoost);
+
+        finalColor = lacBase + lacSpec + crimsonGlint + (uBaseColor * uEmissive * 0.25);
+      }
+    #endif
     gl_FragColor = vec4(finalColor, uOpacity);
     #ifdef WRENCH_STUDY_OUTPUT
       #include <tonemapping_fragment>
@@ -935,6 +969,22 @@ export const BODY_MOTIF_MODE_ID: Record<BodyMotifKind, number> = {
   buttons: 6,
 };
 
+const VESPER_LACQUER_HEX = new Set([
+  '#3d0c16', // VESPER_OXBLOOD
+  '#4e101e', // VESPER_WINE
+  '#c91f37', // VESPER_CRIMSON
+  '#e02d44', // VESPER_LACQUER
+]);
+
+export function isVesperLacquerMotif(motif: BodyMotifShaderOptions): boolean {
+  if (motif.vesperLacquer) return true;
+  if (motif.kind !== 'solid' && motif.kind !== 'stripe') return false;
+  return (
+    VESPER_LACQUER_HEX.has(motif.valueA.toLowerCase()) &&
+    VESPER_LACQUER_HEX.has(motif.valueB.toLowerCase())
+  );
+}
+
 export interface BodyMotifShaderOptions {
   kind: BodyMotifKind;
   valueA: string;
@@ -943,6 +993,7 @@ export interface BodyMotifShaderOptions {
   tentacleWave?: boolean;
   surfaceClass?: SurfaceClass;
   enhancements?: StylizedMaterialEnhancements;
+  vesperLacquer?: boolean;
 }
 
 /** Procedural two-value UV motif material using Noir lighting with zero texture fetches. */
@@ -962,6 +1013,7 @@ export function createBodyMotifShader(
   mat.defines = {
     WRENCH_BODY_MOTIF: 1,
     ...(motif.tentacleWave ? { WRENCH_TENTACLE_WAVE: 1 } : {}),
+    ...(isVesperLacquerMotif(motif) ? { WRENCH_VESPER_LACQUER: 1 } : {}),
   };
   mat.uniforms.uLightDir.value.set(...p.keyDir).normalize();
   mat.uniforms.uKeyColor.value.set(p.keyColor);

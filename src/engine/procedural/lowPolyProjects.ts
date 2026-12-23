@@ -9,12 +9,14 @@ import {
   createDuchessTargetHairRecipe,
   createGunwomanHairRecipe,
 } from '../hair/recipe';
+import { createVesperHair } from '../hair/vesperHair';
 import { neutralHumanHeadRecipe, type HeadRecipe } from '../head/headRecipe';
 import {
   CharacterProjectV1Schema,
   type CharacterProjectV1,
   type WardrobeLayer,
 } from '../schema/characterSchema';
+import { createVesperWardrobe } from './vesperWardrobe';
 import { createDefaultFittedTopLayer, createDefaultStructuredSkirtLayer } from './wardrobe';
 import {
   createCustomSkirtRingSpec,
@@ -686,6 +688,200 @@ export function createGothicGunwomanWardrobe(): WardrobeLayer[] {
   skirt.rings.rings[2].distance = -0.5;
 
   return [corset, choker, makePuffSleeve('L'), makePuffSleeve('R'), skirt];
+}
+
+function getVesperFaceConfig(): ProceduralFaceConfig {
+  const cfg = getCrimsonFaceConfig();
+  cfg.presetId = 'vesper_lowpoly_amber';
+  cfg.eyebrows.left.thickness = 0.68;
+  cfg.eyebrows.right.thickness = 0.68;
+  cfg.eyebrows.left.arch = 0.0078;
+  cfg.eyebrows.right.arch = 0.0078;
+  cfg.eyebrows.left.yOffset = Math.min(0.024, cfg.eyebrows.left.yOffset + 0.004);
+  cfg.eyebrows.right.yOffset = Math.min(0.024, cfg.eyebrows.right.yOffset + 0.004);
+  cfg.nose.width = 0.84;
+  cfg.nose.thickness = 0.8;
+  for (const eye of cfg.eyes) {
+    eye.opening = Math.min(0.022, Math.max(0.011, eye.opening * 1.04));
+    eye.upperLashThickness = 0.92;
+    eye.lowerLashThickness = 0.72;
+    eye.irisColor = '#c9821e';
+    eye.irisLowerColor = '#f0b342';
+    eye.useSymbolColor = false;
+  }
+  cfg.lips.upperColor = '#6b1c2e';
+  cfg.lips.lowerColor = '#8d2940';
+  cfg.lips.lineColor = '#280811';
+  cfg.lips.cupidBow = 1.2;
+  return cfg;
+}
+
+/**
+ * Vesper body recipe: adult tall 7.8-heads silhouette with cinched waist,
+ * smooth athletic hips, fuller shaped chest, tapered shoulders, and slimmer neck.
+ * Head shape is authored via `headRecipe`.
+ */
+export function createVesperBodyRecipe(): BodyGuideRecipe {
+  const base = createElegantHumanBodyRecipe();
+  base.id = 'vesper_v1';
+
+  // Pelvis: smooth athletic hip flare with balanced gluteal contour
+  for (const section of base.regions.pelvis!.sections) {
+    if (section.id === 'pelvic_floor') {
+      section.widthRatio *= 1.04;
+      section.depthRatio *= 1.04;
+    } else if (section.id === 'subgluteal' || section.id === 'glute_peak') {
+      section.widthRatio *= 1.14;
+      section.depthRatio *= 1.12;
+    } else if (section.id === 'hip_full') {
+      section.widthRatio *= 1.15;
+      section.depthRatio *= 1.09;
+    } else if (section.id === 'sacrum_slope') {
+      section.widthRatio *= 1.02;
+      section.depthRatio *= 1.01;
+    } else {
+      section.widthRatio *= 0.88;
+      section.depthRatio *= 0.90;
+    }
+  }
+
+  // Waist: distinct cinch with smooth transitions into hips and ribcage
+  for (const section of base.regions.waist!.sections) {
+    if (section.id === 'hip_blend') {
+      section.widthRatio *= 0.96;
+      section.depthRatio *= 0.95;
+    } else if (section.id === 'lower_lumbar') {
+      section.widthRatio *= 0.83;
+      section.depthRatio *= 0.86;
+    } else if (section.id === 'natural_waist') {
+      section.widthRatio *= 0.78;
+      section.depthRatio *= 0.82;
+    } else if (section.id === 'lower_ribs') {
+      section.widthRatio *= 0.86;
+      section.depthRatio *= 0.90;
+    } else {
+      section.widthRatio *= 0.88;
+      section.depthRatio *= 0.93;
+    }
+  }
+
+  // Chest: fuller shaped bust tapering to a sleek ribcage and clavicle
+  for (const section of base.regions.chest!.sections) {
+    if (section.id === 'rib_lower') {
+      section.widthRatio *= 0.90;
+      section.depthRatio *= 0.95;
+    } else if (section.id === 'underbust') {
+      section.widthRatio *= 0.96;
+      section.depthRatio *= 1.04;
+    } else if (section.id === 'bust_lower') {
+      section.widthRatio *= 1.08;
+      section.depthRatio *= 1.16;
+      section.offsetV += 0.03;
+    } else if (section.id === 'bust_apex') {
+      section.widthRatio *= 1.10;
+      section.depthRatio *= 1.20;
+      section.offsetV += 0.04;
+    } else if (section.id === 'upper_chest') {
+      section.widthRatio *= 0.98;
+      section.depthRatio *= 1.02;
+    } else if (section.id === 'clavicle_slope') {
+      section.widthRatio *= 0.90;
+      section.depthRatio *= 0.94;
+    } else {
+      section.widthRatio *= 0.84;
+      section.depthRatio *= 0.88;
+    }
+  }
+
+  // Neck: slimmer, graceful taper from trapezius to jaw
+  for (const section of base.regions.neck!.sections) {
+    if (section.id === 'trapezius_root') {
+      section.widthRatio *= 0.88;
+      section.depthRatio *= 0.90;
+    } else {
+      section.widthRatio *= 0.82;
+      section.depthRatio *= 0.86;
+    }
+  }
+
+  // Shoulders: elegant tapered slope on both sides
+  for (const side of ['L', 'R'] as const) {
+    for (const section of base.regions[`shoulder.${side}`]!.sections) {
+      section.widthRatio *= 0.92;
+      section.depthRatio *= 0.94;
+    }
+  }
+
+  return bodyGuideRecipeSchema.parse(base);
+}
+
+export function createVesperProject(
+  options: CreateLowPolyPresetOptions = {},
+): CharacterProjectV1 {
+  const elegant = createElegantHumanPreset();
+  const guideRecipe = createVesperBodyRecipe();
+  const headRecipe = options.headRecipe ?? {
+    ...neutralHumanHeadRecipe(),
+    id: 'vesper_head_v1',
+  };
+  const hairRecipe = createVesperHair();
+  const faceConfig = getVesperFaceConfig();
+  const wardrobe = createVesperWardrobe();
+
+  return CharacterProjectV1Schema.parse({
+    id: options.id ?? 'vesper_v1',
+    name: options.name ?? 'Vesper',
+    buildMode: 'procedural',
+    proportions: {
+      ...elegant.proportions,
+      height: 1.08,
+      headScale: 0.92,
+      shoulderWidth: elegant.proportions.shoulderWidth * 0.96,
+      armThickness: elegant.proportions.armThickness * 1.12,
+      hipWidth: elegant.proportions.hipWidth * 1.12,
+      legLength: elegant.proportions.legLength * 1.08,
+    },
+    parts: { weapon: 'weapon/none' },
+    material: {
+      preset: 'painterly_anime',
+      primaryColor: '#c48f6b',
+      secondaryColor: '#1a1520',
+      accentColor: '#7d2438',
+      rimColor: '#f2d9b8',
+      rimIntensity: 0.18,
+      outlineColor: '#1a1116',
+      outlineWidth: 0.0,
+      toonBands: 3,
+      flatShading: false,
+      ps1Snap: 0.0,
+      referenceLighting: true,
+    },
+    faceMask: {
+      presetId: 'glowing_eyes',
+      color: '#d9962b',
+      emissiveIntensity: 0.25,
+      scale: 1.0,
+      offsetY: 0.01,
+      tilt: 0,
+    },
+    proceduralBody: {
+      topology: 'segmented',
+      detail: 'closeup',
+      profile: 'neutral',
+      face: 'illustrated',
+      faceConfig,
+      hair: 'authored',
+      hairRecipe,
+      wardrobe,
+      cape: false,
+      armor: false,
+      guideRecipe,
+      headRecipe,
+    },
+    motion: {
+      activeState: 'idle',
+    },
+  });
 }
 
 export function createGothicGunwomanProject(

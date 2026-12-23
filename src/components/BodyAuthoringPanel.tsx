@@ -20,6 +20,7 @@ import { createMidnightDuchessProject } from '../engine/procedural/midnightDuche
 import {
   createGothicGunwomanProject,
   createLowPolyMidnightDuchessProject,
+  createVesperProject,
 } from '../engine/procedural/lowPolyProjects';
 import type { ProportionsConfig } from '../engine/schema/characterSchema';
 import { MATERIAL_PRESETS } from '../engine/shaders/noirToonMaterial';
@@ -222,6 +223,18 @@ export function BodyAuthoringPanel() {
           className="rounded border border-rose-400/70 bg-rose-950/40 px-2.5 py-1 font-semibold text-rose-100 hover:bg-rose-900/50"
         >
           Midnight Duchess (Low-poly)
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            loadProject(createVesperProject({ id: project.id }));
+            setCameraPreset('front');
+            setStatusMessage('Loaded Vesper (warm tan skin, amber eyes, wine lips, authored hair & wardrobe).');
+            setIsError(false);
+          }}
+          className="rounded border border-amber-400/70 bg-amber-950/40 px-2.5 py-1 font-semibold text-amber-100 hover:bg-amber-900/50"
+        >
+          Vesper
         </button>
         <button
           type="button"

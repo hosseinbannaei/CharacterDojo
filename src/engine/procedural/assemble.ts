@@ -101,6 +101,9 @@ export function assembleProceduralCharacter(
 
   const rawBatch = compileProceduralBody(project.proceduralBody, project.proportions, resolvedBodyOptions);
   const hasDollArms = Boolean(project.proceduralBody.guideRecipe?.dollArms);
+  const isVesper =
+    project.id === 'vesper_v1' ||
+    project.proceduralBody.guideRecipe?.id === 'vesper_v1';
   const isDollOrSpecter =
     hasDollArms ||
     project.proceduralBody.profile === 'specter' ||
@@ -163,7 +166,9 @@ export function assembleProceduralCharacter(
       customMaterials.push(customMat);
 
       if (part.hasInteriorGroup) {
-        const isSecondary = part.slot === 'torso' || part.slot === 'pelvis' || part.slot === 'hair' || part.slot === 'accessory';
+        const isSecondary =
+          !isVesper &&
+          (part.slot === 'torso' || part.slot === 'pelvis' || part.slot === 'hair' || part.slot === 'accessory');
         const baseMat = isSecondary ? bundle.secondary : bundle.primary;
         const capMat = createBodyMotifShader(
           { kind: 'solid', valueA: project.material.accentColor, valueB: project.material.accentColor, scale: 1 },
@@ -194,7 +199,11 @@ export function assembleProceduralCharacter(
         mesh.userData.hasOutline = true;
       }
     } else {
-      applyStylizedMaterialToObject(mesh, part.slot, bundle, project.material, silhouetteMode);
+      const materialSlot =
+        isVesper && (part.slot === 'torso' || part.slot === 'pelvis')
+          ? 'arm'
+          : part.slot;
+      applyStylizedMaterialToObject(mesh, materialSlot, bundle, project.material, silhouetteMode);
       if (isSkinOutlineMesh()) {
         for (const child of mesh.children) {
           if (child instanceof THREE.Mesh && child.userData.isOutline) {
