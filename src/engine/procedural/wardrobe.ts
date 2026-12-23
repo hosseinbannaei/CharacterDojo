@@ -29,6 +29,7 @@ import {
   canBuildContinuousElbowArm,
   isElbowSideEnabled,
 } from '../body/elbowContinuity';
+import { compileRingGarmentPart } from './wardrobeRings';
 
 export interface CompiledWardrobePart {
   layerId: string;
@@ -935,7 +936,13 @@ export function compileWardrobeLayers(
         ),
       );
     } else if (layer.kind === 'structured_skirt') {
-      compiled.push(buildStructuredSkirtPart(layer, frames, regions, stackOffset, sides, proportions));
+      if (layer.rings) {
+        compiled.push(compileRingGarmentPart(layer, frames, stackOffset));
+      } else {
+        compiled.push(buildStructuredSkirtPart(layer, frames, regions, stackOffset, sides, proportions));
+      }
+    } else if (layer.kind === 'ring_garment' && layer.rings) {
+      compiled.push(compileRingGarmentPart(layer, frames, stackOffset));
     }
 
     const added = layer.fit.clearance + layer.fit.thickness;

@@ -203,6 +203,7 @@ interface ProceduralActorHandle {
   actor: RealProceduralActor;
   rig: RealProceduralActor['rig'];
   rootGroup: THREE.Group;
+  setLighting(mode: ViewportLightingMode): void;
   dispose(): void;
 }
 
@@ -353,6 +354,9 @@ function createProceduralActor(
     actor,
     rig: actor.rig,
     rootGroup: actor.object,
+    setLighting(mode: ViewportLightingMode): void {
+      actor.setLighting(mode);
+    },
     dispose(): void {
       actor.dispose();
     },
@@ -833,6 +837,15 @@ export function createPlayerGame(
     rimLight.color.setHex(p.rimColor);
     rimLight.intensity = p.rimIntensity;
     lanternLight.visible = zoneKind === 'crypt';
+    const viewportLighting = getViewportLightingForZone(zoneKind);
+    heroActor.setLighting(viewportLighting);
+    enemyActor?.setLighting(viewportLighting);
+    for (const npc of npcMeshes.values()) {
+      npc.setLighting(viewportLighting);
+    }
+    for (const remote of remoteActors.values()) {
+      remote.setLighting(viewportLighting);
+    }
   }
 
   function clearZoneObjects(): void {

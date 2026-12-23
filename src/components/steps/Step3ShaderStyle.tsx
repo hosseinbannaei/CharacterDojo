@@ -99,6 +99,15 @@ export const Step3ShaderStyle: React.FC = () => {
             </span>
           </div>
         ))}
+        <label className="flex items-center justify-between rounded-lg border border-zinc-800 bg-zinc-900/50 px-2.5 py-2 text-xs text-zinc-300">
+          <span>Reference Lighting</span>
+          <input
+            type="checkbox"
+            checked={Boolean(mat.referenceLighting)}
+            onChange={(e) => updateMaterial({ referenceLighting: e.target.checked })}
+            className="h-4 w-4 accent-amber-500"
+          />
+        </label>
       </div>
     </div>
   );

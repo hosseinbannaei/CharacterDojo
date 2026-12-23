@@ -38,7 +38,7 @@ import {
   buildSculptedBootFoot,
   canUseSculptedFoot,
 } from './footGeometry';
-import type { BodyGuideRecipe, BodyOverlay, BodyRegionRecipe, BodySection } from './recipe';
+import type { BodyGuideRecipe, BodyMotifKind, BodyOverlay, BodyRegionRecipe, BodySection } from './recipe';
 import type { CanonicalBoneName, ProceduralBody, ProportionsConfig } from '../schema/characterSchema';
 
 export interface BodyCompileOptions extends KneeBodyCompileOptions {
@@ -51,7 +51,7 @@ export interface BodyCompileOptions extends KneeBodyCompileOptions {
 export type { ElbowContinuityMode, KneeContinuityMode };
 
 export interface CompiledBodyMotif {
-  kind: 'solid' | 'diamond' | 'stripe';
+  kind: BodyMotifKind;
   valueA: string;
   valueB: string;
   scale: number;
@@ -800,6 +800,9 @@ export function compileBodyGuideRecipe(
     }
 
     // Overlays (shells stack outward via cumulative clearance so neighboring shells never coincide)
+    const basePartForRegion = parts.find(
+      (p) => p.regionId === regionId && p.layerId === 'base' && p.materialRole === 'base',
+    );
     let cumulativeClearance = 0;
     for (const overlay of region.overlays) {
       if (!overlay.visible) continue;
@@ -807,6 +810,92 @@ export function compileBodyGuideRecipe(
         cumulativeClearance += overlay.clearance;
       }
       const stackOffset = overlay.type === 'shell' ? cumulativeClearance : overlay.clearance;
+      const useFittedFullShell =
+        overlay.type === 'shell' &&
+        overlay.tStart === 0 &&
+        overlay.tEnd === 1 &&
+        (regionId.startsWith('hand.') || regionId.startsWith('foot.')) &&
+        basePartForRegion !== undefined;
+
+      const isFullFootShell =
+        overlay.type === 'shell' &&
+        overlay.tStart === 0 &&
+        overlay.tEnd === 1 &&
+        regionId.startsWith('foot.');
+
+      if (isFullFootShell && !basePartForRegion && side !== null && isMergedBareFoot) {
+        const boot = buildSculptedBootFoot(recipe, frames, side);
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(boot.positions, 3));
+        geometry.setAttribute('normal', new THREE.Float32BufferAttribute(boot.normals, 3));
+        geometry.setAttribute('_outlineNormal', new THREE.Float32BufferAttribute(boot.outlineNormals, 3));
+        geometry.setAttribute('uv', new THREE.Float32BufferAttribute(boot.uvs, 2));
+        parts.push({
+          regionId,
+          slot: 'accessory',
+          bone: frame.bone,
+          layerId: overlay.id,
+          pieceId: `${region.id}.${overlay.id}`,
+          materialRole: 'overlay',
+          geometry,
+          skinIndices: boot.skinIndices,
+          skinWeights: boot.skinWeights,
+          motif: {
+            kind: overlay.motif,
+            valueA: overlay.valueA,
+            valueB: overlay.valueB,
+            scale: overlay.motifScale,
+          },
+          diagnostics: boot.diagnostics,
+        });
+        continue;
+      }
+
+      if (useFittedFullShell && basePartForRegion) {
+        const geometry = basePartForRegion.geometry.clone();
+        const pos = geometry.getAttribute('position') as THREE.BufferAttribute;
+        const outNorm = geometry.getAttribute('_outlineNormal') as THREE.BufferAttribute | undefined;
+        const norm = geometry.getAttribute('normal') as THREE.BufferAttribute | undefined;
+        const inflate = stackOffset + overlay.thickness;
+        const dirAttr = outNorm ?? norm;
+        if (pos && dirAttr) {
+          for (let i = 0; i < pos.count; i++) {
+            pos.setXYZ(
+              i,
+              pos.getX(i) + dirAttr.getX(i) * inflate,
+              pos.getY(i) + dirAttr.getY(i) * inflate,
+              pos.getZ(i) + dirAttr.getZ(i) * inflate,
+            );
+          }
+          pos.needsUpdate = true;
+          geometry.computeBoundingSphere();
+          geometry.computeBoundingBox();
+        }
+        const diagnostics = inspectCompiledGeometry(pos.array as Float32Array);
+        parts.push({
+          regionId,
+          slot: 'accessory',
+          bone: frame.bone,
+          layerId: overlay.id,
+          pieceId: `${region.id}.${overlay.id}`,
+          materialRole: 'overlay',
+          geometry,
+          skinIndices: basePartForRegion.skinIndices,
+          skinWeights: basePartForRegion.skinWeights,
+          motif: {
+            kind: overlay.motif,
+            valueA: overlay.valueA,
+            valueB: overlay.valueB,
+            scale: overlay.motifScale,
+          },
+          diagnostics: {
+            triangleCount: Math.floor(pos.count / 3),
+            ...diagnostics,
+          },
+        });
+        continue;
+      }
+
       const tris = buildOverlayGeometry(frame, region, overlay, stackOffset);
       if (tris.length === 0) continue;
       const { geometry, diagnostics } = toThreeGeometry(tris, overlay.type === 'cuff' ? 25 : region.creaseAngleDeg);

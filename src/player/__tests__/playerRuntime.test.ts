@@ -111,4 +111,13 @@ describe('playerRuntime', () => {
     expect(hud.muted).toBe(true);
     expect(hud.netStatus).toBe('disconnected');
   });
+
+  it('wires runtime setLighting updates into playerGame applyLighting for hero and zone actors', () => {
+    const src = readFileSync(resolve(__dirname, '../playerGame.ts'), 'utf8');
+    expect(src).toMatch(/setLighting\(mode:\s*ViewportLightingMode\):\s*void/);
+    expect(src).toMatch(/heroActor\.setLighting\(viewportLighting\)/);
+    expect(src).toMatch(/enemyActor\?\.setLighting\(viewportLighting\)/);
+    expect(src).toMatch(/npc\.setLighting\(viewportLighting\)/);
+    expect(src).toMatch(/remote\.setLighting\(viewportLighting\)/);
+  });
 });

@@ -95,4 +95,10 @@ export function syncCustomShaderFromBundle(
   if (dst.uDarkClothReadability && src.uDarkClothReadability) {
     dst.uDarkClothReadability.value = src.uDarkClothReadability.value;
   }
+  if (dst.uReferenceLighting && src.uReferenceLighting) {
+    dst.uReferenceLighting.value = src.uReferenceLighting.value;
+  }
+  if (dst.uPs1Snap && src.uPs1Snap) {
+    dst.uPs1Snap.value = src.uPs1Snap.value;
+  }
 }

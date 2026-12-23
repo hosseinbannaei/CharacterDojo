@@ -376,6 +376,7 @@ const FRAG_SHADER = /* glsl */ `
   uniform float uSurfaceClass;
   uniform float uWarmSkinShadow;
   uniform float uDarkClothReadability;
+  uniform float uReferenceLighting;
 
   varying vec3 vNormalWorld;
   varying vec3 vViewDir;
@@ -411,11 +412,77 @@ const FRAG_SHADER = /* glsl */ `
           float aa = max(fwidth(d), 0.01);
           float mask = smoothstep(0.5 - aa, 0.5 + aa, d);
           baseAlbedo = mix(uMotifColorA, uMotifColorB, mask);
-        } else {
+        } else if (uMotifMode < 2.5) {
           float s = abs(fract(vBodyUV.y * uMotifScale) - 0.5);
           float aa = max(fwidth(vBodyUV.y * uMotifScale), 0.01);
           float mask = smoothstep(0.25 - aa, 0.25 + aa, s);
           baseAlbedo = mix(uMotifColorA, uMotifColorB, mask);
+        } else if (uMotifMode < 3.5) {
+          // hem_stripe: one crisp horizontal accent stripe near the garment hem (v=0).
+          float hemDist = abs(vBodyUV.y - 0.14);
+          float aa = max(fwidth(vBodyUV.y), 0.005);
+          float mask = 1.0 - smoothstep(0.035 - aa, 0.035 + aa, hemDist);
+          baseAlbedo = mix(uMotifColorA, uMotifColorB, mask);
+        } else if (uMotifMode < 4.5) {
+          // cross_lacing: two columns of pale X laces on front center (+Z forward, U=0.25).
+          float dLeft = abs(fract(vBodyUV.x - 0.17 + 0.5) - 0.5);
+          float dRight = abs(fract(vBodyUV.x - 0.33 + 0.5) - 0.5);
+          float colDist = min(dLeft, dRight);
+          float halfW = 0.022;
+          float inBand = 1.0 - smoothstep(halfW - 0.004, halfW + 0.004, colDist);
+          float localU = (dLeft < dRight ? (fract(vBodyUV.x - 0.17 + 0.5) - 0.5) : (fract(vBodyUV.x - 0.33 + 0.5) - 0.5)) / (halfW * 2.0) + 0.5;
+          float rows = clamp(uMotifScale, 4.0, 5.0);
+          vec2 cell = vec2(localU, vBodyUV.y * rows);
+          vec2 cf = vec2(cell.x - 0.5, fract(cell.y) - 0.5);
+          float diagA = abs(cf.x - cf.y);
+          float diagB = abs(cf.x + cf.y);
+          float aa = max(fwidth(cf.x) + fwidth(cf.y), 0.018);
+          float xMask = 1.0 - smoothstep(0.11 - aa, 0.11 + aa, min(diagA, diagB));
+          float eyelet = 1.0 - smoothstep(0.08 - aa, 0.08 + aa, length(vec2(abs(cf.x) - 0.36, cf.y)));
+          float mask = max(xMask, eyelet) * inBand;
+          baseAlbedo = mix(uMotifColorA, uMotifColorB, mask);
+        } else if (uMotifMode < 5.5) {
+          // rose: larger curled roses with cutout spiral petal lines and vine/leaf silhouettes.
+          vec2 rp = vBodyUV * clamp(uMotifScale, 1.5, 4.0);
+          vec2 rowShift = vec2(floor(rp.y) * 0.5, 0.0);
+          vec2 cell = fract(rp + rowShift) - 0.5;
+          float r = length(cell);
+          float ang = atan(cell.y, cell.x);
+          float aa = max(fwidth(r), 0.012);
+          // Outer rose bloom silhouette with layered scalloped petals
+          float outerR = 0.30 + 0.045 * cos(ang * 3.0 + 0.6) + 0.025 * sin(ang * 5.0);
+          float bloom = 1.0 - smoothstep(outerR - aa, outerR + aa, r);
+          // Curled spiral cutout lines inside the rose
+          float spiral = abs(fract(r * 7.5 - ang * 0.48) - 0.5);
+          float petalCut = smoothstep(0.08, 0.18, spiral) * (1.0 - smoothstep(0.28, 0.32, r));
+          float centerHole = 1.0 - smoothstep(0.035 - aa, 0.055 + aa, r);
+          float roseMask = bloom * clamp(petalCut + centerHole * 0.35, 0.0, 1.0);
+          // Curved vine stem
+          float vineDist = abs(cell.x - 0.12 * sin(cell.y * 6.2831853));
+          float vine = (1.0 - smoothstep(0.018 - aa, 0.032 + aa, vineDist)) * (1.0 - bloom);
+          // Larger leaf silhouettes flanking the rose
+          vec2 l1 = cell - vec2(-0.27, -0.20);
+          l1 = vec2(l1.x * 0.78 - l1.y * 0.62, l1.x * 0.62 + l1.y * 0.78);
+          float leafA = 1.0 - smoothstep(0.16 - aa, 0.16 + aa, length(l1 * vec2(1.0, 1.85)));
+          vec2 l2 = cell - vec2(0.27, 0.18);
+          l2 = vec2(l2.x * 0.80 + l2.y * 0.60, -l2.x * 0.60 + l2.y * 0.80);
+          float leafB = 1.0 - smoothstep(0.15 - aa, 0.15 + aa, length(l2 * vec2(1.0, 1.85)));
+          vec3 leafCol = mix(uMotifColorA, uMotifColorB * 0.85, 0.58);
+          vec3 col = mix(uMotifColorA, leafCol, max(max(leafA, leafB), vine * 0.75));
+          col = mix(col, uMotifColorB, roseMask);
+          baseAlbedo = col;
+        } else {
+          // buttons: dark center front seam and restrained vertical graphic accent buttons at U=0.25.
+          float cx = abs(fract(vBodyUV.x - 0.25 + 0.5) - 0.5);
+          float seamAA = max(fwidth(cx), 0.004);
+          float seam = 1.0 - smoothstep(0.010 - seamAA, 0.010 + seamAA, cx);
+          float row = fract(vBodyUV.y * max(uMotifScale, 2.0)) - 0.5;
+          float d = length(vec2(cx * 3.8, row));
+          float aa = max(fwidth(d), 0.01);
+          float btn = 1.0 - smoothstep(0.13 - aa, 0.13 + aa, d);
+          vec3 col = mix(uMotifColorA, uMotifColorA * 0.35, seam);
+          col = mix(col, uMotifColorB, btn);
+          baseAlbedo = col;
         }
       #endif
     }
@@ -459,7 +526,43 @@ const FRAG_SHADER = /* glsl */ `
     }
 
     vec3 finalColor = litColor + rim + (uClayMode > 0.5 ? vec3(0.0) : (uBaseColor * uEmissive));
-    if (uPainterlyMode > 0.5 && uClayMode < 0.5) {
+    if (uReferenceLighting > 0.5 && uClayMode < 0.5) {
+      // Opt-in reference lighting: scaled exposure with soft tinted floor so Daylight never blows out skin/platinum.
+      float refNdotl = clamp(dot(N, L), 0.0, 1.0);
+      float refWrap = clamp((dot(N, L) + 0.35) / 1.35, 0.0, 1.0);
+      vec3 skyFill = mix(uHemiGround, uHemiSky, hemiFactor) * max(uHemiIntensity, 0.38);
+      vec3 lightFloor = max(mix(uHemiGround, uHemiSky, 0.55) * 0.34, vec3(0.14));
+      vec3 keyTerm = uKeyColor * (uKeyIntensity * mix(refWrap, refNdotl, 0.35) * 0.58);
+      vec3 incomingLight = max(keyTerm + skyFill * 0.52, lightFloor);
+      vec3 H = normalize(L + V);
+      float ndoth = max(dot(N, H), 0.0);
+      float specGain = 0.03;
+      float specPow = 12.0;
+      vec3 refBase = baseAlbedo;
+      if (uSurfaceClass > 0.5 && uSurfaceClass < 1.5) {
+        // Skin: smooth warm peach gradient, minimal gloss.
+        float skinGrad = smoothstep(0.0, 1.0, refWrap);
+        incomingLight = max(uKeyColor * (uKeyIntensity * skinGrad * 0.54) + skyFill * 0.54, lightFloor * vec3(1.06, 0.94, 0.88));
+        specGain = 0.022;
+        specPow = 10.0;
+      } else if (uSurfaceClass > 1.5 && uSurfaceClass < 2.5) {
+        // Dark cloth: keep black cloth dark with broad matte plane transitions (no additive base lift).
+        specGain = 0.03;
+        specPow = 8.0;
+      } else if (uSurfaceClass > 2.5 && uSurfaceClass < 3.5) {
+        // Hair: broad muted highlight.
+        specGain = 0.10;
+        specPow = 18.0;
+      } else if (uSurfaceClass > 3.5 && uSurfaceClass < 4.5) {
+        // Leather/accent (boots/gloves): moderate highlight, no glow.
+        specGain = 0.16;
+        specPow = 36.0;
+      }
+      vec3 spec = mix(uKeyColor, vec3(0.95, 0.96, 1.0), 0.35) * pow(ndoth, specPow) * specGain * (0.35 + 0.65 * refNdotl);
+      float refRim = smoothstep(0.55, 0.85, fresnel) * uRimIntensity * 0.24 * uRimBoost;
+      finalColor = refBase * incomingLight + spec + uRimColor * refRim;
+    }
+    if (uPainterlyMode > 0.5 && uClayMode < 0.5 && uReferenceLighting < 0.5) {
       // Painterly Anime: broad matte 2-3 value groups, warm palette-dependent shadows,
       // subtle low-frequency surface-anchored variation, negligible gloss, selective accents.
       float rawDot = dot(N, L) * 0.5 + 0.5;
@@ -518,7 +621,17 @@ const FRAG_SHADER = /* glsl */ `
       float narrowRim = smoothstep(0.50, 0.65, fresnel);
       vec3 dollShade = litColor * paint * 0.52 + uRimColor * narrowRim * uRimStrength * 0.76 + anisoColor;
       finalColor = mix(litColor * paint + rimAdjusted + anisoColor, dollShade, step(0.001, uRimStrength));
-      if (uPainterlyMode > 0.5 && uClayMode < 0.5) {
+      if (uReferenceLighting > 0.5 && uClayMode < 0.5) {
+        // Opt-in reference lighting for hair: scaled exposure preserving warm cream platinum tint.
+        float hNdotl = clamp(dot(N, L), 0.0, 1.0);
+        float hWrap = clamp((dot(N, L) + 0.35) / 1.35, 0.0, 1.0);
+        vec3 hSkyFill = mix(uHemiGround, uHemiSky, hemiFactor) * max(uHemiIntensity, 0.38);
+        vec3 hLightFloor = max(mix(uHemiGround, uHemiSky, 0.55) * 0.34, vec3(0.14));
+        vec3 hIncoming = max(uKeyColor * (uKeyIntensity * mix(hWrap, hNdotl, 0.35) * 0.58) + hSkyFill * 0.52, hLightFloor);
+        vec3 hBase = (vHairTint * rootFactor) * (0.94 + 0.08 * edge);
+        float hSpec = pow(max(dot(N, H), 0.0), 18.0) * 0.10 * (0.35 + 0.65 * hNdotl);
+        finalColor = hBase * hIncoming + mix(uKeyColor, vec3(0.95, 0.96, 1.0), 0.35) * hSpec;
+      } else if (uPainterlyMode > 0.5 && uClayMode < 0.5) {
         float hDot = dot(N, L) * 0.5 + 0.5;
         float hBand = smoothstep(0.40, 0.48, hDot);
         float hBreak = sin(vObjectPos.x * 15.0 + vObjectPos.y * 9.0) * 0.028;
@@ -535,6 +648,11 @@ const FRAG_SHADER = /* glsl */ `
     #ifdef WRENCH_STUDY_OUTPUT
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
+    #else
+      if (uReferenceLighting > 0.5) {
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
     #endif
   }
 `;
@@ -572,6 +690,7 @@ function makeToonShader(
       uSurfaceClass: { value: SURFACE_CLASS_ID[surfaceClass] },
       uWarmSkinShadow: { value: norm.warmSkinShadow },
       uDarkClothReadability: { value: norm.darkClothReadability },
+      uReferenceLighting: { value: cfg.referenceLighting ? 1.0 : 0.0 },
     },
   });
 }
@@ -645,6 +764,7 @@ export function createStylizedMaterialBundle(
       mat.uniforms.uHemiGround.value.set(preset.hemiGround);
       mat.uniforms.uHemiIntensity.value = preset.hemiIntensity;
       mat.uniforms.uRimBoost.value = preset.rimBoost;
+      mat.uniforms.uReferenceLighting.value = next.referenceLighting ? 1.0 : 0.0;
     };
     apply(primary, lightingMode === 'neutral_clay' ? '#b8bcc4' : next.primaryColor);
     apply(secondary, lightingMode === 'neutral_clay' ? '#b8bcc4' : next.secondaryColor);
@@ -796,8 +916,27 @@ export function createHeadStudyShader() {
   return material;
 }
 
+export type BodyMotifKind =
+  | 'solid'
+  | 'diamond'
+  | 'stripe'
+  | 'hem_stripe'
+  | 'cross_lacing'
+  | 'rose'
+  | 'buttons';
+
+export const BODY_MOTIF_MODE_ID: Record<BodyMotifKind, number> = {
+  solid: 0,
+  diamond: 1,
+  stripe: 2,
+  hem_stripe: 3,
+  cross_lacing: 4,
+  rose: 5,
+  buttons: 6,
+};
+
 export interface BodyMotifShaderOptions {
-  kind: 'solid' | 'diamond' | 'stripe';
+  kind: BodyMotifKind;
   valueA: string;
   valueB: string;
   scale: number;
@@ -832,7 +971,7 @@ export function createBodyMotifShader(
   mat.uniforms.uHemiIntensity.value = p.hemiIntensity;
   mat.uniforms.uRimBoost.value = p.rimBoost;
   mat.uniforms.uClayMode.value = lightingMode === 'neutral_clay' ? 1.0 : 0.0;
-  mat.uniforms.uMotifMode = { value: motif.kind === 'solid' ? 0 : motif.kind === 'diamond' ? 1 : 2 };
+  mat.uniforms.uMotifMode = { value: BODY_MOTIF_MODE_ID[motif.kind] };
   mat.uniforms.uMotifColorA = { value: new THREE.Color(motif.valueA) };
   mat.uniforms.uMotifColorB = { value: new THREE.Color(motif.valueB) };
   mat.uniforms.uMotifScale = { value: motif.scale };

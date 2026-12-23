@@ -69,6 +69,8 @@ export const headRecipeSchema = z.object({
   showEars: z.boolean().default(true),
   earScale: finite(0.4, 1.6).default(0.92),
   creaseAngleDeg: finite(0, 180).default(44),
+  // Opt-in structural topology mode (omitted on legacy stock recipes)
+  topology: z.enum(['stock', 'showcase_adult']).optional(),
 }).strict();
 
 export type HeadRecipe = z.infer<typeof headRecipeSchema>;
@@ -198,6 +200,39 @@ export function createDollHeadRecipe(): HeadRecipe {
     showEars: false,
     earScale: 0.75,
     creaseAngleDeg: 105,
+  });
+}
+
+/** Opt-in showcase mature adult female head recipe with refined cranial, nasal, lip, and chin topology. */
+export function createShowcaseAdultHeadRecipe(): HeadRecipe {
+  return headRecipeSchema.parse({
+    version: 1,
+    id: 'showcase_adult_v1',
+    style: 'stylized_human',
+    topology: 'showcase_adult',
+    craniumWidth: 0.77,
+    craniumDepth: 0.90,
+    occiputBulge: 0.95,
+    foreheadSlope: -0.022,
+    browProjection: 0.80,
+    facePlaneWidth: 0.55,
+    eyeSocketDepth: 0.072,
+    cheekboneWidth: 0.67,
+    cheekDepth: 0.66,
+    noseBridge: 0.032,
+    noseTipForward: 0.125,
+    noseTipY: -0.32,
+    lipProjection: 0.058,
+    jawWidth: 0.49,
+    jawCornerY: -0.62,
+    jawAngleZ: 0.04,
+    chinWidth: 0.19,
+    chinForward: 0.725,
+    chinPoint: -0.005,
+    controlOffsets: {},
+    showEars: false,
+    earScale: 0.90,
+    creaseAngleDeg: 82,
   });
 }
 

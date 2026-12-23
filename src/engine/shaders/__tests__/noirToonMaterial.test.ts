@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MaterialStyleSchema } from '../../schema/characterSchema';
 import {
+  BODY_MOTIF_MODE_ID,
   createBodyMotifShader,
   createHairStudyShader,
   createStylizedMaterialBundle,
@@ -10,6 +11,7 @@ import {
   setShaderEnhancements,
   setShaderSurfaceClass,
   syncCustomShaderFromBundle,
+  type BodyMotifKind,
 } from '../noirToonMaterial';
 
 describe('noirToonMaterial 10B material and selective outline controls', () => {
@@ -177,5 +179,87 @@ describe('noirToonMaterial 10B material and selective outline controls', () => {
     optIn.uniforms.uClayMode.value = 1;
     expect(optIn.uniforms.uClayMode.value).toBe(1);
     optIn.dispose();
+  });
+
+  it('supports opt-in referenceLighting while leaving legacy defaults unchanged', () => {
+    const legacy = MaterialStyleSchema.parse(MATERIAL_PRESETS.noir_ps1);
+    expect(legacy.referenceLighting).toBeUndefined();
+
+    const legacyBundle = createStylizedMaterialBundle(legacy);
+    expect(legacyBundle.primary.uniforms.uReferenceLighting.value).toBe(0);
+    expect(legacyBundle.secondary.uniforms.uReferenceLighting.value).toBe(0);
+    expect(legacyBundle.accent.uniforms.uReferenceLighting.value).toBe(0);
+
+    const optInCfg = MaterialStyleSchema.parse({
+      ...MATERIAL_PRESETS.noir_ps1,
+      referenceLighting: true,
+    });
+    expect(optInCfg.referenceLighting).toBe(true);
+    legacyBundle.update(optInCfg, 'sunlit_field');
+    expect(legacyBundle.primary.uniforms.uReferenceLighting.value).toBe(1);
+    expect(legacyBundle.secondary.uniforms.uReferenceLighting.value).toBe(1);
+    expect(legacyBundle.accent.uniforms.uReferenceLighting.value).toBe(1);
+
+    const hair = createHairStudyShader();
+    syncCustomShaderFromBundle(hair, legacyBundle.primary);
+    expect(hair.uniforms.uReferenceLighting.value).toBe(1);
+    expect(hair.uniforms.uKeyIntensity.value).toBe(legacyBundle.primary.uniforms.uKeyIntensity.value);
+
+    const motif = createBodyMotifShader(
+      { kind: 'rose', valueA: '#1b1d2a', valueB: '#8f2438', scale: 4, surfaceClass: 'dark_cloth' },
+      legacy,
+      'dusk_arena',
+    );
+    syncCustomShaderFromBundle(motif, legacyBundle.primary);
+    expect(motif.uniforms.uReferenceLighting.value).toBe(1);
+
+    for (const mat of [legacyBundle.primary, hair, motif]) {
+      for (const [key, uniform] of Object.entries(mat.uniforms)) {
+        expect(uniform, `uniform ${key}`).toBeDefined();
+        expect(uniform.value, `uniform ${key}.value`).not.toBeUndefined();
+      }
+    }
+
+    motif.dispose();
+    hair.dispose();
+    legacyBundle.dispose();
+  });
+
+  it('maps all body motif modes cleanly', () => {
+    const kinds: BodyMotifKind[] = [
+      'solid',
+      'diamond',
+      'stripe',
+      'hem_stripe',
+      'cross_lacing',
+      'rose',
+      'buttons',
+    ];
+    kinds.forEach((kind, index) => {
+      const mat = createBodyMotifShader(
+        { kind, valueA: '#202430', valueB: '#c84b5c', scale: 6 },
+        baseCfg,
+        'sunlit_field',
+      );
+      expect(mat.uniforms.uMotifMode.value).toBe(BODY_MOTIF_MODE_ID[kind]);
+      expect(mat.uniforms.uMotifMode.value).toBe(index);
+      mat.dispose();
+    });
+  });
+
+  it('uses scaled reference exposure, no dark-cloth base lift, and front UV orientation for motifs', () => {
+    const optInCfg = MaterialStyleSchema.parse({
+      ...MATERIAL_PRESETS.noir_ps1,
+      referenceLighting: true,
+    });
+    const bundle = createStylizedMaterialBundle(optInCfg);
+    const frag = bundle.primary.fragmentShader;
+    expect(frag).toContain('vBodyUV.x - 0.17');
+    expect(frag).toContain('vBodyUV.x - 0.33');
+    expect(frag).toContain('vBodyUV.x - 0.25');
+    expect(frag).toContain('smoothstep(0.035 - aa, 0.035 + aa, hemDist)');
+    expect(frag).toContain('uKeyIntensity * mix(refWrap, refNdotl, 0.35) * 0.58');
+    expect(frag).not.toContain('float lift = (1.0 - smoothstep(0.02, 0.22, clothLuma))');
+    bundle.dispose();
   });
 });

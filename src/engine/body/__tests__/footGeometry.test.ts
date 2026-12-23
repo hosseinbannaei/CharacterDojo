@@ -491,4 +491,62 @@ describe('sculpted feet and ankle continuity (12B)', () => {
       }
     }
   });
+
+  it('generates independent floor-flush boot shell when bare sculpted foot is merged into lowerLeg/upperLeg', () => {
+    const duchess = createMidnightDuchessProject();
+    const withoutBootShell = cloneWithFootMode(duchess.proceduralBody, 'bare');
+    withoutBootShell.guideRecipe!.regions['foot.L']!.overlays = [];
+    const withBootShell = cloneWithFootMode(duchess.proceduralBody, 'bare');
+    withBootShell.guideRecipe!.regions['foot.L']!.overlays = [
+      {
+        id: 'fitted_boot_L',
+        type: 'shell',
+        visible: true,
+        tStart: 0,
+        tEnd: 1,
+        clearance: 0.002,
+        thickness: 0.004,
+        taper: 0,
+        angleDeg: 0,
+        curl: 0,
+        motif: 'solid',
+        valueA: '#1d1d22',
+        valueB: '#1d1d22',
+        motifScale: 1,
+      },
+    ];
+
+    const bareParts = compileProceduralBody(withoutBootShell, duchess.proportions, {
+      continuousKnees: 'both',
+      sculptedFeet: true,
+    });
+    const shellParts = compileProceduralBody(withBootShell, duchess.proportions, {
+      continuousKnees: 'both',
+      sculptedFeet: true,
+    });
+
+    try {
+      const bareLeg = bareParts.find((p) => p.regionId === 'upperLeg.L' && p.layerId === 'base')!;
+      const shellLeg = shellParts.find((p) => p.regionId === 'upperLeg.L' && p.layerId === 'base')!;
+      const bootOverlay = shellParts.find((p) => p.regionId === 'foot.L' && p.layerId === 'fitted_boot_L')!;
+
+      expect(bootOverlay).toBeDefined();
+      expect(bootOverlay.materialRole).toBe('overlay');
+      expect(bootOverlay.diagnostics.unpairedEdges).toBe(0);
+      expect(getBounds(bootOverlay.geometry).min.y).toBeCloseTo(0, 4);
+      expect(proceduralBaseId(shellLeg.geometry)).toBe(proceduralBaseId(bareLeg.geometry));
+
+      expect(bootOverlay.skinIndices).toBeDefined();
+      expect(bootOverlay.skinWeights).toBeDefined();
+      const wt = bootOverlay.skinWeights!;
+      for (let i = 0; i < wt.length; i += 4) {
+        const sum = wt[i] + wt[i + 1] + wt[i + 2] + wt[i + 3];
+        expect(Number.isFinite(sum)).toBe(true);
+        expect(sum).toBeCloseTo(1, 5);
+      }
+    } finally {
+      bareParts.forEach((p) => p.geometry.dispose());
+      shellParts.forEach((p) => p.geometry.dispose());
+    }
+  });
 });

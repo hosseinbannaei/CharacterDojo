@@ -11,6 +11,22 @@ import {
 } from '../engine/schema/characterSchema';
 import { MATERIAL_PRESETS, type ViewportLightingMode } from '../engine/shaders/noirToonMaterial';
 import type { ReconstructedParts } from '../engine/silhouette/silhouetteTo3D';
+import {
+  createHairHistory,
+  pushHairHistory,
+  redoHairHistory,
+  undoHairHistory,
+  type HairHistoryState,
+} from '../engine/hair/authoring';
+import type { HairRecipe } from '../engine/hair/recipe';
+import {
+  createWardrobeHistory,
+  pushWardrobeHistory,
+  redoWardrobeHistory,
+  undoWardrobeHistory,
+  type WardrobeHistoryState,
+} from '../engine/procedural/wardrobeAuthoring';
+import type { WardrobeLayer } from '../engine/schema/characterSchema';
 
 export interface PartTransform {
   position: [number, number, number];
@@ -188,6 +204,16 @@ interface CharacterStore {
   wireframeMode: boolean;
   duchessPreview: boolean;
   expressionWeight: number;
+  hairSelectedGuideId: string | null;
+  hairDragPlane: 'front' | 'side' | 'depth';
+  hairHistory: HairHistoryState;
+  hairBaselineRecipe: HairRecipe | undefined;
+  wardrobeSelectedLayerId: string | null;
+  wardrobeSelectedRingId: string | null;
+  wardrobeSelectedPointId: string | null;
+  wardrobeDragPlane: 'front' | 'side' | 'depth';
+  wardrobeRingEditMode: boolean;
+  wardrobeHistory: WardrobeHistoryState;
   manifest: PartsManifest | null;
   silhouetteParts: ReconstructedParts | null;
   transitionSource: CharacterProjectV1 | null;
@@ -204,6 +230,23 @@ interface CharacterStore {
   setWireframeMode: (v: boolean) => void;
   setDuchessPreview: (v: boolean) => void;
   setExpressionWeight: (weight: number) => void;
+  setHairSelectedGuideId: (id: string | null) => void;
+  setHairDragPlane: (plane: 'front' | 'side' | 'depth') => void;
+  commitHairRecipe: (next: HairRecipe) => void;
+  undoHairRecipe: () => boolean;
+  redoHairRecipe: () => boolean;
+  resetHairHistory: (baseline?: HairRecipe) => void;
+  setWardrobeSelection: (selection: {
+    layerId: string | null;
+    ringId?: string | null;
+    pointId?: string | null;
+  }) => void;
+  setWardrobeDragPlane: (plane: 'front' | 'side' | 'depth') => void;
+  setWardrobeRingEditMode: (enabled: boolean) => void;
+  commitWardrobe: (next: WardrobeLayer[]) => void;
+  undoWardrobe: () => boolean;
+  redoWardrobe: () => boolean;
+  resetWardrobeHistory: () => void;
   setManifest: (m: PartsManifest) => void;
   setSilhouetteParts: (parts: ReconstructedParts | null) => void;
 
@@ -249,12 +292,22 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
   wireframeMode: false,
   duchessPreview: false,
   expressionWeight: 0,
+  hairSelectedGuideId: null,
+  hairDragPlane: 'front',
+  hairHistory: createHairHistory(30),
+  hairBaselineRecipe: undefined,
+  wardrobeSelectedLayerId: null,
+  wardrobeSelectedRingId: null,
+  wardrobeSelectedPointId: null,
+  wardrobeDragPlane: 'front',
+  wardrobeRingEditMode: false,
+  wardrobeHistory: createWardrobeHistory(50),
   manifest: null,
   silhouetteParts: null,
   transitionSource: null,
   transitionProgress: 1,
 
-  setAppMode: (appMode) => set({ appMode }),
+  setAppMode: (appMode) => set({ appMode, wardrobeRingEditMode: false }),
   setAssetPoseMode: (assetPoseMode) => set({ assetPoseMode }),
   setSelectedAsset: (selectedAssetId) => {
     if (!selectedAssetId) {
@@ -280,13 +333,130 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
     set({ selectedAssetId });
   },
   selectDollArm: (selectedDollArm) => set({ selectedDollArm, activeStep: 1 }),
-  setStep: (activeStep) => set({ activeStep, transitionProgress: 1 }),
-  setCameraPreset: (cameraPreset) => set({ cameraPreset }),
+  setStep: (activeStep) => set({ activeStep, transitionProgress: 1, wardrobeRingEditMode: false }),
+  setCameraPreset: (cameraPreset) =>
+    set((s) => ({
+      cameraPreset,
+      wardrobeRingEditMode: cameraPreset === 'hair' ? false : s.wardrobeRingEditMode,
+    })),
   setLightingMode: (lightingMode) => set({ lightingMode }),
   setShowSkeleton: (showSkeleton) => set({ showSkeleton }),
   setWireframeMode: (wireframeMode) => set({ wireframeMode }),
   setDuchessPreview: (duchessPreview) => set({ duchessPreview, ...(duchessPreview ? {} : { expressionWeight: 0 }) }),
   setExpressionWeight: (weight) => set({ expressionWeight: Number.isFinite(weight) ? Math.max(0, Math.min(1, weight)) : 0 }),
+  setHairSelectedGuideId: (hairSelectedGuideId) => set({ hairSelectedGuideId }),
+  setHairDragPlane: (hairDragPlane) => set({ hairDragPlane }),
+  commitHairRecipe: (next) =>
+    set((s) => {
+      const prev = s.project.proceduralBody.hairRecipe;
+      return {
+        hairHistory: prev ? pushHairHistory(s.hairHistory, prev) : s.hairHistory,
+        project: {
+          ...s.project,
+          proceduralBody: { ...s.project.proceduralBody, hair: 'authored', hairRecipe: next },
+        },
+      };
+    }),
+  undoHairRecipe: () => {
+    const s = get();
+    const current = s.project.proceduralBody.hairRecipe;
+    if (!current) return false;
+    const result = undoHairHistory(s.hairHistory, current);
+    if (!result) return false;
+    set({
+      hairHistory: result.state,
+      project: {
+        ...s.project,
+        proceduralBody: { ...s.project.proceduralBody, hair: 'authored', hairRecipe: result.recipe },
+      },
+    });
+    return true;
+  },
+  redoHairRecipe: () => {
+    const s = get();
+    const current = s.project.proceduralBody.hairRecipe;
+    if (!current) return false;
+    const result = redoHairHistory(s.hairHistory, current);
+    if (!result) return false;
+    set({
+      hairHistory: result.state,
+      project: {
+        ...s.project,
+        proceduralBody: { ...s.project.proceduralBody, hair: 'authored', hairRecipe: result.recipe },
+      },
+    });
+    return true;
+  },
+  resetHairHistory: (baseline) =>
+    set({
+      hairHistory: createHairHistory(30),
+      hairBaselineRecipe: baseline,
+    }),
+  setWardrobeSelection: (selection) =>
+    set((s) => ({
+      wardrobeSelectedLayerId: selection.layerId,
+      wardrobeSelectedRingId: selection.ringId !== undefined ? selection.ringId : s.wardrobeSelectedRingId,
+      wardrobeSelectedPointId: selection.pointId !== undefined ? selection.pointId : s.wardrobeSelectedPointId,
+      wardrobeRingEditMode: selection.layerId ? s.wardrobeRingEditMode : false,
+    })),
+  setWardrobeDragPlane: (wardrobeDragPlane) => set({ wardrobeDragPlane }),
+  setWardrobeRingEditMode: (wardrobeRingEditMode) => set({ wardrobeRingEditMode }),
+  commitWardrobe: (next) =>
+    set((s) => {
+      const prev = s.project.proceduralBody.wardrobe ?? [];
+      return {
+        wardrobeHistory: pushWardrobeHistory(s.wardrobeHistory, prev),
+        project: {
+          ...s.project,
+          proceduralBody: {
+            ...s.project.proceduralBody,
+            wardrobe: next.length ? next : undefined,
+          },
+        },
+      };
+    }),
+  undoWardrobe: () => {
+    const s = get();
+    const current = s.project.proceduralBody.wardrobe ?? [];
+    const res = undoWardrobeHistory(s.wardrobeHistory, current);
+    if (!res.snapshot) return false;
+    set({
+      wardrobeHistory: res.history,
+      project: {
+        ...s.project,
+        proceduralBody: {
+          ...s.project.proceduralBody,
+          wardrobe: res.snapshot.length ? res.snapshot : undefined,
+        },
+      },
+    });
+    return true;
+  },
+  redoWardrobe: () => {
+    const s = get();
+    const current = s.project.proceduralBody.wardrobe ?? [];
+    const res = redoWardrobeHistory(s.wardrobeHistory, current);
+    if (!res.snapshot) return false;
+    set({
+      wardrobeHistory: res.history,
+      project: {
+        ...s.project,
+        proceduralBody: {
+          ...s.project.proceduralBody,
+          wardrobe: res.snapshot.length ? res.snapshot : undefined,
+        },
+      },
+    });
+    return true;
+  },
+  resetWardrobeHistory: () =>
+    set({
+      wardrobeHistory: createWardrobeHistory(50),
+      wardrobeSelectedLayerId: null,
+      wardrobeSelectedRingId: null,
+      wardrobeSelectedPointId: null,
+      wardrobeRingEditMode: false,
+    }),
 
   updatePartMeta: (partId, patch) => {
     const manifest = get().manifest;
@@ -437,6 +607,7 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
 
   setBuildMode: (buildMode) =>
     set((s) => ({
+      wardrobeRingEditMode: buildMode === 'procedural' ? s.wardrobeRingEditMode : false,
       project: { ...s.project, buildMode },
     })),
 
@@ -445,7 +616,20 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
       project: { ...s.project, proceduralBody: { ...s.project.proceduralBody, ...patch } },
     })),
 
-  loadProject: (project) => set({ project, selectedDollArm: null, silhouetteParts: null, transitionSource: null, transitionProgress: 1 }),
+  loadProject: (project) => set({
+    project,
+    selectedDollArm: null,
+    silhouetteParts: null,
+    transitionSource: null,
+    transitionProgress: 1,
+    hairHistory: createHairHistory(30),
+    hairBaselineRecipe: project.proceduralBody.hairRecipe,
+    wardrobeHistory: createWardrobeHistory(50),
+    wardrobeSelectedLayerId: null,
+    wardrobeSelectedRingId: null,
+    wardrobeSelectedPointId: null,
+    wardrobeRingEditMode: false,
+  }),
   setTransitionSource: (transitionSource) => set({ transitionSource, transitionProgress: 1 }),
   setTransitionProgress: (transitionProgress) => set({
     transitionProgress: Math.max(0, Math.min(1, transitionProgress)),
@@ -504,6 +688,11 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
     const preset = ARCHETYPE_PRESETS.find((a) => a.id === presetId);
     if (!preset) return;
     set((s) => ({
+      wardrobeHistory: createWardrobeHistory(50),
+      wardrobeSelectedLayerId: null,
+      wardrobeSelectedRingId: null,
+      wardrobeSelectedPointId: null,
+      wardrobeRingEditMode: false,
       project: CharacterProjectV1Schema.parse({
         ...s.project,
         ...preset.patch,

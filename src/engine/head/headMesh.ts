@@ -220,10 +220,177 @@ export function buildNormalizedHeadMesh(recipe: HeadRecipe = animeHeroineHeadRec
     ],
   ];
 
-  const fullRings: Vec3[][] = rows.map((half) => {
-    const mirror = half.slice(1, -1).reverse().map((pt): Vec3 => leftOverrides.get(pt) ?? [-pt[0], pt[1], pt[2]]);
-    return [...half, ...mirror];
-  });
+  const isShowcaseAdult = r.topology === 'showcase_adult';
+  const subdivideHalfRows = (baseRows: Vec3[][]): Vec3[][] => {
+    const smoothCols = (ring: Vec3[]): Vec3[] => {
+      const m = ring.length;
+      const out: Vec3[] = [ring[0]];
+      for (let i = 0; i < m - 1; i++) {
+        const a = ring[i];
+        const b = ring[i + 1];
+        if (i === 0) {
+          // Finer horizontal sampling across nasal bridge, tip, philtrum, lips, and inner orbit
+          out.push(
+            [a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25, a[2] * 0.75 + b[2] * 0.25],
+            [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, (a[2] + b[2]) * 0.5],
+            [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75, a[2] * 0.25 + b[2] * 0.75],
+          );
+        } else {
+          out.push([(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, (a[2] + b[2]) * 0.5]);
+        }
+        if (i < m - 2) {
+          const c = ring[i + 2];
+          out.push([
+            a[0] * 0.15 + b[0] * 0.70 + c[0] * 0.15,
+            a[1] * 0.15 + b[1] * 0.70 + c[1] * 0.15,
+            a[2] * 0.15 + b[2] * 0.70 + c[2] * 0.15,
+          ]);
+        }
+      }
+      out.push(ring[m - 1]);
+      // Keep sagittal endpoints strictly on X = 0
+      out[0] = [0, out[0][1], out[0][2]];
+      out[out.length - 1] = [0, out[out.length - 1][1], out[out.length - 1][2]];
+      return out;
+    };
+
+    const colRefined = baseRows.map(smoothCols);
+    const out: Vec3[][] = [];
+    for (let rIdx = 0; rIdx < colRefined.length; rIdx++) {
+      const curr = colRefined[rIdx];
+      if (rIdx === 0 || rIdx === colRefined.length - 1) {
+        out.push(curr);
+      } else {
+        const prev = colRefined[rIdx - 1];
+        const next = colRefined[rIdx + 1];
+        out.push(curr.map((p, cIdx): Vec3 => [
+          prev[cIdx][0] * 0.16 + p[0] * 0.68 + next[cIdx][0] * 0.16,
+          prev[cIdx][1] * 0.16 + p[1] * 0.68 + next[cIdx][1] * 0.16,
+          prev[cIdx][2] * 0.16 + p[2] * 0.68 + next[cIdx][2] * 0.16,
+        ]));
+      }
+      if (rIdx < colRefined.length - 1) {
+        const next = colRefined[rIdx + 1];
+        if (rIdx >= 2 && rIdx <= 8) {
+          // Finer vertical sampling across mentolabial fold, lips, mouth seam, nose, and orbits
+          out.push(curr.map((p, cIdx): Vec3 => [
+            p[0] * 0.67 + next[cIdx][0] * 0.33,
+            p[1] * 0.67 + next[cIdx][1] * 0.33,
+            p[2] * 0.67 + next[cIdx][2] * 0.33,
+          ]));
+          if (rIdx === 3) {
+            // Explicit mouth-seam ring near y = -0.62 for continuous lip definition
+            out.push(curr.map((p, cIdx): Vec3 => [
+              p[0] * 0.45 + next[cIdx][0] * 0.55,
+              p[1] * 0.45 + next[cIdx][1] * 0.55,
+              p[2] * 0.45 + next[cIdx][2] * 0.55,
+            ]));
+          }
+          out.push(curr.map((p, cIdx): Vec3 => [
+            p[0] * 0.33 + next[cIdx][0] * 0.67,
+            p[1] * 0.33 + next[cIdx][1] * 0.67,
+            p[2] * 0.33 + next[cIdx][2] * 0.67,
+          ]));
+        } else {
+          out.push(curr.map((p, cIdx): Vec3 => [
+            (p[0] + next[cIdx][0]) * 0.5,
+            (p[1] + next[cIdx][1]) * 0.5,
+            (p[2] + next[cIdx][2]) * 0.5,
+          ]));
+        }
+      }
+    }
+    return out;
+  };
+
+  const gauss = (x: number, center: number, sigma: number): number => {
+    const d = (x - center) / sigma;
+    return Math.exp(-d * d);
+  };
+
+  const sculptShowcaseVertex = (pt: Vec3): Vec3 => {
+    const [x, y, z] = pt;
+    if (z <= 0.18) return pt;
+    const ax = Math.abs(x);
+    let nx = x;
+    let ny = y;
+    let nz = z;
+
+    // Rounded cranial contour: lift upper forehead / dome transitions slightly
+    const craniumW = gauss(y, 0.72, 0.34) * gauss(ax, 0.25, 0.52);
+    nz += 0.012 * craniumW;
+
+    // Restrained supraorbital brow and orbital socket relief (no eyes)
+    const browRidgeW = gauss(y, 0.21, 0.075) * gauss(ax, 0.20, 0.16);
+    const orbitW = gauss(y, -0.02, 0.105) * gauss(ax, 0.21, 0.13);
+    nz += 0.018 * browRidgeW - 0.032 * orbitW;
+
+    // Restrained angular cheek plane (subtle malar volume)
+    const cheekW = gauss(y, -0.22, 0.16) * gauss(ax, 0.42, 0.16);
+    nz += 0.020 * cheekW;
+    nx += (x >= 0 ? 1 : -1) * 0.006 * cheekW;
+
+    // Nasal root (nasion) indent, sculpted bridge, sidewalls, rounded tip, and alar transition
+    const nasionW = gauss(y, 0.045, 0.055) * gauss(ax, 0.0, 0.08);
+    const bridgeW = gauss(y, -0.11, 0.135) * gauss(ax, 0.0, 0.058);
+    const sidewallW = gauss(y, -0.16, 0.12) * gauss(ax, 0.068, 0.042);
+    const tipW = gauss(y, r.noseTipY, 0.076) * gauss(ax, 0.0, 0.074);
+    const alarW = gauss(y, r.noseTipY - 0.022, 0.048) * gauss(ax, 0.088, 0.044);
+    const alarCreaseW = gauss(y, r.noseTipY - 0.018, 0.055) * gauss(ax, 0.145, 0.038);
+    nz += -0.016 * nasionW
+      + 0.032 * bridgeW
+      + 0.012 * sidewallW
+      + 0.046 * tipW
+      + 0.024 * alarW
+      - 0.014 * alarCreaseW;
+    // Softly round nasal tip vertically to avoid a sharp triangular profile spike
+    ny -= 0.012 * tipW * gauss(ax, 0.0, 0.05);
+
+    // Subnasale tuck directly under nasal septum
+    const subnasaleW = gauss(y, -0.45, 0.045) * gauss(ax, 0.0, 0.105);
+    nz -= 0.028 * subnasaleW;
+
+    // Distinct paired lip volumes with plausible mouth seam and mentolabial chin break
+    const philtrumDipW = gauss(y, -0.515, 0.032) * gauss(ax, 0.0, 0.028);
+    const upperLipW = gauss(y, -0.555, 0.040) * gauss(ax, 0.0, 0.165);
+    const mouthSeamW = gauss(y, -0.62, 0.017) * gauss(ax, 0.0, 0.185);
+    const lowerLipW = gauss(y, -0.685, 0.042) * gauss(ax, 0.0, 0.15);
+    const mentolabialW = gauss(y, -0.80, 0.044) * gauss(ax, 0.0, 0.165);
+    nz += -0.008 * philtrumDipW
+      + 0.036 * upperLipW
+      - 0.042 * mouthSeamW
+      + 0.030 * lowerLipW
+      - 0.032 * mentolabialW;
+
+    // Softly squared chin pad (slight broad anterior prominence, avoids pointy tip)
+    const chinPadW = gauss(y, -0.94, 0.065) * gauss(ax, 0.08, 0.11);
+    nz += 0.018 * chinPadW;
+    ny = ny < -0.98 && ax < 0.14 ? Math.max(ny, -0.995) : ny;
+
+    return [nx, ny, nz];
+  };
+
+  let fullRings: Vec3[][];
+  if (isShowcaseAdult) {
+    const leftBaseRows: Vec3[][] = rows.map((half) =>
+      half.map((pt, cIdx): Vec3 =>
+        cIdx === 0 || cIdx === half.length - 1
+          ? pt
+          : (leftOverrides.get(pt) ?? [-pt[0], pt[1], pt[2]]),
+      ),
+    );
+    const rightRefined = subdivideHalfRows(rows).map((row) => row.map(sculptShowcaseVertex));
+    const leftRefined = subdivideHalfRows(leftBaseRows).map((row) => row.map(sculptShowcaseVertex));
+    fullRings = rightRefined.map((rightHalf, rIdx) => {
+      const leftHalf = leftRefined[rIdx];
+      return [...rightHalf, ...leftHalf.slice(1, -1).reverse()];
+    });
+  } else {
+    fullRings = rows.map((half) => {
+      const mirror = half.slice(1, -1).reverse().map((pt): Vec3 => leftOverrides.get(pt) ?? [-pt[0], pt[1], pt[2]]);
+      return [...half, ...mirror];
+    });
+  }
 
   const tris: RawBodyTri[] = [];
   const meta: TriMeta = { pieceId: 'head', layerId: 'base', materialRole: 'base' };
@@ -309,7 +476,7 @@ export function buildNormalizedHeadMesh(recipe: HeadRecipe = animeHeroineHeadRec
   // horizontal toon/painterly shadow bands along low-poly facial loops
   // (brow->socket, nose->subnasale, lip->chin-dip) while keeping chin underside
   // and side-plane shadows intact. Vertex positions and outline normals are unchanged.
-  const faceNormalBlend = r.style === 'comic' ? 0.55 : r.style === 'stylized_human' ? 0.74 : 0.85;
+  const faceNormalBlend = r.style === 'comic' ? 0.55 : isShowcaseAdult ? 0.26 : r.style === 'stylized_human' ? 0.74 : 0.85;
   const smoothstep = (edge0: number, edge1: number, x: number): number => {
     const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
     return t * t * (3 - 2 * t);
@@ -328,7 +495,15 @@ export function buildNormalizedHeadMesh(recipe: HeadRecipe = animeHeroineHeadRec
     const frontWeight = smoothstep(0.05, 0.42, pz);
     const chinWeight = smoothstep(-0.92, -0.74, py);
     const crownWeight = 1 - smoothstep(0.62, 0.88, py);
-    const blend = faceNormalBlend * frontWeight * chinWeight * crownWeight;
+    let featureMask = 1;
+    if (isShowcaseAdult) {
+      // Mask out analytic ovoid smoothing over central facial features (orbits, nose, lips, mentolabial fold)
+      const centerX = 1 - smoothstep(0.18, 0.36, Math.abs(px));
+      const featureY = smoothstep(-0.86, -0.74, py) * (1 - smoothstep(0.14, 0.30, py));
+      const frontZ = smoothstep(0.32, 0.52, pz);
+      featureMask = 1 - 0.82 * centerX * featureY * frontZ;
+    }
+    const blend = faceNormalBlend * frontWeight * chinWeight * crownWeight * featureMask;
     if (blend <= 1e-4) continue;
 
     let ox = px / ovoidRx2;

@@ -1,5 +1,7 @@
 # CharacterDojo roadmap | Round 12D checkpoint
 
+See [Creative direction and next playable goal](CREATIVE-DIRECTION.md) for current priorities: the owner wants character creation and quick action experiments first, with storytelling kept optional.
+
 Start with the [12D handoff](12D-HANDOFF.md). The following plans are historical. Read the [12C handoff](12C-HANDOFF.md) for the working tree and evidence, the [creator roadmap](CREATOR-ROADMAP.md) for the proposed 12D–12F sequence, and the [research plan](RESEARCH-PLAN.md) for Humanoit and later animation research. Round 13 is deferred. These notes do not assign implementation work.
 
 ## Historical Round 9 starting point

@@ -5,6 +5,7 @@ import {
   animeHeroineHeadRecipe,
   comicStylizedHeadRecipe,
   createDollHeadRecipe,
+  createShowcaseAdultHeadRecipe,
   headRecipeSchema,
   neutralHumanHeadRecipe,
   parseHeadRecipe,
@@ -213,5 +214,103 @@ describe('anatomical low-poly anime/stylized head mesh', () => {
     expect(outerLowerFace[0] - jawCorner[0]).toBeLessThan(0.12);
 
     built.geometry.dispose();
+  });
+
+  it('builds opt-in showcase adult head with refined topology, nasal/lip/chin landmarks, and preserves legacy stock head', () => {
+    const showcase = createShowcaseAdultHeadRecipe();
+    expect(showcase.id).toBe('showcase_adult_v1');
+    expect(showcase.topology).toBe('showcase_adult');
+    expect(parseHeadRecipe(serializeHeadRecipe(showcase))).toEqual(headRecipeSchema.parse(showcase));
+
+    const legacy = neutralHumanHeadRecipe();
+    expect(legacy.topology).toBeUndefined();
+
+    const builtLegacy = buildNormalizedHeadMesh(legacy);
+    const builtShowcase = buildNormalizedHeadMesh(showcase);
+
+    expect(builtShowcase.diagnostics.unpairedEdges).toBe(0);
+    expect(builtShowcase.diagnostics.signedVolume).toBeGreaterThan(2.0);
+    expect(builtShowcase.diagnostics.minTriangleArea).toBeGreaterThan(1e-5);
+    expect(builtShowcase.diagnostics.triangleCount).toBeGreaterThan(builtLegacy.diagnostics.triangleCount);
+
+    const pos = builtShowcase.geometry.getAttribute('position');
+    const outNrm = builtShowcase.geometry.getAttribute('_outlineNormal');
+    expect(outNrm.count).toBe(pos.count);
+
+    const sagittalZAtY = (targetY: number, tol = 0.035): number => {
+      let bestZ = -Infinity;
+      for (let i = 0; i < pos.count; i++) {
+        if (Math.abs(pos.getX(i)) < 1e-4 && Math.abs(pos.getY(i) - targetY) <= tol) {
+          bestZ = Math.max(bestZ, pos.getZ(i));
+        }
+      }
+      return bestZ;
+    };
+
+    const frontCenterlinePoints: Array<{ y: number; z: number }> = [];
+    for (let i = 0; i < pos.count; i++) {
+      if (Math.abs(pos.getX(i)) < 1e-4 && pos.getZ(i) > 0) {
+        frontCenterlinePoints.push({ y: pos.getY(i), z: pos.getZ(i) });
+      }
+    }
+    frontCenterlinePoints.sort((a, b) => a.y - b.y);
+    const interpolatedFrontCenterZAtY = (targetY: number): number => {
+      for (let i = 0; i < frontCenterlinePoints.length - 1; i++) {
+        const a = frontCenterlinePoints[i];
+        const b = frontCenterlinePoints[i + 1];
+        if (targetY >= a.y && targetY <= b.y && b.y > a.y) {
+          const t = (targetY - a.y) / (b.y - a.y);
+          return a.z + (b.z - a.z) * t;
+        }
+      }
+      return -Infinity;
+    };
+
+    const noseTipZ = sagittalZAtY(showcase.noseTipY, 0.05);
+    const subnasaleZ = sagittalZAtY(-0.45, 0.04);
+    const upperLipZ = sagittalZAtY(-0.555, 0.04);
+    const mouthSeamZ = interpolatedFrontCenterZAtY(-0.62);
+    const lowerLipZ = sagittalZAtY(-0.69, 0.04);
+    const mentolabialZ = interpolatedFrontCenterZAtY(-0.80);
+    const chinZ = sagittalZAtY(-0.94, 0.05);
+
+    expect(noseTipZ).toBeGreaterThan(subnasaleZ + 0.08);
+    expect(upperLipZ).toBeGreaterThan(mouthSeamZ + 0.015);
+    expect(lowerLipZ).toBeGreaterThan(mouthSeamZ + 0.01);
+    expect(lowerLipZ).toBeGreaterThan(mentolabialZ + 0.02);
+    expect(chinZ).toBeGreaterThan(mentolabialZ + 0.01);
+
+    builtLegacy.geometry.dispose();
+    builtShowcase.geometry.dispose();
+  });
+
+  it('preserves independent left-side control offsets on showcase adult head', () => {
+    const base = createShowcaseAdultHeadRecipe();
+    const symRecipe = headRecipeSchema.parse({
+      ...base,
+      controlOffsets: { cheekbone: [0.05, 0.02, 0.01] },
+    });
+    const asymRecipe = headRecipeSchema.parse({
+      ...symRecipe,
+      controlOffsetsLeft: { cheekbone: [-0.09, -0.04, 0.03] },
+    });
+
+    const sym = buildNormalizedHeadMesh(symRecipe);
+    const asym = buildNormalizedHeadMesh(asymRecipe);
+    expect(asym.diagnostics.unpairedEdges).toBe(0);
+    expect(asym.controls.cheekbone).toEqual(sym.controls.cheekbone);
+
+    const symPos = sym.geometry.getAttribute('position');
+    const asymPos = asym.geometry.getAttribute('position');
+    let leftDiffCount = 0;
+    for (let i = 0; i < symPos.count; i++) {
+      if (symPos.getX(i) < -0.1 && (Math.abs(symPos.getX(i) - asymPos.getX(i)) > 1e-4 || Math.abs(symPos.getY(i) - asymPos.getY(i)) > 1e-4)) {
+        leftDiffCount++;
+      }
+    }
+    expect(leftDiffCount).toBeGreaterThan(0);
+
+    sym.geometry.dispose();
+    asym.geometry.dispose();
   });
 });

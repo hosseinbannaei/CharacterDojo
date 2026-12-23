@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { bodyGuideRecipeSchema } from '../body/recipe';
+import { bodyGuideRecipeSchema, bodyMotifKindSchema } from '../body/recipe';
 import { ProceduralFaceConfigSchema } from '../face/proceduralFaceSchema';
 import { hairRecipeSchema } from '../hair/recipe';
 import { headRecipeSchema } from '../head/headRecipe';
@@ -88,6 +88,7 @@ export const MaterialStyleSchema = z.object({
   toonBands: z.number().int().min(2).max(5).default(3),
   flatShading: z.boolean().default(true),
   ps1Snap: z.number().min(0).max(1).default(0.15),
+  referenceLighting: z.boolean().optional(),
 });
 export type MaterialStyleConfig = z.infer<typeof MaterialStyleSchema>;
 
@@ -168,8 +169,53 @@ export const RuffleCostumeSchema = z.object({
   contrastGlove: z.boolean().default(true),
 });
 
-export const WardrobeLayerKindSchema = z.enum(['fitted_top', 'structured_skirt']);
+export const WardrobeLayerKindSchema = z.enum(['fitted_top', 'structured_skirt', 'ring_garment']);
 export type WardrobeLayerKind = z.infer<typeof WardrobeLayerKindSchema>;
+
+export const GARMENT_RING_SPEC_VERSION = 1 as const;
+
+export const GarmentRingPointSchema = z.object({
+  id: z.string().regex(/^[a-zA-Z0-9_.-]{1,48}$/),
+  x: z.number().finite().min(-4).max(4),
+  y: z.number().finite().min(-4).max(4),
+  crease: z.boolean().default(false),
+}).strict();
+export type GarmentRingPoint = z.infer<typeof GarmentRingPointSchema>;
+
+export const GarmentRingWeightSchema = z.object({
+  bone: z.enum(CANONICAL_BONES),
+  weight: z.number().finite().min(0).max(1),
+}).strict();
+export type GarmentRingWeight = z.infer<typeof GarmentRingWeightSchema>;
+
+export const GarmentRingSchema = z.object({
+  id: z.string().regex(/^[a-zA-Z0-9_.-]{1,48}$/),
+  anchor: z.string().regex(/^[a-zA-Z0-9_.-]{1,32}$/),
+  distance: z.number().finite().min(-0.5).max(1.5),
+  offsetU: z.number().finite().min(-1).max(1).default(0),
+  offsetV: z.number().finite().min(-1).max(1).default(0),
+  rotation: z.tuple([
+    z.number().finite().min(-180).max(180),
+    z.number().finite().min(-180).max(180),
+    z.number().finite().min(-180).max(180),
+  ]).default([0, 0, 0]),
+  scaleU: z.number().finite().min(0.1).max(6).default(1),
+  scaleV: z.number().finite().min(0.1).max(6).default(1),
+  seamOrigin: z.number().int().min(0).max(255).default(0),
+  uCoord: z.number().finite().min(0).max(1).optional(),
+  weights: z.array(GarmentRingWeightSchema).min(1).max(4).optional(),
+  points: z.array(GarmentRingPointSchema).min(3).max(64),
+}).strict();
+export type GarmentRing = z.infer<typeof GarmentRingSchema>;
+
+export const GarmentRingSpecSchema = z.object({
+  version: z.literal(GARMENT_RING_SPEC_VERSION),
+  creaseAngleDeg: z.number().finite().min(0).max(180).default(36),
+  closeStart: z.boolean().default(false),
+  closeEnd: z.boolean().default(false),
+  rings: z.array(GarmentRingSchema).min(2).max(64),
+}).strict();
+export type GarmentRingSpec = z.infer<typeof GarmentRingSpecSchema>;
 
 export const WardrobeLayerFitSchema = z.object({
   clearance: z.number().finite().min(0.002).max(0.06).default(0.008),
@@ -185,7 +231,7 @@ export const WardrobeLayerFitSchema = z.object({
 export const WardrobeLayerStyleSchema = z.object({
   primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).default('#f2ede4'),
   secondaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).default('#d8cbb8'),
-  motif: z.enum(['solid', 'stripe', 'diamond']).default('solid'),
+  motif: bodyMotifKindSchema.default('solid'),
   motifScale: z.number().finite().min(1).max(16).default(6),
 }).strict();
 
@@ -197,6 +243,7 @@ export const WardrobeLayerSchema = z.object({
   visible: z.boolean().default(true),
   fit: WardrobeLayerFitSchema.default({}),
   style: WardrobeLayerStyleSchema.default({}),
+  rings: GarmentRingSpecSchema.optional(),
 }).strict();
 
 export type WardrobeLayer = z.infer<typeof WardrobeLayerSchema>;

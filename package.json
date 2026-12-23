@@ -20,6 +20,7 @@
     "build:player": "node scripts/build-player.mjs",
     "verify:player": "node scripts/verify-procedural-gate.mjs dist-player",
     "preview": "vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "mcp:doll": "node scripts/doll-mcp.mjs",
     "mcp:doll:smoke": "node scripts/doll-mcp-smoke.mjs",

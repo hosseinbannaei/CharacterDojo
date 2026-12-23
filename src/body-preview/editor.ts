@@ -369,6 +369,10 @@ export function mountBodyEditor(
                   <option value="solid" ${activeOv.motif === 'solid' ? 'selected' : ''}>Solid</option>
                   <option value="diamond" ${activeOv.motif === 'diamond' ? 'selected' : ''}>Diamond</option>
                   <option value="stripe" ${activeOv.motif === 'stripe' ? 'selected' : ''}>Stripe</option>
+                  <option value="hem_stripe" ${activeOv.motif === 'hem_stripe' ? 'selected' : ''}>Hem Stripe</option>
+                  <option value="cross_lacing" ${activeOv.motif === 'cross_lacing' ? 'selected' : ''}>Cross Lacing</option>
+                  <option value="rose" ${activeOv.motif === 'rose' ? 'selected' : ''}>Rose</option>
+                  <option value="buttons" ${activeOv.motif === 'buttons' ? 'selected' : ''}>Buttons</option>
                 </select>
               </label>
               ${numInput('Scale', 'ov.motifScale', activeOv.motifScale, 1, 16, 0.5)}

@@ -29,6 +29,8 @@ import { assembleProceduralCharacter, RECOMMENDED_HAIR_SHADING } from '../engine
 import { RECOMMENDED_BODY_OPTIONS } from '../engine/procedural/runtime';
 import { setProceduralCoverage } from '../engine/procedural/transition';
 import { getCoveredSlotOwners, useCharacterStore, type CameraPreset, type PartEntry } from '../store/useCharacterStore';
+import { createHairGuideHandles } from './HairGuideHandles';
+import { createGarmentRingHandles } from './GarmentRingHandles';
 
 interface Viewport3DProps {
   onRigReady?: (rig: CanonicalRig) => void;
@@ -51,6 +53,8 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
   const controlsRef = useRef<OrbitControls | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const proceduralRef = useRef<ReturnType<typeof assembleProceduralCharacter> | null>(null);
+  const hairHandlesRef = useRef<ReturnType<typeof createHairGuideHandles> | null>(null);
+  const garmentHandlesRef = useRef<ReturnType<typeof createGarmentRingHandles> | null>(null);
   const transitionRef = useRef<{
     rig: CanonicalRig;
     actor: ReturnType<typeof assembleProceduralCharacter>;
@@ -158,9 +162,20 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
       const t = clock.getElapsedTime();
       const state = useCharacterStore.getState();
       const grooming = state.cameraPreset === 'hair';
+      const editingRings =
+        state.wardrobeRingEditMode &&
+        state.appMode === 'forge' &&
+        state.project.buildMode === 'procedural' &&
+        state.cameraPreset !== 'hair' &&
+        state.lightingMode !== 'silhouette';
 
       syncRigRestProportions(rig, state.project.proportions);
-      if (grooming || state.lightingMode === 'neutral_clay' || (state.appMode === 'assets' && state.assetPoseMode === 'a_pose')) {
+      if (
+        grooming ||
+        editingRings ||
+        state.lightingMode === 'neutral_clay' ||
+        (state.appMode === 'assets' && state.assetPoseMode === 'a_pose')
+      ) {
         resetRigToRest(rig);
       } else {
         evaluateProceduralMotion(rig, state.project.motion, t);
@@ -181,6 +196,8 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
       rig.helper.visible = state.showSkeleton || state.appMode === 'assets';
       groomFill.visible = groomRim.visible = groomSoftbox.visible = grooming;
       ring.visible = grid.visible = floor.visible = !grooming;
+      hairHandlesRef.current?.sync();
+      garmentHandlesRef.current?.sync();
       controls.update();
       renderer.render(scene, camera);
     };
@@ -221,6 +238,58 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
       while (hit && !candidates.includes(hit)) hit = hit.parent ?? undefined;
       if (hit) state.selectDollArm(hit.name.endsWith('.L') ? 'L' : 'R');
     };
+    const hairHandles = createHairGuideHandles({
+      domElement: renderer.domElement,
+      camera,
+      controls,
+      getHairGroup: () => {
+        const s = useCharacterStore.getState();
+        if (s.cameraPreset !== 'hair' || s.project.proceduralBody.hair !== 'authored') return null;
+        return rig.bones.head.getObjectByName('procedural_authored_hair') ?? null;
+      },
+      getRecipe: () => useCharacterStore.getState().project.proceduralBody.hairRecipe,
+      getSelectedGuideId: () => useCharacterStore.getState().hairSelectedGuideId,
+      getDragPlane: () => useCharacterStore.getState().hairDragPlane,
+      onSelectGuide: (id) => useCharacterStore.getState().setHairSelectedGuideId(id),
+      onCommitRecipe: (committed) =>
+        useCharacterStore.getState().commitHairRecipe(committed),
+    });
+    hairHandlesRef.current = hairHandles;
+
+    const garmentHandles = createGarmentRingHandles({
+      domElement: renderer.domElement,
+      camera,
+      controls,
+      getRootGroup: () => {
+        const s = useCharacterStore.getState();
+        if (
+          !s.wardrobeRingEditMode ||
+          s.appMode !== 'forge' ||
+          s.project.buildMode !== 'procedural' ||
+          s.cameraPreset === 'hair' ||
+          s.lightingMode === 'silhouette'
+        ) {
+          return null;
+        }
+        return rig.skinnedRoot;
+      },
+      getWardrobe: () => useCharacterStore.getState().project.proceduralBody.wardrobe,
+      getProportions: () => useCharacterStore.getState().project.proportions,
+      getBody: () => useCharacterStore.getState().project.proceduralBody,
+      getSelection: () => {
+        const s = useCharacterStore.getState();
+        return {
+          layerId: s.wardrobeSelectedLayerId,
+          ringId: s.wardrobeSelectedRingId,
+          pointId: s.wardrobeSelectedPointId,
+        };
+      },
+      getDragPlane: () => useCharacterStore.getState().wardrobeDragPlane,
+      onSelect: (sel) => useCharacterStore.getState().setWardrobeSelection(sel),
+      onCommitWardrobe: (next) => useCharacterStore.getState().commitWardrobe(next),
+    });
+    garmentHandlesRef.current = garmentHandles;
+
     renderer.domElement.addEventListener('pointerdown', markDollClick);
     renderer.domElement.addEventListener('pointerup', pickDollArm);
 
@@ -229,6 +298,10 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
       window.removeEventListener('resize', onResize);
       renderer.domElement.removeEventListener('pointerdown', markDollClick);
       renderer.domElement.removeEventListener('pointerup', pickDollArm);
+      hairHandles.dispose();
+      hairHandlesRef.current = null;
+      garmentHandles.dispose();
+      garmentHandlesRef.current = null;
       controls.dispose();
       matBundle.dispose();
       faceMaskRef.current?.dispose();
@@ -354,6 +427,13 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
       }
     };
   }, [project.buildMode, project.faceMask, onRigReady]);
+
+  const isReferenceLowPolyTarget =
+    project.buildMode === 'procedural' &&
+    Boolean(project.proceduralBody.guideRecipe?.id?.startsWith('reference_low_poly'));
+  const syncMaterialDep = isReferenceLowPolyTarget
+    ? `${project.material.preset}|${project.material.outlineWidth}|${project.material.outlineColor}|${project.material.flatShading}|${Boolean(project.material.referenceLighting)}`
+    : project.material;
 
   // Sync Modular Parts or Silhouette-Reconstructed Parts onto Rig Sockets
   useEffect(() => {
@@ -545,7 +625,7 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
     project.proportions,
     project.proceduralBody,
     project.faceMask,
-    project.material,
+    syncMaterialDep,
     manifest,
     silhouetteParts,
     silhouetteMode,

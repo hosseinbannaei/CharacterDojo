@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { headProfile, headSection, scalpRoot } from './scalp';
 import { hairRecipeSchema, type HairRecipe } from './recipe';
 import { appendHairSweep, type HairBuffers } from './sweep';
+import { getGuideAdjustment, resolveGuideWithFit } from './fitting';
 
 export type HairDetail='low'|'high';
-export type CompileHairOptions={lockStyle?:'legacy'|'layered'};
+export type CompileHairOptions={lockStyle?:'legacy'|'layered'|'sculpted'; headWidth?:number};
 export type GuideBinding={id:string; root:[number,number,number]; start:number; count:number};
 export type CompiledHair={
   position:Float32Array; tint:Float32Array; uv:Float32Array; tangent:Float32Array; index:Uint32Array;
@@ -13,10 +14,12 @@ export type CompiledHair={
   diagnostics:string[];
 };
 
-function isLayeredHairRecipe(recipe:HairRecipe, options?:CompileHairOptions):boolean {
-  if(options?.lockStyle==='layered') return true;
-  if(options?.lockStyle==='legacy') return false;
-  return recipe.id.includes('_layered_');
+function resolveLockProfile(recipe:HairRecipe, options?:CompileHairOptions):'closed'|'layered'|'sculpted' {
+  if(options?.lockStyle==='sculpted') return 'sculpted';
+  if(options?.lockStyle==='layered') return 'layered';
+  if(options?.lockStyle==='legacy') return 'closed';
+  if(recipe.id==='duchess_target_bob_v1' || recipe.id==='gunwoman_hair_v1') return 'sculpted';
+  return recipe.id.includes('_layered_') ? 'layered' : 'closed';
 }
 
 function serratedWave(theta:number, seed:number):number {
@@ -29,7 +32,9 @@ function serratedWave(theta:number, seed:number):number {
 /** Deterministic head-local geometry. No renderer, browser state, or asset loading. */
 export function compileHairRecipe(input:HairRecipe, detail:HairDetail='high', options?:CompileHairOptions):CompiledHair {
   const recipe=hairRecipeSchema.parse(input);
-  const layered=isLayeredHairRecipe(recipe,options);
+  const profile=resolveLockProfile(recipe,options);
+  const layered=profile!=='closed';
+  const headWidth=options?.headWidth;
   const out:HairBuffers={positions:[],colors:[],uvs:[],tangents:[],indices:[],weights:[],groups:[]};
   const bindings:GuideBinding[]=[], diagnostics:string[]=[];
   if(recipe.coverage.enabled) {
@@ -121,16 +126,23 @@ export function compileHairRecipe(input:HairRecipe, detail:HairDetail='high', op
   }
   const guideSteps=layered ? (detail==='high'?12:7) : (detail==='high'?18:10);
   for(const guide of recipe.guides) {
-    const root=scalpRoot(guide.root.azimuth,guide.root.elevation,recipe.coverage.enabled ? recipe.coverage.volume : undefined);
+    const baseRoot=scalpRoot(guide.root.azimuth,guide.root.elevation,recipe.coverage.enabled ? recipe.coverage.volume : undefined);
+    const adj=getGuideAdjustment(recipe,guide.id);
+    const hasFitOrAdj=adj!==undefined || (headWidth!==undefined && headWidth!==1);
+    const resolved=hasFitOrAdj ? resolveGuideWithFit(guide,adj,headWidth??1) : null;
+    const root:[number,number,number]=resolved
+      ? [baseRoot[0]+resolved.rootOffset[0],baseRoot[1]+resolved.rootOffset[1],baseRoot[2]+resolved.rootOffset[2]]
+      : baseRoot;
+    const localPoints=resolved ? resolved.points : guide.points;
     if(!guide.visible) { bindings.push({id:guide.id,root,start:out.positions.length/3,count:0}); continue; }
-    const points=[root,...guide.points.map(p=>p.map((v,i)=>v+root[i]))];
+    const points=[root,...localPoints.map(p=>p.map((v,i)=>v+root[i]))];
     const span=appendHairSweep(out,points,guide.width,parseInt(guide.color.slice(1),16),{
       form:guide.form,steps:guideSteps,section:guide.section,thickness:guide.thickness,
       taper:guide.taper,twist:guide.twist,group:guide.group,moving:true,
-      profile:layered ? 'layered' : 'closed',
+      profile,
     });
     bindings.push({id:guide.id,root,...span});
-    if(guide.points.some(p=>p.every(v=>Math.abs(v)<.06))) diagnostics.push(guide.id+': control point is very close to its root');
+    if(localPoints.some(p=>p.every(v=>Math.abs(v)<.06))) diagnostics.push(guide.id+': control point is very close to its root');
   }
   const pos=new Float32Array(out.positions), box=new THREE.Box3();
   for(let i=0;i<pos.length;i+=3) box.expandByPoint(new THREE.Vector3(pos[i],pos[i+1],pos[i+2]));

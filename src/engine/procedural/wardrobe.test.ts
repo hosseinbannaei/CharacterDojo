@@ -12,6 +12,7 @@ import {
   createDefaultFittedTopLayer,
   createDefaultStructuredSkirtLayer,
 } from './wardrobe';
+import { createPuffySleeveRingSpec } from './wardrobeRings';
 import { CharacterProjectV1Schema, ProportionsSchema } from '../schema/characterSchema';
 
 describe('editable layered wardrobe (fitted top & structured skirt)', () => {
@@ -361,5 +362,42 @@ describe('editable layered wardrobe (fitted top & structured skirt)', () => {
     } finally {
       blended34.forEach((p) => p.geometry.dispose());
     }
+  });
+
+  it('compiles ring_garment layers through compileWardrobeLayers and restores bare skin when hidden or removed', () => {
+    const human = createRegularHumanPreset();
+    const baseFingerprints = compileProceduralBody(human.proceduralBody, human.proportions).map((p) => {
+      const id = proceduralBaseId(p.geometry);
+      p.geometry.dispose();
+      return id;
+    });
+
+    const ringLayer = {
+      id: 'puff_L',
+      name: 'Puffy Sleeve L',
+      kind: 'ring_garment' as const,
+      anchors: ['upperArm.L', 'lowerArm.L'],
+      visible: true,
+      fit: { clearance: 0.006, thickness: 0.006, length: 0.85, flare: 0.28, hipEase: 0.025, waistOffset: 0, sleeveLength: 0.72, neckline: 0.12 },
+      style: { primaryColor: '#efe9df', secondaryColor: '#cfc1b2', motif: 'solid' as const, motifScale: 6 },
+      rings: createPuffySleeveRingSpec('L'),
+    };
+
+    const parts = compileWardrobeLayers([ringLayer], human.proceduralBody, human.proportions);
+    expect(parts).toHaveLength(1);
+    expect(parts[0].kind).toBe('ring_garment');
+    expect(parts[0].diagnostics.unpairedEdges).toBe(0);
+    expect(parts[0].diagnostics.signedVolume).toBeGreaterThan(0);
+    parts.forEach((p) => p.geometry.dispose());
+
+    const hidden = compileWardrobeLayers([{ ...ringLayer, visible: false }], human.proceduralBody, human.proportions);
+    expect(hidden).toHaveLength(0);
+
+    const bodyAfter = compileProceduralBody({ ...human.proceduralBody, wardrobe: [] }, human.proportions).map((p) => {
+      const id = proceduralBaseId(p.geometry);
+      p.geometry.dispose();
+      return id;
+    });
+    expect(bodyAfter).toEqual(baseFingerprints);
   });
 });

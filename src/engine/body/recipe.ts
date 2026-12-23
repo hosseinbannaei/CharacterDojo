@@ -145,6 +145,19 @@ export const bodyFractureSchema = z.object({
 
 export type BodyFractureConfig = z.infer<typeof bodyFractureSchema>;
 
+export const BODY_MOTIF_KINDS = [
+  'solid',
+  'diamond',
+  'stripe',
+  'hem_stripe',
+  'cross_lacing',
+  'rose',
+  'buttons',
+] as const;
+
+export const bodyMotifKindSchema = z.enum(BODY_MOTIF_KINDS);
+export type BodyMotifKind = z.infer<typeof bodyMotifKindSchema>;
+
 export const bodyOverlaySchema = z.object({
   id: z.string().regex(SAFE_ID),
   type: z.enum(['shell', 'cuff', 'addon', 'tentacle']),
@@ -153,7 +166,7 @@ export const bodyOverlaySchema = z.object({
   tEnd: finite(0, 1),
   clearance: finite(0.001, 0.08).default(0.005),
   thickness: finite(0.002, 0.08).default(0.014),
-  motif: z.enum(['solid', 'diamond', 'stripe']).default('solid'),
+  motif: bodyMotifKindSchema.default('solid'),
   valueA: z.string().regex(HEX_COLOR).default('#2b303b'),
   valueB: z.string().regex(HEX_COLOR).default('#93c5fd'),
   motifScale: finite(1, 16).default(5),

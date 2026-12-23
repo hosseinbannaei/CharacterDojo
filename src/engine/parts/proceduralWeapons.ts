@@ -122,4 +122,28 @@ export const WEAPON_PRESETS: WeaponPreset[] = [
       return mergeGeometries([stock, body, barrel]);
     },
   },
+  {
+    id: 'weapon/pistol',
+    name: 'Noir Pistol',
+    createGeometry: () => {
+      const grip = new THREE.BoxGeometry(0.036, 0.12, 0.05);
+      grip.rotateX(-0.22);
+      grip.translate(0, -0.055, -0.01);
+
+      const frame = new THREE.BoxGeometry(0.038, 0.045, 0.19);
+      frame.translate(0, 0.005, 0.075);
+
+      const slide = new THREE.BoxGeometry(0.04, 0.048, 0.21);
+      slide.translate(0, 0.042, 0.075);
+
+      const barrel = new THREE.CylinderGeometry(0.011, 0.012, 0.05, 6);
+      barrel.rotateX(Math.PI / 2);
+      barrel.translate(0, 0.042, 0.195);
+
+      const triggerGuard = new THREE.BoxGeometry(0.018, 0.028, 0.048);
+      triggerGuard.translate(0, -0.025, 0.045);
+
+      return mergeGeometries([grip, frame, slide, barrel, triggerGuard]);
+    },
+  },
 ];

@@ -2,7 +2,11 @@ import * as THREE from 'three';
 import type { BodyCompileOptions } from '../body/compiler';
 import { createDollArmModules, DOLL_HIDDEN_ARM_REGION_IDS, makeDollSkirtGeometry } from '../body/doll';
 import { createHairRuntime } from '../hair/runtime';
-import { createMidnightDuchessLayeredBobRecipe, type HairRecipe } from '../hair/recipe';
+import {
+  createMidnightDuchessLayeredBobRecipe,
+  isUntouchedMidnightDuchessBaseRecipe,
+  type HairRecipe,
+} from '../hair/recipe';
 import { resetRigToRest } from '../motion/proceduralMotion';
 import { WEAPON_PRESETS } from '../parts/proceduralWeapons';
 import { applyProportions, computeBoneRestWorldPositions, type CanonicalRig } from '../rig/canonicalRig';
@@ -47,11 +51,6 @@ const CLOTH_OVERLAY_IDS = new Set([
   'duchess_waist_ribbon',
 ]);
 
-const DUCHESS_BASE_HAIR_IDS = new Set([
-  'midnight_duchess_bob_v1',
-  'midnight_duchess_hair_v1',
-]);
-
 const DUCHESS_ALL_HAIR_IDS = new Set([
   'midnight_duchess_bob_v1',
   'midnight_duchess_hair_v1',
@@ -85,7 +84,22 @@ export function assembleProceduralCharacter(
   rig.rootGroup.updateMatrixWorld(true);
   rig.skeleton.calculateInverses();
 
-  const rawBatch = compileProceduralBody(project.proceduralBody, project.proportions, bodyOptions);
+  const resolvedBodyOptions: BodyCompileOptions | undefined = project.material.referenceLighting
+    ? {
+        continuousKnees: 'both',
+        continuousElbows: 'both',
+        sculptedFeet: true,
+        ...bodyOptions,
+      }
+    : bodyOptions;
+  const resolvedFaceOptions: ProceduralFaceOptions | undefined = project.material.referenceLighting
+    ? { animate: true, ...faceOptions }
+    : faceOptions;
+  const resolvedHairInput: ProceduralHairOptions | undefined = project.material.referenceLighting
+    ? { useLayeredDuchessBob: true, shading: RECOMMENDED_HAIR_SHADING, ...hairOptions }
+    : hairOptions;
+
+  const rawBatch = compileProceduralBody(project.proceduralBody, project.proportions, resolvedBodyOptions);
   const hasDollArms = Boolean(project.proceduralBody.guideRecipe?.dollArms);
   const isDollOrSpecter =
     hasDollArms ||
@@ -192,7 +206,8 @@ export function assembleProceduralCharacter(
     return mesh;
   });
 
-  const face = createProceduralFace(batch, project, faceOptions);
+  const face = createProceduralFace(batch, project, resolvedFaceOptions);
+  if (silhouetteMode) face.group.visible = false;
   rig.bones.head.add(face.group);
   const { proceduralBody } = project;
   const headScale = getProceduralHeadScale(proceduralBody, project.proportions);
@@ -200,9 +215,9 @@ export function assembleProceduralCharacter(
   const authoredRecipe = proceduralBody.hairRecipe;
   const isDuchessHair = Boolean(authoredRecipe && DUCHESS_ALL_HAIR_IDS.has(authoredRecipe.id));
   const shouldSubstituteLayered = Boolean(
-    hairOptions?.useLayeredDuchessBob &&
+    resolvedHairInput?.useLayeredDuchessBob &&
     authoredRecipe &&
-    DUCHESS_BASE_HAIR_IDS.has(authoredRecipe.id),
+    isUntouchedMidnightDuchessBaseRecipe(authoredRecipe),
   );
   const resolvedHairRecipe: HairRecipe | undefined = authoredRecipe
     ? shouldSubstituteLayered
@@ -210,9 +225,11 @@ export function assembleProceduralCharacter(
       : authoredRecipe
     : undefined;
   const resolvedHairOptions =
-    !isDollOrSpecter && isDuchessHair && hairOptions?.shading
-      ? { shading: hairOptions.shading }
+    !isDollOrSpecter && isDuchessHair && resolvedHairInput?.shading
+      ? { shading: resolvedHairInput.shading }
       : undefined;
+  // Do not pass headWidth into compileHairRecipe here: authoredHair.group.scale already
+  // applies scalpFrame.scale, preventing double-scaling of skull width.
   const authoredHair = scalpFrame && resolvedHairRecipe
     ? createHairRuntime(
         resolvedHairRecipe,
@@ -228,7 +245,12 @@ export function assembleProceduralCharacter(
       authoredHair.group.position.copy(scalpFrame.center).sub(headRest);
       authoredHair.group.scale.copy(scalpFrame.scale);
       authoredHair.group.traverse((c) => {
-        if (c instanceof THREE.Mesh && c.material instanceof THREE.ShaderMaterial) {
+        if (!(c instanceof THREE.Mesh)) return;
+        if (silhouetteMode) {
+          c.material = bundle.silhouette;
+          return;
+        }
+        if (c.material instanceof THREE.ShaderMaterial) {
           const hMat = c.material;
           const syncHairLighting = () => {
             syncCustomShaderFromBundle(hMat, bundle.primary);
@@ -242,6 +264,9 @@ export function assembleProceduralCharacter(
     }
   const headForward = new THREE.Vector3();
   const headRotation = new THREE.Quaternion();
+  const headWorldPos = new THREE.Vector3();
+  const previousHeadPos = new THREE.Vector3();
+  let hasPreviousHeadPos = false;
   let previousYaw: number | undefined;
   const twinTails = proceduralBody.hair === 'twin-tails' ? createTwinTails(rig, headScale, {
     length: proceduralBody.hairLength,
@@ -277,7 +302,7 @@ export function assembleProceduralCharacter(
     applyStylizedMaterialToObject(skirt, 'pelvis', bundle, project.material, silhouetteMode);
     meshes.push(skirt);
   }
-  const wardrobeParts = compileWardrobeLayers(proceduralBody.wardrobe, proceduralBody, project.proportions, bodyOptions);
+  const wardrobeParts = compileWardrobeLayers(proceduralBody.wardrobe, proceduralBody, project.proportions, resolvedBodyOptions);
   for (const wPart of wardrobeParts) {
     const wMesh = new THREE.SkinnedMesh(wPart.geometry);
     wMesh.name = `wardrobe_${wPart.pieceId}`;
@@ -318,12 +343,33 @@ export function assembleProceduralCharacter(
   if (equipment && !dollArmModules) {
     const mesh = new THREE.Mesh(equipment.createGeometry(), bundle.accent);
     mesh.name = 'procedural_weapon';
-    applyStylizedMaterialToObject(mesh, 'weapon', bundle, project.material, silhouetteMode);
+    if (!silhouetteMode && project.material.referenceLighting && equipment.id === 'weapon/pistol') {
+      const pistolMat = createBodyMotifShader(
+        { kind: 'solid', valueA: '#26282e', valueB: '#3a3d46', scale: 1, surfaceClass: 'accent' },
+        project.material,
+      );
+      const syncPistol = () => {
+        syncCustomShaderFromBundle(pistolMat, bundle.primary);
+      };
+      syncPistol();
+      pistolMat.userData.syncLighting = syncPistol;
+      customMaterials.push(pistolMat);
+      mesh.material = pistolMat;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+    } else {
+      applyStylizedMaterialToObject(mesh, 'weapon', bundle, project.material, silhouetteMode);
+    }
     rig.sockets['weapon.R'].add(mesh);
     meshes.push(mesh);
   }
   return {
     face,
+    syncLighting() {
+      for (const mat of customMaterials) {
+        if (typeof mat.userData.syncLighting === 'function') mat.userData.syncLighting();
+      }
+    },
     update(dt: number) {
       face.update?.(dt);
       attachments.update(dt);
@@ -336,6 +382,13 @@ export function assembleProceduralCharacter(
         }
       }
       if (authoredHair && Number.isFinite(dt) && dt > 0) {
+        rig.bones.head.getWorldPosition(headWorldPos);
+        if (hasPreviousHeadPos && headWorldPos.distanceToSquared(previousHeadPos) > 1.0) {
+          authoredHair.reset();
+          previousYaw = undefined;
+        }
+        previousHeadPos.copy(headWorldPos);
+        hasPreviousHeadPos = true;
         rig.bones.head.getWorldQuaternion(headRotation);
         headForward.set(0, 0, 1).applyQuaternion(headRotation);
         const yaw = Math.atan2(headForward.x, headForward.z);

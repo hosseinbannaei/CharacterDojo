@@ -35,6 +35,15 @@ export {
   createMidnightDuchessProject,
 } from './midnightDuchessProject';
 export type { CreateMidnightDuchessOptions } from './midnightDuchessProject';
+export {
+  createLowPolyMidnightDuchessBodyRecipe,
+  createLowPolyMidnightDuchessWardrobe,
+  createLowPolyMidnightDuchessProject,
+  createGothicGunwomanBodyRecipe,
+  createGothicGunwomanWardrobe,
+  createGothicGunwomanProject,
+} from './lowPolyProjects';
+export type { CreateLowPolyPresetOptions } from './lowPolyProjects';
 
 export const RECOMMENDED_BODY_OPTIONS: BodyCompileOptions = {
   continuousKnees: 'both',
@@ -88,6 +97,10 @@ export function createProceduralActor(
     },
     restartMotion() {
       elapsed = 0;
+    },
+    setLighting(mode: ViewportLightingMode) {
+      bundle.update(project.material, mode);
+      actor.syncLighting();
     },
     dispose() {
       rig.rootGroup.removeFromParent();

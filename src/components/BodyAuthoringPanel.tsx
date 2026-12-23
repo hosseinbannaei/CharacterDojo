@@ -17,6 +17,10 @@ import {
 import type { DollArmSideConfig } from '../engine/body/recipe';
 import { createDollProject, createFloatingDollProject } from '../engine/procedural/dollProject';
 import { createMidnightDuchessProject } from '../engine/procedural/midnightDuchessProject';
+import {
+  createGothicGunwomanProject,
+  createLowPolyMidnightDuchessProject,
+} from '../engine/procedural/lowPolyProjects';
 import type { ProportionsConfig } from '../engine/schema/characterSchema';
 import { MATERIAL_PRESETS } from '../engine/shaders/noirToonMaterial';
 import { useCharacterStore } from '../store/useCharacterStore';
@@ -206,6 +210,30 @@ export function BodyAuthoringPanel() {
           className="rounded border border-rose-500/70 bg-rose-950/50 px-2.5 py-1 font-semibold text-rose-200 hover:bg-rose-900/60"
         >
           Midnight Duchess
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            loadProject(createLowPolyMidnightDuchessProject({ id: project.id }));
+            setCameraPreset('front');
+            setStatusMessage('Loaded Midnight Duchess (Low-poly) with target bob hair and garment rings.');
+            setIsError(false);
+          }}
+          className="rounded border border-rose-400/70 bg-rose-950/40 px-2.5 py-1 font-semibold text-rose-100 hover:bg-rose-900/50"
+        >
+          Midnight Duchess (Low-poly)
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            loadProject(createGothicGunwomanProject({ id: project.id }));
+            setCameraPreset('front');
+            setStatusMessage('Loaded Gothic Gunwoman with bun hair, puff sleeves, and garment rings.');
+            setIsError(false);
+          }}
+          className="rounded border border-red-500/70 bg-red-950/50 px-2.5 py-1 font-semibold text-red-200 hover:bg-red-900/60"
+        >
+          Gothic Gunwoman
         </button>
         <button
           type="button"
