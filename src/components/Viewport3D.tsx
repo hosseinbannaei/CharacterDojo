@@ -27,6 +27,13 @@ import { createFaceMaskController, type FaceMaskController } from '../engine/fac
 import { WEAPON_PRESETS } from '../engine/parts/proceduralWeapons';
 import { assembleProceduralCharacter, RECOMMENDED_HAIR_SHADING } from '../engine/procedural/assemble';
 import { getCachedAnatomyPack, loadAnatomyPack } from '../engine/anatomy/anatomyData';
+import { getCachedAnatomyLodPack, loadAnatomyLodPack } from '../engine/anatomy/anatomyLod';
+import {
+  getCachedBlenderHeadPack,
+  getCachedShibuHairTemplate,
+  loadBlenderHeadPack,
+  loadShibuHairTemplate,
+} from '../engine/head/blenderHeadRuntime';
 import { RECOMMENDED_BODY_OPTIONS } from '../engine/procedural/runtime';
 import { setProceduralCoverage } from '../engine/procedural/transition';
 import { getCoveredSlotOwners, useCharacterStore, type CameraPreset, type PartEntry } from '../store/useCharacterStore';
@@ -464,8 +471,19 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
 
     const syncParts = async () => {
       if (project.buildMode === 'procedural') {
-        if (project.anatomy?.enabled && !getCachedAnatomyPack()) {
-          await loadAnatomyPack();
+        if (
+          project.anatomy?.enabled &&
+          (!getCachedAnatomyPack() ||
+            !getCachedAnatomyLodPack() ||
+            !getCachedBlenderHeadPack() ||
+            !getCachedShibuHairTemplate())
+        ) {
+          await Promise.all([
+            loadAnatomyPack(),
+            loadAnatomyLodPack(),
+            loadBlenderHeadPack(),
+            loadShibuHairTemplate(),
+          ]);
         }
         proceduralRef.current?.dispose();
         proceduralRef.current = null;

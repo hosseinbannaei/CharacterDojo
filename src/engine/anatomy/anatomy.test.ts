@@ -52,8 +52,13 @@ describe('CC0 MPFB2 hybrid anatomy runtime', () => {
     }
 
     const ev1 = evaluateAnatomy(pack, cfg, 1);
+    const triCount0 = ev0.bodyGeometry.index!.count / 3;
     const triCount1 = ev1.bodyGeometry.index!.count / 3;
-    expect(triCount1).toBe(13378 * 4 * 2); // 53,512 smooth quads = 107,024 tris
+    // Body + neck only (MPFB2 head stripped along the 50-vertex neck loop); CC1 quadruples triangles
+    expect(triCount0).toBeGreaterThan(15000);
+    expect(triCount0).toBeLessThan(13378 * 2);
+    expect(triCount1).toBeGreaterThan(triCount0 * 3.8);
+    expect(triCount1).toBeLessThan(13378 * 4 * 2);
     const skinW = ev1.bodyGeometry.attributes.skinWeight.array as Float32Array;
     for (let i = 0; i < Math.min(2000, ev1.bodyGeometry.attributes.position.count); i++) {
       const sum = skinW[i * 4] + skinW[i * 4 + 1] + skinW[i * 4 + 2] + skinW[i * 4 + 3];

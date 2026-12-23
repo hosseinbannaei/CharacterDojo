@@ -60,8 +60,9 @@ function bodysuitCoverage(
 function createVesperBodysuitMaterial(
   outfit: AnatomyOutfit,
   landmarks: EvaluatedAnatomy['landmarks'],
+  noirMood = 0.88,
 ): THREE.ShaderMaterial {
-  const mat = createVesperLacquerMaterial(outfit, false);
+  const mat = createVesperLacquerMaterial(outfit, false, noirMood);
   mat.uniforms.uCutoutScale = { value: outfit.cutoutScale };
   mat.uniforms.uCrotchY = { value: landmarks.crotchY };
   mat.uniforms.uKneeY = { value: landmarks.kneeY };
@@ -96,6 +97,7 @@ function createVesperBodysuitMaterial(
     uniform vec3 uRimLightColor;
     uniform float uRoughness;
     uniform float uClearcoat;
+    uniform float uNoirMood;
     uniform vec3 uKeyDir;
     uniform vec3 uKeyColor;
     uniform vec3 uFillDir;
@@ -175,43 +177,44 @@ function createVesperBodysuitMaterial(
       float ndl = dot(N, L);
       float ndl2 = dot(N, L2);
       float ndv = max(dot(N, V), 0.0);
-      float wrap = smoothstep(-0.42, 0.92, ndl);
-      float wrap2 = smoothstep(-0.38, 0.88, ndl2);
+      float wrap = smoothstep(-0.36, 0.88, ndl);
+      float wrap2 = smoothstep(-0.38, 0.86, ndl2);
 
-      vec3 deepCore = uBaseColor * vec3(0.42, 0.20, 0.30);
-      vec3 litGarnet = mix(uBaseColor, uRidgeColor, 0.20 * wrap + 0.55 * cutoutRim) * (0.48 + 1.15 * wrap);
-      vec3 base = mix(deepCore, litGarnet, wrap);
-      base += uRidgeColor * wrap2 * 0.20;
+      // Wet dark-oxblood noir base -> vivid crimson edge bevels & cutout rims
+      vec3 deepCore = mix(uBaseColor * vec3(0.36, 0.16, 0.26), vec3(0.032, 0.010, 0.028), uNoirMood * 0.76);
+      vec3 litGarnet = mix(uBaseColor, uRidgeColor, 0.16 * wrap + 0.62 * cutoutRim) * (0.42 + 1.08 * wrap);
+      vec3 base = mix(deepCore, litGarnet, mix(wrap, smoothstep(-0.10, 0.42, ndl), 0.35 * uNoirMood));
+      base += uRidgeColor * wrap2 * 0.16;
 
-      // Subtle glossy organic sheen contour
       float flowMod = 0.90 + 0.10 * sin(vRestPos.y * 28.0 + vRestPos.x * 16.0);
       base *= flowMod;
 
-      float fresnel = pow(1.0 - ndv, 2.8);
-      float sharpFresnel = pow(1.0 - ndv, 5.2);
-      vec3 crimsonEdge = uRimGlintColor * (fresnel * 0.44 + sharpFresnel * 0.62 + cutoutRim * 0.45);
+      float fresnel = pow(1.0 - ndv, mix(2.8, 2.4, uNoirMood));
+      float sharpFresnel = pow(1.0 - ndv, 5.4);
+      vec3 crimsonEdge = uRimGlintColor * (fresnel * 0.34 + sharpFresnel * 0.76 + cutoutRim * 0.65);
 
-      float roughPow = mix(180.0, 14.0, uRoughness * uRoughness);
+      float roughPow = mix(200.0, 16.0, uRoughness * uRoughness);
       float specMain = pow(max(dot(N, H), 0.0), roughPow);
-      float specCoat = pow(max(dot(N, H), 0.0), 120.0) * uClearcoat;
-      float specFill = pow(max(dot(N, H2), 0.0), 38.0) * uClearcoat;
+      float specCoat = pow(max(dot(N, H), 0.0), 130.0) * uClearcoat;
+      float specFill = pow(max(dot(N, H2), 0.0), 40.0) * uClearcoat;
 
       float neonSky = smoothstep(0.08, 0.68, R.y) * smoothstep(-0.2, 0.65, -R.z * 0.5 + abs(R.x) * 0.6);
-      float neonStripL = smoothstep(0.80, 0.96, dot(R, normalize(vec3(-0.78, 0.38, 0.50))));
-      float neonStripR = smoothstep(0.82, 0.96, dot(R, normalize(vec3(0.75, 0.42, 0.52))));
-      vec3 envRefl = (uRimLightColor * neonSky * 0.24
-        + vec3(0.72, 0.90, 1.0) * neonStripL * 0.48
-        + vec3(1.0, 0.86, 0.88) * neonStripR * 0.32) * (0.28 + 0.72 * fresnel) * uClearcoat;
+      float neonStripL = smoothstep(0.78, 0.95, dot(R, normalize(vec3(-0.78, 0.38, 0.50))));
+      float neonStripR = smoothstep(0.80, 0.96, dot(R, normalize(vec3(0.75, 0.42, 0.52))));
+      vec3 envRefl = (uRimLightColor * neonSky * 0.28
+        + vec3(0.55, 0.88, 1.0) * neonStripL * 0.74
+        + vec3(1.0, 0.72, 0.80) * neonStripR * 0.34) * (0.28 + 0.72 * fresnel) * uClearcoat;
 
       vec3 specular = (uKeyColor * specMain * 0.48
-        + vec3(0.95, 0.96, 1.0) * specCoat * 0.95
-        + uRimLightColor * specFill * 0.44) * (0.35 + 0.65 * smoothstep(-0.25, 0.5, ndl));
+        + vec3(0.95, 0.97, 1.0) * specCoat * 1.15
+        + uRimLightColor * specFill * 0.52) * (0.32 + 0.68 * smoothstep(-0.22, 0.48, ndl));
 
-      float rimBack = smoothstep(-0.15, 0.82, dot(N, normalize(uRimDir)) * 0.78 + 0.32);
-      vec3 coolRim = uRimLightColor * pow(1.0 - ndv, 3.2) * rimBack * 0.52;
+      float rimBack = smoothstep(-0.15, 0.82, dot(N, normalize(uRimDir)) * 0.80 + 0.34);
+      vec3 coolRim = uRimLightColor * pow(1.0 - ndv, mix(3.2, 2.5, uNoirMood)) * rimBack * mix(0.50, 0.94, uNoirMood);
 
-      vec3 finalColor = base + crimsonEdge * 0.62 + specular + envRefl + coolRim;
-      finalColor = finalColor / (finalColor + vec3(0.55)) * 1.46;
+      float microEdge = smoothstep(0.20, 0.04, ndv) * uNoirMood * 0.30;
+      vec3 finalColor = mix(base + crimsonEdge * 0.68 + specular + envRefl + coolRim, vec3(0.015, 0.012, 0.03), microEdge);
+      finalColor = finalColor / (finalColor + vec3(0.58)) * 1.50;
       gl_FragColor = vec4(finalColor, 1.0);
     }
   `;
@@ -822,13 +825,15 @@ export function buildVesperOutfit(
   pack: AnatomyPack,
   anatomy: EvaluatedAnatomy,
   outfit: AnatomyOutfit,
+  noirMood = 0.88,
+  detailLevel = 0.5,
 ): VesperOutfitRuntime {
   const group = new THREE.Group();
   group.name = 'vesper_outfit';
 
-  const baseMat = createVesperLacquerMaterial(outfit, false);
-  const bodysuitMat = createVesperBodysuitMaterial(outfit, anatomy.landmarks);
-  const ridgeMat = createVesperLacquerMaterial(outfit, true);
+  const baseMat = createVesperLacquerMaterial(outfit, false, noirMood);
+  const bodysuitMat = createVesperBodysuitMaterial(outfit, anatomy.landmarks, noirMood);
+  const ridgeMat = createVesperLacquerMaterial(outfit, true, noirMood);
   const vfx = buildBloodEnergyVfx();
   vfx.setVisible(outfit.enabled && outfit.showBloodVfx);
 
@@ -848,12 +853,23 @@ export function buildVesperOutfit(
 
   // 1. Strapless sweetheart bodysuit & full-leg catsuit + full-boot foot coverage
   // Extra thickness below ankle keeps bare toes 100% hidden inside glossy stiletto boots!
+  const lodClearance = detailLevel < 0.16 ? 0.0085 : detailLevel < 0.38 ? 0.0052 : 0.0030;
   const suitGeo = extractOffsetBodyShell(
     pack,
     anatomy,
     (x, y, z) => bodysuitCoverage(x, y, z, anatomy.landmarks, outfit) > 0,
-    0.0028,
-    (_x, y) => (y < anatomy.landmarks.ankleY + 0.03 ? 0.0068 : 0.0028),
+    lodClearance,
+    (x, y, z) => {
+      if (y < anatomy.landmarks.ankleY + 0.03) return 0.0072;
+      if (detailLevel < 0.16 && Math.abs(y - anatomy.landmarks.crotchY) < 0.08) return 0.0125;
+      // Extra smooth bust/front-chest clearance so nipples never push through the bodysuit at any LOD!
+      if (z > 0.03 && Math.abs(x) < 0.17 && Math.abs(y - anatomy.landmarks.bustY) < 0.095) {
+        const bx = Math.exp(-Math.pow((Math.abs(x) - 0.078) / 0.062, 2));
+        const by = Math.exp(-Math.pow((y - anatomy.landmarks.bustY) / 0.068, 2));
+        return lodClearance + 0.0075 * bx * by;
+      }
+      return lodClearance;
+    },
   );
   const suitMesh = new THREE.SkinnedMesh(suitGeo, bodysuitMat);
   suitMesh.name = 'vesper_bodysuit';
@@ -867,7 +883,7 @@ export function buildVesperOutfit(
   // 2. Separated glossy opera gloves (full 5-finger articulated!)
   if (outfit.gloveLength > 0.05) {
     const gloveCuffX = THREE.MathUtils.lerp(0.45, 0.23, outfit.gloveLength);
-    const gloveMat = createVesperLacquerMaterial(outfit, false);
+    const gloveMat = createVesperLacquerMaterial(outfit, false, noirMood);
     allMats.push(gloveMat);
     gloveMat.uniforms.uGloveCuffX = { value: gloveCuffX };
     gloveMat.vertexShader = gloveMat.vertexShader.replace(

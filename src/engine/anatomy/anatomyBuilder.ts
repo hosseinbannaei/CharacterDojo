@@ -1,6 +1,12 @@
 import * as THREE from 'three';
 import type { AnatomyPack } from './anatomyData';
 import type { AnatomyConfig, AnatomyElongation } from './anatomySchema';
+import {
+  buildLodBodyGeometry,
+  getCachedAnatomyLodPack,
+  resolveDetailTier,
+  type AnatomyLodPack,
+} from './anatomyLod';
 
 export interface AnatomyLandmarks {
   height: number;
@@ -64,7 +70,10 @@ export interface EvaluatedAnatomy {
   /** Live morph deltas for real-time facial expressions (blink, slit, smirk, brow) */
   expressionDeltas: Map<string, Float32Array>;
   subdivLevel: 0 | 1;
+  detailTierLabel: string;
+  bodyTriCount: number;
 }
+
 
 function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0 || 1e-6)));
@@ -646,6 +655,7 @@ export function buildCatmullClarkLevel1(
   return geo;
 }
 
+
 /**
  * Evaluate the complete CC0 MPFB2 deformable anatomy + morphs + elongation + optional CC1 subdivision.
  */
@@ -653,8 +663,15 @@ export function evaluateAnatomy(
   pack: AnatomyPack,
   config: AnatomyConfig,
   overrideSubdiv?: 0 | 1,
+  lodPack?: AnatomyLodPack | null,
 ): EvaluatedAnatomy {
-  const subdivLevel: 0 | 1 = overrideSubdiv ?? config.subdivisionLevel;
+  const activeLodPack = lodPack ?? getCachedAnatomyLodPack();
+  const tier = overrideSubdiv === 1
+    ? resolveDetailTier(1.0)
+    : overrideSubdiv === 0
+      ? resolveDetailTier(0.75)
+      : resolveDetailTier(config.detailLevel ?? (config.subdivisionLevel === 1 ? 1.0 : 0.75));
+  const subdivLevel: 0 | 1 = tier.kind === 'cc1' ? 1 : 0;
   const bodyPos = new Float32Array(pack.bodyPositions);
   const extraPos = new Float32Array(pack.extraVertCount * 3);
 
@@ -878,6 +895,8 @@ export function evaluateAnatomy(
   const biFootR = pack.boneIndexByName.get('foot_r') ?? 0;
   const biBallR = pack.boneIndexByName.get('ball_r') ?? 0;
 
+  // Face smoothing disabled per request — separate head system will replace the MPFB2 head above the neck.
+
   // Render-vertex arrays (level 0)
   const bodyRenderPositions = new Float32Array(pack.bodyRenderVertCount * 3);
   const bodyRenderNormals = new Float32Array(pack.bodyRenderVertCount * 3);
@@ -891,9 +910,26 @@ export function evaluateAnatomy(
     bodyRenderNormals[i * 3 + 2] = bodyNormals[pv * 3 + 2];
   }
 
-  // Build final body BufferGeometry (CC level 1 or level 0)
+  // Build final body BufferGeometry using the selected detail tier (LOD / Base / CC1)
   let bodyGeometry: THREE.BufferGeometry;
-  if (subdivLevel === 1) {
+  let detailTierLabel = tier.label;
+  let bodyTriCount = tier.approxTris;
+
+  if (tier.kind === 'lod' && activeLodPack && activeLodPack.levels[tier.lodIndex]) {
+    const lod = activeLodPack.levels[tier.lodIndex];
+    // Subtle auto-faceting only at lower detail levels (user slider adds/reduces on top)
+    const autoFacet = tier.lodIndex === 0 ? 0.55 : tier.lodIndex === 1 ? 0.25 : 0.0;
+    const faceting = Math.max(config.lowPolyFaceting ?? 0, autoFacet);
+    bodyGeometry = buildLodBodyGeometry(
+      lod,
+      bodyPos,
+      bodyNormals,
+      pack.bodyBoneIndices,
+      pack.bodyBoneWeights,
+      faceting,
+    );
+    bodyTriCount = lod.triCount;
+  } else if (subdivLevel === 1) {
     bodyGeometry = buildCatmullClarkLevel1(
       bodyPos,
       pack.bodyQuadsWeld,
@@ -904,7 +940,10 @@ export function evaluateAnatomy(
       pack.bodyBoneWeights,
       pack.bones.length,
     );
+    bodyTriCount = pack.bodyQuadCount * 8;
   } else {
+    detailTierLabel = 'Base MPFB2 (26.7k)';
+    bodyTriCount = pack.bodyQuadCount * 2;
     const skinIdx = new Uint16Array(pack.bodyRenderVertCount * 4);
     const skinW = new Float32Array(pack.bodyRenderVertCount * 4);
     for (let i = 0; i < pack.bodyRenderVertCount; i++) {
@@ -933,6 +972,79 @@ export function evaluateAnatomy(
     bodyGeometry.setIndex(new THREE.BufferAttribute(indices, 1));
     bodyGeometry.computeBoundingSphere();
   }
+
+  // Face hole cap disabled while head is stripped along the neck loop cut.
+
+/**
+ * Filter out every triangle touching the MPFB2 `head` bone (>50% head weight) directly
+ * from the active body BufferGeometry (works identically on indexed AND non-indexed LODs,
+ * Base MPFB2, and Smooth CC1!). Leaves the entire neck intact up to the exact 50-vertex
+ * anatomical loop cut connecting neck_01 (throat y=1.433, nape y=1.497) to the head!
+ */
+function stripHeadAlongNeckLoop(
+  geo: THREE.BufferGeometry,
+  headBoneIndex: number,
+): void {
+  const sIdxAttr = geo.getAttribute('skinIndex') as THREE.BufferAttribute;
+  const sWAttr = geo.getAttribute('skinWeight') as THREE.BufferAttribute;
+  if (!sIdxAttr || !sWAttr || headBoneIndex < 0) return;
+
+  const isHeadVert = (vi: number): boolean => {
+    let hw = 0;
+    for (let k = 0; k < 4; k++) {
+      if (sIdxAttr.getComponent(vi, k) === headBoneIndex) {
+        hw += sWAttr.getComponent(vi, k);
+      }
+    }
+    return hw > 0.5;
+  };
+
+  const idxAttr = geo.getIndex();
+  if (idxAttr) {
+    const arr = idxAttr.array;
+    const kept: number[] = [];
+    for (let t = 0; t < arr.length; t += 3) {
+      const a = arr[t], b = arr[t + 1], c = arr[t + 2];
+      // Keep only triangles completely below the exact neck->head boundary loop
+      if (!isHeadVert(a) && !isHeadVert(b) && !isHeadVert(c)) {
+        kept.push(a, b, c);
+      }
+    }
+    geo.setIndex(new THREE.BufferAttribute(new Uint32Array(kept), 1));
+    geo.computeBoundingSphere();
+    return;
+  }
+
+  // Non-indexed faceted LOD geometry
+  const posAttr = geo.getAttribute('position') as THREE.BufferAttribute;
+  const keptTris: number[] = [];
+  const triCount = posAttr.count / 3;
+  for (let t = 0; t < triCount; t++) {
+    const a = t * 3, b = a + 1, c = a + 2;
+    if (!isHeadVert(a) && !isHeadVert(b) && !isHeadVert(c)) {
+      keptTris.push(t);
+    }
+  }
+  const newVertCount = keptTris.length * 3;
+  for (const attrName of Object.keys(geo.attributes)) {
+    const attr = geo.getAttribute(attrName) as THREE.BufferAttribute;
+    const sz = attr.itemSize;
+    const src = attr.array as Float32Array | Uint16Array;
+    const out = src instanceof Uint16Array
+      ? new Uint16Array(newVertCount * sz)
+      : new Float32Array(newVertCount * sz);
+    for (let i = 0; i < keptTris.length; i++) {
+      const srcOff = keptTris[i] * 3 * sz;
+      const dstOff = i * 3 * sz;
+      for (let k = 0; k < 3 * sz; k++) out[dstOff + k] = src[srcOff + k];
+    }
+    geo.setAttribute(attrName, new THREE.BufferAttribute(out, sz));
+  }
+  geo.computeBoundingSphere();
+}
+
+  // Cut head cleanly along MPFB2's exact 50-vertex neck_01 -> head loop cut (leaves full neck intact!)
+  stripHeadAlongNeckLoop(bodyGeometry, biHead);
 
   // Build submesh geometries (teeth, tongue, lashes, eyes)
   const submeshGeometries = new Map<string, THREE.BufferGeometry>();
@@ -1054,5 +1166,7 @@ export function evaluateAnatomy(
     landmarks,
     expressionDeltas: new Map(),
     subdivLevel,
+    detailTierLabel,
+    bodyTriCount,
   };
 }

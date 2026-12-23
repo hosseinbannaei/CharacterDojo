@@ -4,6 +4,17 @@ This document records the licensing, origin, and reuse boundaries for all extern
 
 ## Incorporated Assets (CC0 1.0 Universal)
 
+### Blender Studio Human Base Meshes v1.4.1 (Heads)
+- **Source**: `human-base-meshes-bundle-v1.4.1/human_base_meshes_bundle.blend` (official Blender Studio demo bundle)
+- **License**: **CC0 1.0 Universal**
+- **What we extract**: `Head - Generic Topology` and `Head - Planar` (both 318 verts / 316 closed pure-quads) exported by `scripts/export_blender_heads.py` into `public/anatomy/blender_heads.json`, driven at runtime by `src/engine/head/blenderHeadRuntime.ts`.
+
+### VRoid Beta CC0 Hair Sample (`Darkness_Shibu`)
+- **Source**: `madjin/vrm-samples` — `vroid/beta/Darkness_Shibu.vrm` (`Hair001.baked`), explicitly declaring `"licenseName": "CC0"` in embedded VRM JSON metadata
+- **License**: **CC0 1.0 Universal**
+- **What we extract**: Hair mesh + alpha texture exported by `scripts/export_blender_heads.py` into `public/anatomy/darkness_shibu_hair.glb` (normalized to face height `1.0`, rotated `+Z` forward).
+- **Boundary**: Non-CC0 VRoid *stable* models (`AvatarSample_A/B/C`, `fem_vroid`, `masc_vroid`), `Seed-san`, `cryptovoxels`, and `meebit_09842` are explicitly excluded.
+
 ### MPFB2 / MakeHuman Base Mesh, Targets, Rig & Weights
 - **Source**: Local `DojoReferences/mpfb2/src/mpfb/data/` (MakeHuman / MPFB2 asset package)
 - **License**: **CC0 1.0 Universal** (`DojoReferences/mpfb2/LICENSE.ASSETS.md`, section C of `LICENSE.md`)
@@ -42,4 +53,5 @@ This document records the licensing, origin, and reuse boundaries for all extern
 
 - **Humanoit private/character packages** (`Petite`, `Sora 05`, `Lexi`, `Shadow Blonde`, `After Hours`, etc.): **Excluded** — separate publisher/content terms. Zero assets copied.
 - **HairNet Blender addon** (`DojoReferences/HairNet/`): **Excluded** — GPL-licensed Blender addon. Studied conceptually only; zero code copied.
+- **`riel-gab/hairmesh` Blender 5.1+ addon** (`https://github.com/riel-gab/hairmesh`): **External offline authoring tool only** — GPL-3.0-or-later port of *Stylized HairMesh Creator* by catarackta. Zero Python code copied; only user-authored baked `.glb` meshes may be exported into `public/anatomy/`.
 - **MPFB2 skin JPG textures** (`textures/*.jpg`): **Excluded** — CharacterDojo generates procedural skin, lip, lash, brow, eye, and lacquer shading dynamically in GLSL for full customization and minimal bundle size.

@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import type { AnatomyConfig } from '../engine/anatomy/anatomySchema';
+import { resolveDetailTier } from '../engine/anatomy/anatomyLod';
 import { useCharacterStore } from '../store/useCharacterStore';
 
 interface SectionProps {
@@ -155,8 +156,8 @@ export function AnatomyCustomizerPanel() {
         <p className="text-[10px] text-zinc-500">Reference-driven anatomy, groom &amp; lacquer controls</p>
       </div>
 
-      {/* 1. Pose & Subdivision */}
-      <Section title="Pose & Subdivision" defaultOpen>
+      {/* 1. Pose & Detail */}
+      <Section title="Pose & Detail" defaultOpen>
         <div className="space-y-1.5">
           <span className="block text-[10px] uppercase tracking-wider text-zinc-500">Pose</span>
           <div className="grid grid-cols-3 gap-1">
@@ -180,33 +181,76 @@ export function AnatomyCustomizerPanel() {
           </div>
         </div>
 
+        <div className="space-y-1">
+          <SliderRow
+            label="Detail / LOD Level"
+            value={anatomy.detailLevel}
+            min={0}
+            max={1}
+            step={0.01}
+            onChange={(detailLevel) => updateAnatomy({ ...anatomy, detailLevel })}
+          />
+          <div className="text-[10px] font-mono text-zinc-500">
+            {resolveDetailTier(anatomy.detailLevel).label}
+          </div>
+        </div>
+
+        <SliderRow
+          label="Low-Poly Faceting"
+          value={anatomy.lowPolyFaceting}
+          min={0}
+          max={1}
+          step={0.02}
+          onChange={(lowPolyFaceting) => updateAnatomy({ ...anatomy, lowPolyFaceting })}
+        />
+
+        <SliderRow
+          label="Noir Mood"
+          value={anatomy.noirMood}
+          min={0}
+          max={1}
+          step={0.02}
+          onChange={(noirMood) => updateAnatomy({ ...anatomy, noirMood })}
+        />
+
         <div className="space-y-1.5">
-          <span className="block text-[10px] uppercase tracking-wider text-zinc-500">Subdivision</span>
+          <span className="block text-[10px] uppercase tracking-wider text-zinc-500">Face Style</span>
           <div className="grid grid-cols-2 gap-1">
             <button
               type="button"
-              onClick={() => updateAnatomy({ ...anatomy, subdivisionLevel: 0 })}
+              onClick={() => updateAnatomy({ ...anatomy, faceStyle: 'doll_2d' })}
               className={`rounded border px-2 py-1 text-[10px] font-medium transition-colors ${
-                anatomy.subdivisionLevel === 0
+                anatomy.faceStyle === 'doll_2d'
                   ? 'border-rose-500/80 bg-rose-500/20 text-rose-200'
                   : 'border-zinc-700 bg-zinc-900 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200'
               }`}
             >
-              LOD0 (0)
+              2D Doll
             </button>
             <button
               type="button"
-              onClick={() => updateAnatomy({ ...anatomy, subdivisionLevel: 1 })}
+              onClick={() => updateAnatomy({ ...anatomy, faceStyle: 'sculpted_3d' })}
               className={`rounded border px-2 py-1 text-[10px] font-medium transition-colors ${
-                anatomy.subdivisionLevel === 1
+                anatomy.faceStyle === 'sculpted_3d'
                   ? 'border-rose-500/80 bg-rose-500/20 text-rose-200'
                   : 'border-zinc-700 bg-zinc-900 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200'
               }`}
             >
-              Smooth CC1 (1)
+              3D Sculpted
             </button>
           </div>
         </div>
+
+        {anatomy.faceStyle === 'doll_2d' && (
+          <SliderRow
+            label="Doll Smoothness"
+            value={anatomy.dollSmoothness}
+            min={0}
+            max={1}
+            step={0.02}
+            onChange={(dollSmoothness) => updateAnatomy({ ...anatomy, dollSmoothness })}
+          />
+        )}
 
         <ToggleRow
           label="Blood VFX"
@@ -349,8 +393,16 @@ export function AnatomyCustomizerPanel() {
           label="Volume"
           value={anatomy.hair.volume}
           min={0.65}
-          max={1.5}
+          max={1.8}
           onChange={(volume) => updateHair({ volume })}
+        />
+        <SliderRow
+          label="Wave Bands"
+          value={anatomy.hair.waveBands}
+          min={0}
+          max={1}
+          step={0.02}
+          onChange={(waveBands) => updateHair({ waveBands })}
         />
         <SliderRow
           label="Curl Strength"

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { AnatomyLandmarks } from './anatomyBuilder';
 import type { AnatomyHair, AnatomyOutfit, AnatomySkin } from './anatomySchema';
+import { buildDollFaceTextures } from './dollFaceTexture';
 
 /**
  * Generates a cinematic procedural studio environment map matching the rainy
@@ -78,15 +79,22 @@ export function createVesperEnvMap(renderer: THREE.WebGLRenderer): THREE.Texture
 }
 
 /**
- * Seam-free custom GLSL skin shader with wrapped diffuse, warm subsurface
- * scattering, cool cyan environmental rim light, and 3D-landmark-anchored
- * facial makeup (wine lips, winged eyeliner, smoky lid, blush, collarbone AO).
+ * Stylized Astral Chain-inspired noir skin shader with:
+ * - Crushed midnight-indigo shadows & razor-crisp cyan rim lighting
+ * - Contact AO (hair-on-forehead, chin-on-neck, collarbone/inner-thigh depth)
+ * - Optional razor-sharp 2D illustrated doll face projection (with glowing amber irises!)
+ * - Minimal selective dark contour micro-edge (no thick comic outline)
  */
 export function createVesperSkinMaterial(
   skin: AnatomySkin,
   landmarks: AnatomyLandmarks,
+  options?: { faceStyle?: 'doll_2d' | 'sculpted_3d'; noirMood?: number },
 ): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
+  const isDoll2D = (options?.faceStyle ?? 'doll_2d') === 'doll_2d';
+  const noirMood = options?.noirMood ?? 0.88;
+  const dollBundle = isDoll2D ? buildDollFaceTextures(skin) : null;
+
+  const mat = new THREE.ShaderMaterial({
     uniforms: {
       uBaseColor: { value: new THREE.Color(skin.baseColor) },
       uSubsurfaceColor: { value: new THREE.Color(skin.subsurfaceColor) },
@@ -100,19 +108,26 @@ export function createVesperSkinMaterial(
       uEyebrowColor: { value: new THREE.Color(skin.eyebrowColor) },
       uRoughness: { value: skin.roughness },
       uStylizedMix: { value: skin.stylizedMix },
+      uNoirMood: { value: noirMood },
+      uIsDoll2D: { value: isDoll2D ? 1.0 : 0.0 },
+      uDollFaceTex: { value: dollBundle ? dollBundle.colorMap : null },
+      uDollGlowTex: { value: dollBundle ? dollBundle.glowMap : null },
+      uEyeGlowIntensity: { value: skin.eyeGlowIntensity },
       uKeyDir: { value: new THREE.Vector3(0.42, 0.72, 0.68).normalize() },
       uKeyColor: { value: new THREE.Color('#fff1e4') },
-      uKeyIntensity: { value: 1.25 },
+      uKeyIntensity: { value: 1.22 },
       uFillDir: { value: new THREE.Vector3(-0.68, 0.32, 0.45).normalize() },
-      uFillColor: { value: new THREE.Color('#8ac4f5') },
-      uFillIntensity: { value: 0.48 },
-      uRimDir: { value: new THREE.Vector3(-0.45, 0.38, -0.82).normalize() },
+      uFillColor: { value: new THREE.Color('#56a8e8') },
+      uFillIntensity: { value: 0.36 },
+      uRimDir: { value: new THREE.Vector3(-0.48, 0.42, -0.78).normalize() },
       uClayMode: { value: 0.0 },
       uEyeL: { value: landmarks.eyeL.clone() },
       uEyeR: { value: landmarks.eyeR.clone() },
       uEyeRadius: { value: landmarks.eyeRadius },
       uMouthCenter: { value: landmarks.mouthCenter.clone() },
       uNoseTip: { value: landmarks.noseTip.clone() },
+      uChin: { value: landmarks.chin.clone() },
+      uHeadCenter: { value: landmarks.headCenter.clone() },
       uNeckBaseY: { value: landmarks.neckBaseY },
       uShoulderY: { value: landmarks.shoulderY },
       uBustY: { value: landmarks.bustY },
@@ -152,6 +167,11 @@ export function createVesperSkinMaterial(
       uniform vec3 uEyebrowColor;
       uniform float uRoughness;
       uniform float uStylizedMix;
+      uniform float uNoirMood;
+      uniform float uIsDoll2D;
+      uniform sampler2D uDollFaceTex;
+      uniform sampler2D uDollGlowTex;
+      uniform float uEyeGlowIntensity;
       uniform vec3 uKeyDir;
       uniform vec3 uKeyColor;
       uniform float uKeyIntensity;
@@ -165,6 +185,8 @@ export function createVesperSkinMaterial(
       uniform float uEyeRadius;
       uniform vec3 uMouthCenter;
       uniform vec3 uNoseTip;
+      uniform vec3 uChin;
+      uniform vec3 uHeadCenter;
       uniform float uNeckBaseY;
       uniform float uShoulderY;
       uniform float uBustY;
@@ -186,146 +208,149 @@ export function createVesperSkinMaterial(
         vec3 albedo = uBaseColor;
         float localRough = uRoughness;
         float extraSpec = 0.0;
+        vec3 faceGlow = vec3(0.0);
+        float aoFactor = 1.0;
 
         if (uClayMode < 0.5) {
           float pX = vRestPos.x;
           float pY = vRestPos.y;
           float pZ = vRestPos.z;
           float absX = abs(pX);
-
-          // 1. Subtle anatomical AO & skin tone warmth variation
-          float neckShadow = exp(-pow((pY - (uNeckBaseY + 0.025)) / 0.045, 2.0))
-            * smoothstep(0.08, 0.0, absX - 0.01) * smoothstep(-0.02, 0.06, pZ);
-          albedo *= 1.0 - 0.14 * neckShadow;
-
-          // Warm blush/rose tint on nose tip, cheeks, and shoulders/chest
-          float noseWarm = exp(-length((vRestPos - uNoseTip) / vec3(0.018, 0.016, 0.02)) * 1.4);
-          albedo = mix(albedo, uBlushColor * 1.05, 0.14 * noseWarm);
-
           float eyeY = (uEyeL.y + uEyeR.y) * 0.5;
-          float cheekL = exp(-length((vRestPos.xy - vec2(uEyeL.x + 0.016, eyeY - 0.028)) / vec2(0.026, 0.020)));
-          float cheekR = exp(-length((vRestPos.xy - vec2(uEyeR.x - 0.016, eyeY - 0.028)) / vec2(0.026, 0.020)));
-          float cheekFront = smoothstep(uEyeL.z - 0.03, uEyeL.z + 0.01, pZ);
-          albedo = mix(albedo, uBlushColor, 0.22 * (cheekL + cheekR) * cheekFront);
 
-          // Subtle glossy shoulder / collarbone skin sheen
+          // Contact AO: chin-on-neck drop shadow, forehead hair overhang, sternum & inner thigh depth
+          float neckShadow = exp(-pow((pY - (uNeckBaseY + 0.025)) / 0.048, 2.0))
+            * smoothstep(0.08, 0.0, absX - 0.01) * smoothstep(-0.02, 0.06, pZ);
+          float chinDropAO = exp(-pow((pY - (uChin.y - 0.018)) / 0.032, 2.0))
+            * exp(-pow(absX / 0.055, 2.0)) * smoothstep(-0.01, 0.05, pZ);
+          float hairForeheadAO = smoothstep(eyeY + 0.016, eyeY + 0.058, pY)
+            * smoothstep(uHeadCenter.z + 0.01, uHeadCenter.z + 0.065, pZ);
+          float thighShadow = smoothstep(0.08, 0.0, absX) * exp(-pow((pY - (uCrotchY - 0.12)) / 0.18, 2.0));
+          aoFactor *= (1.0 - 0.24 * neckShadow) * (1.0 - 0.36 * chinDropAO) * (1.0 - 0.32 * hairForeheadAO) * (1.0 - 0.24 * thighShadow);
+
+          // Glossy satin shoulders / collarbones in rainy noir lighting
           float shoulderGloss = exp(-pow((pY - (uShoulderY + 0.015)) / 0.06, 2.0)) * smoothstep(0.03, 0.18, absX);
-          localRough = mix(localRough, 0.28, 0.55 * shoulderGloss);
+          localRough = mix(localRough, 0.24, 0.62 * shoulderGloss);
 
-          // Subtle décolleté / sternum warmth
+          // Subtle sternum / décolleté warmth
           float chestV = exp(-pow((pY - (uBustY + 0.035)) / 0.08, 2.0)) * exp(-pow(absX / 0.065, 2.0)) * smoothstep(0.02, 0.10, pZ);
-          albedo = mix(albedo, uSubsurfaceColor * 1.15, 0.12 * chestV);
+          albedo = mix(albedo, uSubsurfaceColor * 1.10, 0.14 * chestV);
 
-          // Subtle inner-thigh warm shadow
-          float thighShadow = smoothstep(0.07, 0.0, absX) * exp(-pow((pY - (uCrotchY - 0.12)) / 0.18, 2.0));
-          albedo *= 1.0 - 0.16 * thighShadow;
+          if (uIsDoll2D > 0.5) {
+            // Mature anime-doll face proportions: tighter midface, centered eyes, zero edge wrap clipping!
+            float halfEyeSep = max(0.022, abs(uEyeL.x - uEyeR.x) * 0.5);
+            float faceHalfSpanX = halfEyeSep / 0.185;
+            float faceSpanY = max(0.072, (eyeY - uMouthCenter.y) / (0.745 - 0.42) * 0.80);
+            float targetEyeY = eyeY - 0.010;
+            float faceTopY = targetEyeY + faceSpanY * 0.42;
+            float faceBotY = faceTopY - faceSpanY;
 
-          // 2. Sculpted Wine-Red Lips (centered cleanly on 3D lip contour with soft rose-wine feather!)
-          float mX = pX - uMouthCenter.x;
-          float mY = pY - (uMouthCenter.y + 0.0085);
-          float mFront = smoothstep(uMouthCenter.z - 0.024, uMouthCenter.z - 0.006, pZ);
-          float lipHalfW = 0.0215;
-          float uNorm = abs(mX) / lipHalfW;
-          float bow = 0.0014 * exp(-pow((uNorm - 0.36) / 0.25, 2.0)) - 0.0009 * exp(-pow(uNorm / 0.14, 2.0));
-          float upperEdge = (0.0052 + bow) * pow(max(0.0, 1.0 - uNorm * uNorm), 0.62);
-          float lowerEdge = -0.0068 * pow(max(0.0, 1.0 - uNorm * uNorm), 0.56);
-          float lipMask = (1.0 - smoothstep(0.84, 1.04, uNorm))
-            * smoothstep(lowerEdge - 0.0022, lowerEdge + 0.0014, mY)
-            * (1.0 - smoothstep(upperEdge - 0.0016, upperEdge + 0.0020, mY))
-            * mFront;
-          float lipCrease = exp(-pow(mY / 0.0011, 2.0)) * (1.0 - smoothstep(0.70, 0.98, uNorm));
-          float lipShade = mix(1.0, 0.56, lipCrease) * (0.86 + 0.14 * smoothstep(lowerEdge, upperEdge, mY));
-          albedo = mix(albedo, uLipColor * lipShade, lipMask * 0.86);
-          localRough = mix(localRough, 0.18, lipMask * uLipGloss);
-          extraSpec += lipMask * uLipGloss * 0.38;
+            // Gentle angle wrap keeps BOTH eyes crisp, front-facing, and symmetrical across front & 3/4!
+            float relZ = pZ - uHeadCenter.z;
+            float yaw = atan(pX, max(0.025, relZ));
+            float projX = mix(pX, yaw * (uEyeL.z - uHeadCenter.z + 0.015), 0.35);
+            float u = 0.5 + projX / (2.0 * faceHalfSpanX);
+            float v = (pY - faceBotY) / (faceTopY - faceBotY);
 
-          // 3. Fierce Confident Arched Dark Eyebrows (low inner edge sloping sleekly up-outward!)
-          float browFront = smoothstep(uEyeL.z - 0.015, uEyeL.z + 0.010, pZ);
-          for (int side = -1; side <= 1; side += 2) {
-            vec3 ec = side > 0 ? uEyeL : uEyeR;
-            float bx = (pX - ec.x) * float(side) / uEyeRadius; // -1 inner .. +1.65 outer
-            if (bx > -1.05 && bx < 1.75) {
-              float t = clamp((bx + 0.90) / 2.45, 0.0, 1.0);
-              // Sleek confident upward tilt peaking around 65% outward -> fierce Vesper gaze!
-              float slope = mix(0.0, 0.0055, smoothstep(0.0, 0.68, t)) - max(0.0, t - 0.68) * 0.010;
-              float browY = ec.y + uEyeRadius * 0.96 + slope;
-              float browHalfH = mix(0.0036, 0.0008, pow(t, 1.25));
-              float dy = abs(pY - browY);
-              float bm = (1.0 - smoothstep(browHalfH * 0.45, browHalfH * 1.45, dy))
-                * smoothstep(-0.98, -0.62, bx)
-                * (1.0 - smoothstep(1.22, 1.66, bx))
-                * browFront;
-              albedo = mix(albedo, uEyebrowColor, bm * 0.94);
+            float frontMask = smoothstep(uHeadCenter.z + 0.016, uHeadCenter.z + 0.052, pZ);
+            if (frontMask > 0.01 && u > 0.02 && u < 0.98 && v > 0.02 && v < 0.98) {
+              vec4 faceSample = texture2D(uDollFaceTex, vec2(u, v));
+              float edgeFade = smoothstep(0.02, 0.08, u) * smoothstep(0.98, 0.92, u)
+                * smoothstep(0.02, 0.08, v) * smoothstep(0.98, 0.92, v);
+              float a = faceSample.a * frontMask * edgeFade;
+              albedo = mix(albedo, faceSample.rgb, a);
+              // Subtle matte-porcelain contrast with glossy painted lips
+              float lipZone = smoothstep(0.32, 0.25, v) * (1.0 - smoothstep(0.18, 0.12, v));
+              extraSpec += lipZone * a * uLipGloss * 0.32;
+              localRough = mix(localRough, 0.20, lipZone * a * uLipGloss);
+
+              vec3 glowSample = texture2D(uDollGlowTex, vec2(u, v)).rgb;
+              faceGlow = glowSample * frontMask * edgeFade * uEyeGlowIntensity * 0.85;
             }
-          }
+          } else {
+            // Sculpted 3D fallback makeup (when user toggles faceStyle = 'sculpted_3d')
+            float noseWarm = exp(-length((vRestPos - uNoseTip) / vec3(0.018, 0.016, 0.02)) * 1.4);
+            albedo = mix(albedo, uBlushColor * 1.05, 0.14 * noseWarm);
+            float cheekL = exp(-length((vRestPos.xy - vec2(uEyeL.x + 0.016, eyeY - 0.028)) / vec2(0.026, 0.020)));
+            float cheekR = exp(-length((vRestPos.xy - vec2(uEyeR.x - 0.016, eyeY - 0.028)) / vec2(0.026, 0.020)));
+            float cheekFront = smoothstep(uEyeL.z - 0.03, uEyeL.z + 0.01, pZ);
+            albedo = mix(albedo, uBlushColor, 0.22 * (cheekL + cheekR) * cheekFront);
 
-          // 4. Crisp Dark Upper Lash Line, Smoky Lid & Feline Winged Eyeliner!
-          float eyeFront = smoothstep(uEyeL.z - 0.012, uEyeL.z + 0.010, pZ);
-          for (int side = -1; side <= 1; side += 2) {
-            vec3 ec = side > 0 ? uEyeL : uEyeR;
-            float ex = (pX - ec.x) * float(side) / uEyeRadius;
-            float ey = (pY - ec.y) / uEyeRadius;
-            // Tight crisp upper eyeliner hugging the lid curve + upturned outer wing
-            float lidArc = 0.24 + 0.14 * sin(clamp((ex + 0.85) / 1.85, 0.0, 1.0) * 3.14159);
-            float wingLift = max(0.0, ex - 0.72) * 0.34;
-            float upperDist = abs(ey - (lidArc + wingLift));
-            float upperBand = (1.0 - smoothstep(0.09, 0.26, upperDist))
-              * smoothstep(-0.92, -0.58, ex)
-              * (1.0 - smoothstep(1.18, 1.62, ex));
-            // Subtle warm-plum smoky crease shadow right above upper lash line
-            float smokey = exp(-pow((ey - (lidArc + 0.18)) / 0.24, 2.0))
-              * exp(-pow((ex - 0.15) / 0.95, 2.0));
-            // Delicate soft lower outer corner shadow (NO heavy panda bar!)
-            float lowerThin = (1.0 - smoothstep(0.05, 0.16, abs(ey + 0.28)))
-              * smoothstep(0.10, 0.55, ex)
-              * (1.0 - smoothstep(0.85, 1.25, ex));
-            float mask = clamp(upperBand * 0.95 + smokey * 0.38 + lowerThin * 0.34, 0.0, 1.0) * eyeFront * uEyelinerIntensity;
-            albedo = mix(albedo, uEyelinerColor, mask * 0.88);
+            float mX = pX - uMouthCenter.x;
+            float mY = pY - (uMouthCenter.y + 0.0085);
+            float mFront = smoothstep(uMouthCenter.z - 0.024, uMouthCenter.z - 0.006, pZ);
+            float lipHalfW = 0.0215;
+            float uNorm = abs(mX) / lipHalfW;
+            float bow = 0.0014 * exp(-pow((uNorm - 0.36) / 0.25, 2.0)) - 0.0009 * exp(-pow(uNorm / 0.14, 2.0));
+            float upperEdge = (0.0052 + bow) * pow(max(0.0, 1.0 - uNorm * uNorm), 0.62);
+            float lowerEdge = -0.0068 * pow(max(0.0, 1.0 - uNorm * uNorm), 0.56);
+            float lipMask = (1.0 - smoothstep(0.84, 1.04, uNorm))
+              * smoothstep(lowerEdge - 0.0022, lowerEdge + 0.0014, mY)
+              * (1.0 - smoothstep(upperEdge - 0.0016, upperEdge + 0.0020, mY))
+              * mFront;
+            albedo = mix(albedo, uLipColor, lipMask * 0.86);
+            localRough = mix(localRough, 0.18, lipMask * uLipGloss);
+            extraSpec += lipMask * uLipGloss * 0.38;
           }
         } else {
           albedo = vec3(0.68, 0.67, 0.66);
           localRough = 0.72;
         }
 
-        // Lighting: wrapped diffuse + soft subsurface scattering terminator
+        // Darker Astral Chain-inspired noir lighting: crisp key, crushed cool-indigo shadow!
         float ndl = dot(N, L);
-        float wrap = smoothstep(-0.35, 0.95, ndl);
-        float sssBand = exp(-pow((ndl + 0.08) / 0.38, 2.0)) * (1.0 - uClayMode);
-        vec3 diffuseKey = uKeyColor * uKeyIntensity * (mix(wrap, smoothstep(-0.15, 0.55, ndl), uStylizedMix * 0.35));
+        float ndv = max(dot(N, V), 0.0);
+        float softWrap = smoothstep(-0.30, 0.90, ndl);
+        float celBand = mix(softWrap, smoothstep(-0.08, 0.38, ndl), uStylizedMix * 0.55 + uNoirMood * 0.22);
+        float sssBand = exp(-pow((ndl + 0.04) / 0.30, 2.0)) * (1.0 - uClayMode);
 
+        vec3 shadowIndigo = mix(vec3(0.24, 0.18, 0.24), vec3(0.06, 0.07, 0.16), uNoirMood);
+        shadowIndigo = mix(shadowIndigo, vec3(0.26, 0.27, 0.30), uClayMode);
+
+        vec3 diffuseKey = uKeyColor * uKeyIntensity * celBand;
         float ndl2 = dot(N, L2);
-        float wrap2 = smoothstep(-0.45, 0.85, ndl2);
-        vec3 diffuseFill = uFillColor * uFillIntensity * wrap2;
+        vec3 diffuseFill = uFillColor * uFillIntensity * smoothstep(-0.35, 0.85, ndl2) * (1.0 - uNoirMood * 0.35);
+        vec3 hemi = mix(vec3(0.04, 0.04, 0.10), vec3(0.18, 0.24, 0.36), N.y * 0.5 + 0.5);
 
-        vec3 hemi = mix(vec3(0.10, 0.09, 0.14), vec3(0.28, 0.34, 0.44), N.y * 0.5 + 0.5);
-        vec3 shadowTint = mix(vec3(0.22, 0.14, 0.18), vec3(0.26, 0.27, 0.30), uClayMode);
+        vec3 lit = albedo * aoFactor * (mix(shadowIndigo, vec3(1.0), celBand) * (diffuseKey + diffuseFill + hemi + vec3(0.14)));
+        lit += uSubsurfaceColor * sssBand * 0.18 * uKeyIntensity * albedo * (1.0 - uNoirMood * 0.25);
 
-        vec3 lit = albedo * (mix(shadowTint, vec3(1.0), clamp(wrap * 0.88 + 0.14, 0.0, 1.0)) * (diffuseKey + diffuseFill + hemi));
-        lit += uSubsurfaceColor * sssBand * 0.20 * uKeyIntensity * albedo;
-
-        // Dual-lobe specular (broad satin skin sheen + crisp highlight)
-        float specPow = mix(120.0, 10.0, localRough * localRough);
+        // Specular satin sheen
+        float specPow = mix(128.0, 12.0, localRough * localRough);
         float ndh = max(dot(N, H), 0.0);
         float ndh2 = max(dot(N, H2), 0.0);
-        float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.6);
-        float specVis = smoothstep(-0.15, 0.45, ndl);
-        vec3 spec = uKeyColor * pow(ndh, specPow) * (0.28 + extraSpec) * specVis;
-        spec += uFillColor * pow(ndh2, specPow * 0.45) * 0.14 * (0.35 + 0.65 * wrap2);
-        spec += uRimColor * pow(ndh, 24.0) * 0.06 * (1.0 - uClayMode);
+        vec3 spec = uKeyColor * pow(ndh, specPow) * (0.28 + extraSpec) * smoothstep(-0.10, 0.45, ndl);
+        spec += uFillColor * pow(ndh2, specPow * 0.45) * 0.16 * smoothstep(-0.25, 0.75, ndl2);
 
-        // Cool environmental Fresnel rim light matching rainy night scene
-        float rimBack = smoothstep(-0.2, 0.85, dot(-N, L) * 0.4 + dot(N, normalize(uRimDir)) * 0.75 + 0.35);
-        float rimMask = pow(1.0 - max(dot(N, V), 0.0), 3.0) * (0.35 + 0.65 * rimBack);
-        vec3 rim = uRimColor * rimMask * uRimIntensity * 0.62 * (1.0 - uClayMode * 0.75);
+        // Razor-crisp Astral Chain cyan Fresnel rim carving silhouette from darkness!
+        float rimBack = smoothstep(-0.15, 0.85, dot(-N, L) * 0.35 + dot(N, normalize(uRimDir)) * 0.80 + 0.32);
+        float rimMask = pow(1.0 - ndv, mix(3.2, 2.5, uNoirMood)) * (0.38 + 0.62 * rimBack);
+        vec3 rim = uRimColor * rimMask * uRimIntensity * mix(0.55, 0.92, uNoirMood) * (1.0 - uClayMode * 0.75);
 
-        vec3 finalColor = lit + spec + rim;
-        // Gentle cinematic ACES-like shoulder curve (keeps highlights crisp without clipping)
-        finalColor = finalColor / (finalColor + vec3(0.45)) * 1.38;
+        // Subtle selective dark silhouette contour micro-edge (NO heavy comic outline!)
+        float microEdge = smoothstep(0.24, 0.05, ndv) * uNoirMood * (1.0 - uClayMode) * 0.28;
+        vec3 finalColor = mix(lit + spec + rim, vec3(0.02, 0.03, 0.07), microEdge);
+
+        // Piercing glowing amber 2D eyes pierce cleanly right through dark noir shadows!
+        finalColor += faceGlow;
+
+        // Cinematic moody contrast curve
+        finalColor = finalColor / (finalColor + vec3(mix(0.45, 0.56, uNoirMood))) * mix(1.38, 1.48, uNoirMood);
         gl_FragColor = vec4(finalColor, 1.0);
       }
     `,
     side: THREE.FrontSide,
   });
+
+  if (dollBundle) {
+    mat.userData.dollBundle = dollBundle;
+    const origDispose = mat.dispose.bind(mat);
+    mat.dispose = () => {
+      dollBundle.dispose();
+      origDispose();
+    };
+  }
+  return mat;
 }
 
 /**
@@ -446,26 +471,28 @@ export function createVesperEyeMaterial(
 }
 
 /**
- * Glossy crimson liquid-lacquer clearcoat material for Vesper's bodysuit,
- * sculpted organic ridges, opera gloves, and stiletto boots.
+ * Glossy dark-oxblood liquid-lacquer clearcoat material for Vesper's bodysuit,
+ * sculpted organic ridges, opera gloves, and stiletto boots (Astral Chain noir contrast!).
  */
 export function createVesperLacquerMaterial(
   outfit: AnatomyOutfit,
   isRidge = false,
+  noirMood = 0.88,
 ): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms: {
       uBaseColor: { value: new THREE.Color(isRidge ? outfit.ridgeColor : outfit.baseColor) },
       uRidgeColor: { value: new THREE.Color(outfit.ridgeColor) },
       uRimGlintColor: { value: new THREE.Color(outfit.rimGlintColor) },
-      uRimLightColor: { value: new THREE.Color('#7dd3fc') },
-      uRoughness: { value: isRidge ? Math.max(0.06, outfit.roughness * 0.65) : outfit.roughness },
+      uRimLightColor: { value: new THREE.Color('#67e8f9') },
+      uRoughness: { value: isRidge ? Math.max(0.05, outfit.roughness * 0.62) : outfit.roughness },
       uClearcoat: { value: outfit.clearcoat },
       uIsRidge: { value: isRidge ? 1.0 : 0.0 },
+      uNoirMood: { value: noirMood },
       uKeyDir: { value: new THREE.Vector3(0.45, 0.75, 0.62).normalize() },
       uKeyColor: { value: new THREE.Color('#fff2e8') },
       uFillDir: { value: new THREE.Vector3(-0.72, 0.35, 0.48).normalize() },
-      uRimDir: { value: new THREE.Vector3(-0.35, 0.38, -0.86).normalize() },
+      uRimDir: { value: new THREE.Vector3(-0.42, 0.42, -0.84).normalize() },
       uClayMode: { value: 0.0 },
     },
     vertexShader: /* glsl */ `
@@ -495,6 +522,7 @@ export function createVesperLacquerMaterial(
       uniform float uRoughness;
       uniform float uClearcoat;
       uniform float uIsRidge;
+      uniform float uNoirMood;
       uniform vec3 uKeyDir;
       uniform vec3 uKeyColor;
       uniform vec3 uFillDir;
@@ -525,53 +553,53 @@ export function createVesperLacquerMaterial(
         float ndl = dot(N, L);
         float ndl2 = dot(N, L2);
         float ndv = max(dot(N, V), 0.0);
-        float wrap = smoothstep(-0.42, 0.92, ndl);
-        float wrap2 = smoothstep(-0.38, 0.88, ndl2);
+        float wrap = smoothstep(-0.36, 0.88, ndl);
+        float wrap2 = smoothstep(-0.38, 0.86, ndl2);
 
-        // Deep oxblood/garnet base -> luminous ruby highlights on raised edges
-        vec3 deepCore = uBaseColor * vec3(0.45, 0.25, 0.35);
-        vec3 litGarnet = mix(uBaseColor, uRidgeColor, 0.35 * uIsRidge + 0.22 * wrap) * (0.52 + 1.15 * wrap);
-        vec3 base = mix(deepCore, litGarnet, wrap);
-        base += uRidgeColor * wrap2 * 0.22;
+        // Darker Astral Chain wet oxblood-noir core -> crisp vivid ruby highlights on raised ridges!
+        vec3 deepCore = mix(uBaseColor * vec3(0.38, 0.16, 0.28), vec3(0.035, 0.012, 0.032), uNoirMood * 0.72);
+        vec3 litGarnet = mix(uBaseColor, uRidgeColor, 0.48 * uIsRidge + 0.16 * wrap) * (0.42 + 1.05 * wrap);
+        vec3 base = mix(deepCore, litGarnet, mix(wrap, smoothstep(-0.10, 0.42, ndl), 0.35 * uNoirMood));
+        base += uRidgeColor * wrap2 * (0.14 + 0.12 * uIsRidge);
 
-        // Subtle curved organic sheen streaks on bodice/limbs
-        float flowMod = 0.88 + 0.12 * sin(vUv.y * 42.0 + vUv.x * 18.0);
+        // Subtle curved organic sheen streaks
+        float flowMod = 0.90 + 0.10 * sin(vUv.y * 38.0 + vUv.x * 16.0);
         base *= flowMod;
 
-        // Vivid ruby-crimson Fresnel sheen on ridges & grazing contours
-        float fresnel = pow(1.0 - ndv, 2.8);
-        float sharpFresnel = pow(1.0 - ndv, 5.0);
-        vec3 crimsonEdge = uRimGlintColor * (fresnel * (0.48 + 0.62 * uIsRidge) + sharpFresnel * 0.65);
+        // Sharp crimson Fresnel glint on ridges & grazing contours
+        float fresnel = pow(1.0 - ndv, mix(2.8, 2.4, uNoirMood));
+        float sharpFresnel = pow(1.0 - ndv, 5.2);
+        vec3 crimsonEdge = uRimGlintColor * (fresnel * (0.34 + 0.76 * uIsRidge) + sharpFresnel * 0.82);
 
-        // Dual-lobe liquid lacquer clearcoat reflections!
-        float roughPow = mix(180.0, 14.0, uRoughness * uRoughness);
+        // Dual-lobe wet liquid-lacquer clearcoat reflections
+        float roughPow = mix(210.0, 16.0, uRoughness * uRoughness);
         float specMain = pow(max(dot(N, H), 0.0), roughPow);
-        float specCoat = pow(max(dot(N, H), 0.0), 110.0) * uClearcoat;
-        float specFill = pow(max(dot(N, H2), 0.0), 34.0) * uClearcoat;
+        float specCoat = pow(max(dot(N, H), 0.0), 130.0) * uClearcoat;
+        float specFill = pow(max(dot(N, H2), 0.0), 38.0) * uClearcoat;
 
-        // Fake crisp studio/neon strip reflections from reflection vector R
-        float neonSky = smoothstep(0.05, 0.65, R.y) * smoothstep(-0.2, 0.65, -R.z * 0.5 + abs(R.x) * 0.6);
-        float neonStripL = smoothstep(0.72, 0.94, dot(R, normalize(vec3(-0.78, 0.38, 0.50))));
-        float neonStripR = smoothstep(0.74, 0.95, dot(R, normalize(vec3(0.75, 0.42, 0.52))));
-        vec3 envRefl = (uRimLightColor * neonSky * 0.34
-          + vec3(0.72, 0.90, 1.0) * neonStripL * 0.72
-          + vec3(1.0, 0.86, 0.88) * neonStripR * 0.45) * (0.28 + 0.72 * fresnel) * uClearcoat;
+        // Crisp cool cyan neon strip reflections matching rainy Astral Chain station!
+        float neonSky = smoothstep(0.08, 0.65, R.y) * smoothstep(-0.2, 0.65, -R.z * 0.5 + abs(R.x) * 0.6);
+        float neonStripL = smoothstep(0.76, 0.95, dot(R, normalize(vec3(-0.78, 0.38, 0.50))));
+        float neonStripR = smoothstep(0.78, 0.95, dot(R, normalize(vec3(0.75, 0.42, 0.52))));
+        vec3 envRefl = (uRimLightColor * neonSky * 0.28
+          + vec3(0.55, 0.88, 1.0) * neonStripL * 0.82
+          + vec3(1.0, 0.74, 0.82) * neonStripR * 0.36) * (0.28 + 0.72 * fresnel) * uClearcoat;
 
         vec3 specular = (uKeyColor * specMain * 0.55
-          + vec3(0.95, 0.96, 1.0) * specCoat * 1.15
-          + uRimLightColor * specFill * 0.55) * (0.35 + 0.65 * smoothstep(-0.25, 0.5, ndl));
+          + vec3(0.95, 0.97, 1.0) * specCoat * 1.25
+          + uRimLightColor * specFill * 0.58) * (0.32 + 0.68 * smoothstep(-0.22, 0.48, ndl));
 
-        // Cool cyan rain-station backlight rim
-        float rimBack = smoothstep(-0.15, 0.82, dot(N, normalize(uRimDir)) * 0.78 + 0.32);
-        vec3 coolRim = uRimLightColor * pow(1.0 - ndv, 3.2) * rimBack * 0.58;
+        // Razor-crisp cyan backlight rim sculpting silhouette out of deep indigo shadow
+        float rimBack = smoothstep(-0.15, 0.82, dot(N, normalize(uRimDir)) * 0.80 + 0.34);
+        vec3 coolRim = uRimLightColor * pow(1.0 - ndv, mix(3.2, 2.5, uNoirMood)) * rimBack * mix(0.52, 0.96, uNoirMood);
 
-        // Ridge edge bright line highlight
-        float ridgeCrest = uIsRidge * pow(1.0 - ndv, 1.7) * 0.42;
-        vec3 ridgeHighlight = mix(uRimGlintColor, vec3(1.0, 0.65, 0.72), 0.35) * ridgeCrest;
+        // Ridge crest bright scarlet rim
+        float ridgeCrest = uIsRidge * pow(1.0 - ndv, 1.8) * 0.48;
+        vec3 ridgeHighlight = mix(uRimGlintColor, vec3(1.0, 0.55, 0.68), 0.32) * ridgeCrest;
 
-        vec3 finalColor = base + crimsonEdge * 0.65 + ridgeHighlight + specular + envRefl + coolRim;
-        // Cinematic shoulder rolloff
-        finalColor = finalColor / (finalColor + vec3(0.55)) * 1.48;
+        float microEdge = smoothstep(0.20, 0.04, ndv) * uNoirMood * 0.32;
+        vec3 finalColor = mix(base + crimsonEdge * 0.68 + ridgeHighlight + specular + envRefl + coolRim, vec3(0.015, 0.012, 0.03), microEdge);
+        finalColor = finalColor / (finalColor + vec3(0.58)) * 1.52;
         gl_FragColor = vec4(finalColor, 1.0);
       }
     `,
@@ -580,16 +608,22 @@ export function createVesperLacquerMaterial(
 }
 
 /**
- * Anisotropic Kajiya-Kay / Marschner-inspired blue-black hair shader
- * with dual specular highlights, root darkening, and feathered strand edges.
+ * Clean stylized Astral Chain / NieR gradient-wave hair shader!
+ * Zero high-frequency stripey strand noise — deep midnight blue-black volume
+ * with smooth painterly wave/halo highlight bands & crisp cyan Fresnel rim!
  */
-export function createVesperHairMaterial(hair: AnatomyHair): THREE.ShaderMaterial {
+export function createVesperHairMaterial(
+  hair: AnatomyHair,
+  noirMood = 0.88,
+): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms: {
       uBaseColor: { value: new THREE.Color(hair.baseColor) },
       uHighlightColor: { value: new THREE.Color(hair.highlightColor) },
       uSecondaryHighlight: { value: new THREE.Color(hair.secondaryHighlightColor) },
       uGloss: { value: hair.gloss },
+      uWaveBands: { value: hair.waveBands ?? 0.9 },
+      uNoirMood: { value: noirMood },
       uKeyDir: { value: new THREE.Vector3(0.38, 0.78, 0.52).normalize() },
       uRimDir: { value: new THREE.Vector3(-0.48, 0.42, -0.78).normalize() },
       uSwayTime: { value: 0.0 },
@@ -614,7 +648,6 @@ export function createVesperHairMaterial(hair: AnatomyHair): THREE.ShaderMateria
         vUv = uv;
         vSeed = aStrandSeed;
         vec3 pos = position;
-        // Soft natural tip sway from head velocity + subtle rainy breeze
         float weight = smoothstep(0.18, 1.0, uv.y);
         float breeze = sin(uSwayTime * 1.9 + aStrandSeed * 6.2831 + uv.y * 2.5) * 0.0028
           + cos(uSwayTime * 3.1 + aStrandSeed * 12.0) * 0.0012;
@@ -633,6 +666,8 @@ export function createVesperHairMaterial(hair: AnatomyHair): THREE.ShaderMateria
       uniform vec3 uHighlightColor;
       uniform vec3 uSecondaryHighlight;
       uniform float uGloss;
+      uniform float uWaveBands;
+      uniform float uNoirMood;
       uniform vec3 uKeyDir;
       uniform vec3 uRimDir;
       uniform float uClayMode;
@@ -643,69 +678,161 @@ export function createVesperHairMaterial(hair: AnatomyHair): THREE.ShaderMateria
       varying vec3 vWorldPos;
       varying float vSeed;
 
-      float kajiyaKay(vec3 T, vec3 H, float power) {
-        float tdh = dot(T, H);
-        float sinTH = sqrt(max(0.0, 1.0 - tdh * tdh));
-        return pow(sinTH, power);
-      }
-
       void main() {
         vec3 N = normalize(vNormalW);
-        if (!gl_FrontFacing) N = -N;
-        vec3 T = normalize(vTangentW);
         vec3 V = normalize(cameraPosition - vWorldPos);
         vec3 L = normalize(uKeyDir);
         vec3 Lr = normalize(uRimDir);
-        vec3 H = normalize(L + V);
-        vec3 Hr = normalize(Lr + V);
-
-        // Individual strand fibers across ribbon width (vUv.x)
-        float u = vUv.x;
-        float v = vUv.y;
-        float fibers = 0.52
-          + 0.28 * sin(u * 38.0 + vSeed * 19.0)
-          + 0.20 * sin(u * 79.0 - vSeed * 31.0);
-
-        // Tapered soft strand edge silhouette (alpha cutout with smooth fringe)
-        float tipTaper = 1.0 - smoothstep(0.68, 1.0, v) * 0.85;
-        float edgeDist = abs(u - 0.5) * 2.0;
-        float strandMask = 1.0 - smoothstep(tipTaper - 0.16, tipTaper + 0.04, edgeDist);
-        if (strandMask < 0.06) discard;
+        float ndl = dot(N, L);
+        float ndv = max(dot(N, V), 0.0);
+        float v = vUv.y; // 0 root -> 1 tip
 
         if (uClayMode > 0.5) {
-          float d = smoothstep(-0.3, 0.9, dot(N, L));
-          gl_FragColor = vec4(vec3(0.45, 0.45, 0.48) * (0.4 + 0.6 * d), 1.0);
+          float d = smoothstep(-0.3, 0.9, ndl);
+          gl_FragColor = vec4(vec3(0.42, 0.43, 0.46) * (0.35 + 0.65 * d), 1.0);
           return;
         }
 
-        // Shift tangent along normal for silky dual Kajiya-Kay specular bands on RICH blue-black base!
-        float shift1 = (fibers - 0.5) * 0.18 - 0.06;
-        float shift2 = (fibers - 0.5) * 0.22 + 0.14;
-        vec3 T1 = normalize(T + N * shift1);
-        vec3 T2 = normalize(T + N * shift2);
+        // Smooth rich velvet midnight blue-black volume gradient (ZERO sky-blue wash, ZERO stripe noise!)
+        float rootAO = mix(0.32, 1.0, smoothstep(0.0, 0.34, v));
+        float tipLift = smoothstep(0.55, 0.98, v);
+        float shadeBand = mix(smoothstep(-0.35, 0.85, ndl), smoothstep(-0.12, 0.48, ndl), 0.45 * uNoirMood);
 
-        float spec1 = kajiyaKay(T1, H, 58.0);
-        float spec2 = kajiyaKay(T2, H, 180.0);
-        float specRim = kajiyaKay(T1, Hr, 42.0);
+        vec3 deepRoot = uBaseColor * vec3(0.55, 0.62, 0.88);
+        vec3 midIndigo = mix(uBaseColor, uHighlightColor * 0.22, 0.28 + 0.18 * tipLift);
+        vec3 bodyTone = mix(deepRoot, midIndigo, shadeBand * rootAO);
 
-        float rootAO = mix(0.42, 1.0, smoothstep(0.0, 0.35, v));
-        float tipFade = mix(1.0, 1.10, smoothstep(0.58, 0.98, v));
-        float wrap = smoothstep(-0.45, 0.9, dot(N, L));
+        // Clean painted wave / angel-ring halo highlight bands following lock curvature!
+        float waveShift = sin(vWorldPos.x * 20.0 + vWorldPos.z * 14.0) * 0.04 + (vSeed - 0.5) * 0.05;
+        float band1Center = 0.34 + waveShift;
+        float band2Center = 0.62 - waveShift * 0.75;
+        float haloWide = exp(-pow((v - band1Center) / 0.12, 2.0)) * smoothstep(0.0, 0.72, ndl + 0.28);
+        float haloCrisp = exp(-pow((v - band1Center) / 0.036, 2.0)) * smoothstep(0.18, 0.82, ndl + 0.25);
+        float tipGlow = exp(-pow((v - band2Center) / 0.09, 2.0)) * 0.22 * smoothstep(0.1, 0.8, ndv);
 
-        vec3 base = uBaseColor * (0.58 + 0.95 * wrap) * rootAO * tipFade * (0.72 + 0.38 * fibers);
-        vec3 primaryBand = uHighlightColor * spec1 * 0.42 * uGloss * rootAO * (0.45 + 0.55 * fibers);
-        vec3 secondaryGlint = uSecondaryHighlight * spec2 * 0.58 * uGloss * (0.4 + 0.6 * wrap);
-        vec3 rimBand = uSecondaryHighlight * (specRim * 0.26 + pow(1.0 - max(dot(N, V), 0.0), 3.8) * 0.28) * uGloss;
+        vec3 bandColor = (uHighlightColor * haloWide * 0.34 + uSecondaryHighlight * (haloCrisp * 0.42 + tipGlow))
+          * uGloss * uWaveBands * rootAO;
 
-        vec3 color = base + primaryBand + secondaryGlint + rimBand;
-        color = color / (color + vec3(0.45)) * 1.25;
-        gl_FragColor = vec4(color, strandMask);
+        // Sharp thin cyan-ice Fresnel rim lighting carving the chunky black bob from darkness!
+        float rimBack = smoothstep(-0.10, 0.85, dot(N, Lr) * 0.75 + 0.32);
+        float rimMask = pow(1.0 - ndv, mix(4.0, 3.3, uNoirMood)) * (0.35 + 0.65 * rimBack);
+        vec3 rim = uSecondaryHighlight * rimMask * mix(0.42, 0.88, uNoirMood) * uGloss;
+
+        // Subtle crisp dark contour edge between overlapping locks for graphic clarity
+        float lockCrease = smoothstep(0.24, 0.05, ndv) * 0.48 * uNoirMood;
+        vec3 color = mix(bodyTone + bandColor + rim, vec3(0.012, 0.016, 0.036), lockCrease);
+        color = color / (color + vec3(0.62)) * 1.38;
+        gl_FragColor = vec4(color, 1.0);
       }
     `,
-    side: THREE.DoubleSide,
+    side: THREE.FrontSide,
     transparent: false,
-    alphaTest: 0.28,
     depthWrite: true,
+  });
+}
+
+/**
+ * Non-skinned noir skin shader for the standalone procedural HeadMesh mounted on the head bone.
+ * Matches createVesperSkinMaterial's exact lighting, indigo shadows, and cyan Fresnel rim so the
+ * neck-to-head seam blends seamlessly!
+ */
+export function createVesperHeadSkinMaterial(
+  skin: AnatomySkin,
+  noirMood = 0.88,
+): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uBaseColor: { value: new THREE.Color(skin.baseColor) },
+      uSubsurfaceColor: { value: new THREE.Color(skin.subsurfaceColor) },
+      uRimColor: { value: new THREE.Color(skin.rimColor) },
+      uRimIntensity: { value: skin.rimIntensity },
+      uRoughness: { value: skin.roughness },
+      uStylizedMix: { value: skin.stylizedMix },
+      uNoirMood: { value: noirMood },
+      uKeyDir: { value: new THREE.Vector3(0.42, 0.72, 0.68).normalize() },
+      uKeyColor: { value: new THREE.Color('#fff1e4') },
+      uKeyIntensity: { value: 1.22 },
+      uFillDir: { value: new THREE.Vector3(-0.68, 0.32, 0.45).normalize() },
+      uFillColor: { value: new THREE.Color('#56a8e8') },
+      uFillIntensity: { value: 0.36 },
+      uRimDir: { value: new THREE.Vector3(-0.48, 0.42, -0.78).normalize() },
+      uClayMode: { value: 0.0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vWorldPos;
+      varying vec3 vNormalW;
+      void main() {
+        vec4 worldPos = modelMatrix * vec4(position, 1.0);
+        vWorldPos = worldPos.xyz;
+        vNormalW = normalize(mat3(modelMatrix) * normal);
+        gl_Position = projectionMatrix * viewMatrix * worldPos;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uBaseColor;
+      uniform vec3 uSubsurfaceColor;
+      uniform vec3 uRimColor;
+      uniform float uRimIntensity;
+      uniform float uRoughness;
+      uniform float uStylizedMix;
+      uniform float uNoirMood;
+      uniform vec3 uKeyDir;
+      uniform vec3 uKeyColor;
+      uniform float uKeyIntensity;
+      uniform vec3 uFillDir;
+      uniform vec3 uFillColor;
+      uniform float uFillIntensity;
+      uniform vec3 uRimDir;
+      uniform float uClayMode;
+
+      varying vec3 vWorldPos;
+      varying vec3 vNormalW;
+
+      void main() {
+        vec3 N = normalize(vNormalW);
+        vec3 V = normalize(cameraPosition - vWorldPos);
+        vec3 L = normalize(uKeyDir);
+        vec3 L2 = normalize(uFillDir);
+        vec3 H = normalize(L + V);
+        vec3 H2 = normalize(L2 + V);
+
+        vec3 albedo = uClayMode > 0.5 ? vec3(0.68, 0.67, 0.66) : uBaseColor;
+        float localRough = uClayMode > 0.5 ? 0.72 : max(uRoughness, 0.56);
+
+        float ndl = dot(N, L);
+        float ndv = max(dot(N, V), 0.0);
+        float softWrap = smoothstep(-0.30, 0.90, ndl);
+        float celBand = mix(softWrap, smoothstep(-0.08, 0.38, ndl), uStylizedMix * 0.55 + uNoirMood * 0.22);
+        float sssBand = exp(-pow((ndl + 0.04) / 0.30, 2.0)) * (1.0 - uClayMode);
+
+        vec3 shadowIndigo = mix(vec3(0.24, 0.18, 0.24), vec3(0.06, 0.07, 0.16), uNoirMood);
+        shadowIndigo = mix(shadowIndigo, vec3(0.26, 0.27, 0.30), uClayMode);
+
+        vec3 diffuseKey = uKeyColor * uKeyIntensity * celBand;
+        float ndl2 = dot(N, L2);
+        vec3 diffuseFill = uFillColor * uFillIntensity * smoothstep(-0.35, 0.85, ndl2) * (1.0 - uNoirMood * 0.35);
+        vec3 hemi = mix(vec3(0.04, 0.04, 0.10), vec3(0.18, 0.24, 0.36), N.y * 0.5 + 0.5);
+
+        vec3 lit = albedo * (mix(shadowIndigo, vec3(1.0), celBand) * (diffuseKey + diffuseFill + hemi + vec3(0.14)));
+        lit += uSubsurfaceColor * sssBand * 0.18 * uKeyIntensity * albedo * (1.0 - uNoirMood * 0.25);
+
+        float specPow = mix(128.0, 12.0, localRough * localRough);
+        float ndh = max(dot(N, H), 0.0);
+        float ndh2 = max(dot(N, H2), 0.0);
+        vec3 spec = uKeyColor * pow(ndh, specPow) * 0.16 * smoothstep(-0.10, 0.45, ndl);
+        spec += uFillColor * pow(ndh2, specPow * 0.45) * 0.10 * smoothstep(-0.25, 0.75, ndl2);
+
+        float rimBack = smoothstep(-0.15, 0.85, dot(-N, L) * 0.35 + dot(N, normalize(uRimDir)) * 0.80 + 0.32);
+        float rimMask = pow(1.0 - ndv, mix(3.2, 2.5, uNoirMood)) * (0.38 + 0.62 * rimBack);
+        vec3 rim = uRimColor * rimMask * uRimIntensity * mix(0.55, 0.92, uNoirMood) * (1.0 - uClayMode * 0.75);
+
+        float microEdge = smoothstep(0.24, 0.05, ndv) * uNoirMood * (1.0 - uClayMode) * 0.28;
+        vec3 finalColor = mix(lit + spec + rim, vec3(0.02, 0.03, 0.07), microEdge);
+        finalColor = finalColor / (finalColor + vec3(mix(0.45, 0.56, uNoirMood))) * mix(1.38, 1.48, uNoirMood);
+        gl_FragColor = vec4(finalColor, 1.0);
+      }
+    `,
+    side: THREE.FrontSide,
   });
 }
 
