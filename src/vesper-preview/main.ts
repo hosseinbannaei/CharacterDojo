@@ -17,6 +17,18 @@ import {
   loadShibuHairTemplate,
   type BlenderHeadParams,
 } from '../engine/head/blenderHeadRuntime';
+import {
+  createStudioBackdropTexture,
+  PATTERN_PRESET_META,
+  SHADER_PRESET_META,
+  STUDIO_LIGHTING_PRESETS,
+} from '../engine/anatomy/shaderLibrary';
+import type {
+  PartShaderOverride,
+  ProceduralPatternId,
+  ShaderPresetId,
+  StudioLightingId,
+} from '../engine/anatomy/anatomySchema';
 
 declare global {
   interface Window {
@@ -35,7 +47,16 @@ interface LiveState {
   lowPolyFaceting: number;
   faceStyle: 'doll_2d' | 'sculpted_3d';
   headPreset: 'generic' | 'planar';
-  hairSource: 'off' | 'shibu_cc0' | 'procedural';
+  hairSource: 'hairmesh' | 'hairmesh_side' | 'hairmesh_twins' | 'shibu_cc0' | 'procedural' | 'off';
+  studioLighting: StudioLightingId;
+  activeShaderPart: 'body' | 'head' | 'hair';
+  useCustomShaders: boolean;
+  partShaders: {
+    body: PartShaderOverride;
+    head: PartShaderOverride;
+    hair: PartShaderOverride;
+  };
+  bodyPreset: 'vesper' | 'editorial' | 'soft_doll' | 'athletic' | 'retro_low';
   noirMood: number;
   hairVolume: number;
   hairWaveBands: number;
@@ -43,13 +64,36 @@ interface LiveState {
   headSubdivOverride: -1 | 0 | 1 | 2;
 }
 
+const mkDefaultPartShader = (preset: ShaderPresetId = 'noir_porcelain'): PartShaderOverride => ({
+  preset,
+  pattern: 'none',
+  patternColor: '#182032',
+  patternScale: 10,
+  patternStrength: 0.45,
+  outlineStrength: 0.25,
+  ditherStrength: 0.0,
+  rimColor: '#67e8f9',
+  rimIntensity: 1.15,
+  roughness: 0.46,
+  toonBands: 3,
+});
+
 const defaultHead = createDefaultBlenderHeadParams();
 const liveState: LiveState = {
   detailLevel: 0.50,
   lowPolyFaceting: 0.12,
   faceStyle: 'doll_2d',
   headPreset: 'generic',
-  hairSource: 'off',
+  hairSource: 'hairmesh',
+  studioLighting: 'sculpt_studio',
+  activeShaderPart: 'body',
+  useCustomShaders: false,
+  partShaders: {
+    body: mkDefaultPartShader('noir_porcelain'),
+    head: mkDefaultPartShader('noir_porcelain'),
+    hair: { ...mkDefaultPartShader('noir_porcelain'), roughness: 0.52, rimIntensity: 0.9 },
+  },
+  bodyPreset: 'vesper',
   noirMood: 0.88,
   hairVolume: 1.34,
   hairWaveBands: 0.92,
@@ -66,6 +110,14 @@ const liveState: LiveState = {
     craniumWidth: defaultHead.craniumWidth,
     craniumDepth: defaultHead.craniumDepth,
   },
+};
+
+const BODY_SILHOUETTE_PRESETS: Record<LiveState['bodyPreset'], Partial<AnatomyConfig['elongation']>> = {
+  vesper: { legElongation: 1.09, waistCincher: 0.89, hipFlare: 1.04, bustSculpt: 1.05, shoulderSculpt: 0.98, neckElongation: 1.06, neckSlim: 0.93, headScale: 0.94 },
+  editorial: { legElongation: 1.16, waistCincher: 0.84, hipFlare: 1.08, bustSculpt: 1.02, shoulderSculpt: 0.96, neckElongation: 1.12, neckSlim: 0.89, headScale: 0.90 },
+  soft_doll: { legElongation: 1.01, waistCincher: 0.92, hipFlare: 1.09, bustSculpt: 1.07, shoulderSculpt: 0.92, neckElongation: 1.02, neckSlim: 0.94, headScale: 1.06 },
+  athletic: { legElongation: 1.06, waistCincher: 0.95, hipFlare: 1.02, bustSculpt: 1.00, shoulderSculpt: 1.05, neckElongation: 1.02, neckSlim: 0.99, headScale: 0.96 },
+  retro_low: { legElongation: 1.08, waistCincher: 0.86, hipFlare: 1.12, bustSculpt: 1.08, shoulderSculpt: 0.94, neckElongation: 1.06, neckSlim: 0.90, headScale: 1.04 },
 };
 
 const app = document.getElementById('app')!;
@@ -218,6 +270,39 @@ function frameCamera(pos: [number, number, number], target: [number, number, num
   controls.update();
 }
 
+const studioBgCache = new Map<StudioLightingId, THREE.CanvasTexture>();
+function getStudioBackdrop(id: StudioLightingId): THREE.CanvasTexture {
+  let tex = studioBgCache.get(id);
+  if (!tex) {
+    tex = createStudioBackdropTexture(STUDIO_LIGHTING_PRESETS[id]);
+    studioBgCache.set(id, tex);
+  }
+  return tex;
+}
+
+function applyStudioLighting(id: StudioLightingId) {
+  const cfg = STUDIO_LIGHTING_PRESETS[id];
+  scene.background = getStudioBackdrop(id);
+  keyLight.color.set(cfg.keyColor);
+  keyLight.intensity = cfg.keyIntensity;
+  keyLight.position.set(cfg.keyDir[0] * 4, cfg.keyDir[1] * 4, cfg.keyDir[2] * 4);
+  fillLight.color.set(cfg.fillColor);
+  fillLight.intensity = cfg.fillIntensity;
+  fillLight.position.set(cfg.fillDir[0] * 4, cfg.fillDir[1] * 4, cfg.fillDir[2] * 4);
+  rimLight.color.set(cfg.rimColor);
+  rimLight.intensity = cfg.rimIntensity;
+  rimLight.position.set(cfg.rimDir[0] * 4, cfg.rimDir[1] * 4, cfg.rimDir[2] * 4);
+  hemi.color.set(cfg.hemiSky);
+  hemi.groundColor.set(cfg.hemiGround);
+  hemi.intensity = cfg.hemiIntensity;
+  const fMat = floor.material as THREE.MeshStandardMaterial;
+  fMat.color.set(cfg.floorColor);
+  fMat.roughness = cfg.floorRoughness;
+  fMat.metalness = cfg.floorMetalness;
+  grid.visible = cfg.showGrid;
+  renderer.toneMappingExposure = cfg.exposure;
+}
+
 function applyLiveState(cfg: AnatomyConfig) {
   cfg.detailLevel = liveState.detailLevel;
   cfg.lowPolyFaceting = liveState.lowPolyFaceting;
@@ -225,6 +310,8 @@ function applyLiveState(cfg: AnatomyConfig) {
   cfg.noirMood = liveState.noirMood;
   cfg.hair.volume = liveState.hairVolume;
   cfg.hair.waveBands = liveState.hairWaveBands;
+  cfg.studioLighting = liveState.studioLighting;
+  Object.assign(cfg.elongation, BODY_SILHOUETTE_PRESETS[liveState.bodyPreset]);
 }
 
 function mountAnatomy(options: {
@@ -272,7 +359,9 @@ function mountAnatomy(options: {
     headPreset: liveState.headPreset,
     blenderHeadParams,
     showHair: liveState.hairSource !== 'off' && !options.noHair,
-    hairSource: liveState.hairSource === 'off' ? 'shibu_cc0' : liveState.hairSource,
+    hairSource: liveState.hairSource,
+    studioLighting: liveState.studioLighting,
+    partShaders: liveState.useCustomShaders ? liveState.partShaders : undefined,
   });
   if (options.motion && options.motion !== 'idle') {
     const t = options.motionTime ?? 0.35;
@@ -342,33 +431,27 @@ async function setView(mode: string, keepCamera = false) {
     };
     if (!keepCamera) frameCamera([0, 1.05, 3.3], [0, 0.92, 0], 34);
   } else if (mode === 'vesper_ref_pose') {
-    scene.background = noirBg;
-    grid.visible = false;
+    applyStudioLighting(liveState.studioLighting);
     handle = mountAnatomy({ pose: 'vesper_cast' });
     if (!keepCamera) frameCamera([0.10, 1.02, 3.60], [-0.04, 0.96, 0.0], 34);
   } else if (mode === 'vesper_front') {
-    scene.background = noirBg;
-    grid.visible = false;
+    applyStudioLighting(liveState.studioLighting);
     handle = mountAnatomy({ pose: 'vesper_cast' });
     if (!keepCamera) frameCamera([0, 1.06, 3.65], [0, 0.98, 0], 34);
   } else if (mode === 'vesper_three_quarter') {
-    scene.background = noirBg;
-    grid.visible = false;
+    applyStudioLighting(liveState.studioLighting);
     handle = mountAnatomy({ pose: 'vesper_cast' });
     if (!keepCamera) frameCamera([2.15, 1.15, 2.65], [0, 0.98, 0], 34);
   } else if (mode === 'vesper_profile') {
-    scene.background = noirBg;
-    grid.visible = false;
+    applyStudioLighting(liveState.studioLighting);
     handle = mountAnatomy({ pose: 'vesper_cast' });
     if (!keepCamera) frameCamera([3.50, 1.05, 0.15], [0, 0.98, 0], 34);
   } else if (mode === 'vesper_rear') {
-    scene.background = noirBg;
-    grid.visible = false;
+    applyStudioLighting(liveState.studioLighting);
     handle = mountAnatomy({ pose: 'vesper_cast' });
     if (!keepCamera) frameCamera([0.2, 1.12, -3.55], [0, 0.98, 0], 34);
   } else if (mode === 'vesper_face_closeup') {
-    scene.background = noirBg;
-    grid.visible = false;
+    applyStudioLighting(liveState.studioLighting);
     handle = mountAnatomy({ pose: 'vesper_cast' });
     if (!keepCamera) {
       const headB = handle.anatomy.boneByName.get('head')!;
@@ -377,8 +460,7 @@ async function setView(mode: string, keepCamera = false) {
       frameCamera([hp.x + 0.05, hp.y + 0.02, hp.z + 0.80], [hp.x, hp.y + 0.005, hp.z + 0.02], 28);
     }
   } else if (mode === 'vesper_hair_closeup') {
-    scene.background = noirBg;
-    grid.visible = false;
+    applyStudioLighting(liveState.studioLighting);
     handle = mountAnatomy({ pose: 'vesper_cast' });
     if (!keepCamera) {
       const headB = handle.anatomy.boneByName.get('head')!;
@@ -485,19 +567,16 @@ if (toolbar && !isHeadless) {
   };
   toolbar.appendChild(orbitBtn);
 
-  // Floating live parameter panel (Detail/LOD slider, Blender CC0 head sliders, Hair toggle)
+  // AAA Tabbed Character Lab Panel (Body / Head / Hair / Shaders / Studio)
   const panel = document.createElement('div');
   panel.style.cssText = `
-    position: fixed; left: 16px; bottom: 16px; width: 264px; max-height: calc(100vh - 76px);
+    position: fixed; left: 14px; top: 52px; bottom: 14px; width: 274px;
     overflow-y: auto; z-index: 12;
-    background: rgba(6, 10, 20, 0.86); border: 1px solid rgba(103, 232, 249, 0.25);
-    backdrop-filter: blur(8px); border-radius: 8px; padding: 10px 12px;
+    background: rgba(8, 12, 22, 0.88); border: 1px solid rgba(103, 232, 249, 0.22);
+    backdrop-filter: blur(12px); border-radius: 10px; padding: 10px 12px;
     color: #e2e8f0; font: 500 11px/1.35 system-ui, sans-serif; display: flex; flex-direction: column; gap: 6px;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
   `;
-  const title = document.createElement('div');
-  title.textContent = 'VESPER / BLENDER CC0 HEAD LAB';
-  title.style.cssText = 'font-weight: 700; letter-spacing: 0.08em; color: #67e8f9; font-size: 10px;';
-  panel.appendChild(title);
 
   let rebuildTimer: number | null = null;
   const scheduleRebuild = () => {
@@ -505,10 +584,24 @@ if (toolbar && !isHeadless) {
     rebuildTimer = window.setTimeout(() => {
       rebuildTimer = null;
       void setView(currentMode, true);
-    }, 60);
+    }, 55);
   };
 
+  let activeTab: 'head' | 'body' | 'hair' | 'shaders' | 'studio' = 'head';
+
+  const btnStyle = `
+    padding: 5px 8px; border-radius: 6px; cursor: pointer;
+    background: rgba(30, 41, 59, 0.75); color: #e2e8f0; border: 1px solid rgba(148, 163, 184, 0.26);
+    font: 600 10.5px system-ui, sans-serif;
+  `;
+  const btnActive = `
+    padding: 5px 8px; border-radius: 6px; cursor: pointer;
+    background: rgba(244, 63, 94, 0.28); color: #fff1f2; border: 1px solid rgba(244, 63, 94, 0.7);
+    font: 600 10.5px system-ui, sans-serif;
+  `;
+
   const makeRangeRow = (
+    parent: HTMLElement,
     labelText: string,
     getVal: () => number,
     setVal: (v: number) => void,
@@ -518,7 +611,7 @@ if (toolbar && !isHeadless) {
     format?: (v: number) => string,
   ) => {
     const row = document.createElement('label');
-    row.style.cssText = 'display: flex; flex-direction: column; gap: 1px;';
+    row.style.cssText = 'display: flex; flex-direction: column; gap: 2px;';
     const top = document.createElement('div');
     top.style.cssText = 'display: flex; justify-content: space-between; color: #cbd5e1;';
     const nameEl = document.createElement('span');
@@ -541,86 +634,199 @@ if (toolbar && !isHeadless) {
       scheduleRebuild();
     };
     row.append(top, input);
-    panel.appendChild(row);
+    parent.appendChild(row);
   };
 
-  const btnStyle = `
-    margin-top: 2px; padding: 5px 8px; border-radius: 5px; cursor: pointer;
-    background: rgba(56, 189, 248, 0.16); color: #e0f2fe; border: 1px solid rgba(103, 232, 249, 0.4);
-    font: 600 11px system-ui, sans-serif;
-  `;
+  const renderPanel = () => {
+    panel.innerHTML = '';
+    const title = document.createElement('div');
+    title.textContent = 'CHARACTER DOJO — VESPER LAB';
+    title.style.cssText = 'font-weight: 800; letter-spacing: 0.09em; color: #67e8f9; font-size: 10px;';
+    panel.appendChild(title);
 
-  const headModeBtn = document.createElement('button');
-  headModeBtn.style.cssText = btnStyle;
-  const syncHeadBtn = () => {
-    headModeBtn.textContent = `Head Mode: ${liveState.headPreset} (cycle)`;
-  };
-  syncHeadBtn();
-  headModeBtn.onclick = () => {
-    liveState.headPreset = liveState.headPreset === 'generic' ? 'planar' : 'generic';
-    syncHeadBtn();
-    void setView(currentMode, true);
-  };
-  panel.appendChild(headModeBtn);
+    const tabs = document.createElement('div');
+    tabs.style.cssText = 'display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; margin-bottom: 2px;';
+    for (const t of ['head', 'body', 'hair', 'shaders', 'studio'] as const) {
+      const b = document.createElement('button');
+      b.textContent = t.toUpperCase();
+      b.style.cssText = activeTab === t ? btnActive : btnStyle;
+      b.style.padding = '4px 2px';
+      b.style.fontSize = '9.5px';
+      b.onclick = () => { activeTab = t; renderPanel(); };
+      tabs.appendChild(b);
+    }
+    panel.appendChild(tabs);
 
-  const HAIR_SOURCES: Array<LiveState['hairSource']> = ['off', 'shibu_cc0', 'procedural'];
-  const hairToggle = document.createElement('button');
-  hairToggle.style.cssText = btnStyle;
-  const syncHairToggle = () => {
-    hairToggle.textContent = `Hair: ${liveState.hairSource} (cycle)`;
-  };
-  syncHairToggle();
-  hairToggle.onclick = () => {
-    const idx = HAIR_SOURCES.indexOf(liveState.hairSource);
-    liveState.hairSource = HAIR_SOURCES[(idx + 1) % HAIR_SOURCES.length];
-    syncHairToggle();
-    void setView(currentMode, true);
-  };
-  panel.appendChild(hairToggle);
+    const body = document.createElement('div');
+    body.style.cssText = 'display: flex; flex-direction: column; gap: 6px;';
+    panel.appendChild(body);
 
-  const subdivBtn = document.createElement('button');
-  subdivBtn.style.cssText = btnStyle;
-  const SUBDIV_OPTS: Array<LiveState['headSubdivOverride']> = [-1, 0, 1, 2];
-  const syncSubdivBtn = () => {
-    subdivBtn.textContent =
-      liveState.headSubdivOverride < 0
-        ? 'Head Subdiv: auto (LOD)'
-        : `Head Subdiv: L${liveState.headSubdivOverride}`;
-  };
-  syncSubdivBtn();
-  subdivBtn.onclick = () => {
-    const idx = SUBDIV_OPTS.indexOf(liveState.headSubdivOverride);
-    liveState.headSubdivOverride = SUBDIV_OPTS[(idx + 1) % SUBDIV_OPTS.length];
-    syncSubdivBtn();
-    void setView(currentMode, true);
-  };
-  panel.appendChild(subdivBtn);
+    const addSec = (txt: string) => {
+      const h = document.createElement('div');
+      h.textContent = txt;
+      h.style.cssText = 'margin-top: 4px; font-weight: 700; letter-spacing: 0.06em; color: #94a3b8; font-size: 9px; text-transform: uppercase;';
+      body.appendChild(h);
+    };
 
-  const addSection = (txt: string) => {
-    const h = document.createElement('div');
-    h.textContent = txt;
-    h.style.cssText = 'margin-top: 4px; font-weight: 700; letter-spacing: 0.06em; color: #94a3b8; font-size: 9px; text-transform: uppercase;';
-    panel.appendChild(h);
+    if (activeTab === 'head') {
+      const row = document.createElement('div');
+      row.style.cssText = 'display: grid; grid-template-columns: 1fr 1fr; gap: 4px;';
+      for (const m of ['generic', 'planar'] as const) {
+        const b = document.createElement('button');
+        b.textContent = m === 'generic' ? 'Generic' : 'Planar';
+        b.style.cssText = liveState.headPreset === m ? btnActive : btnStyle;
+        b.onclick = () => { liveState.headPreset = m; renderPanel(); void setView(currentMode, true); };
+        row.appendChild(b);
+      }
+      body.appendChild(row);
+
+      const subRow = document.createElement('div');
+      subRow.style.cssText = 'display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;';
+      for (const sv of [-1, 0, 1, 2] as const) {
+        const b = document.createElement('button');
+        b.textContent = sv < 0 ? 'Auto' : `L${sv}`;
+        b.style.cssText = liveState.headSubdivOverride === sv ? btnActive : btnStyle;
+        b.onclick = () => { liveState.headSubdivOverride = sv; renderPanel(); void setView(currentMode, true); };
+        subRow.appendChild(b);
+      }
+      body.appendChild(subRow);
+
+      addSec('Sculpt Sliders (Blender CC0)');
+      const hk = (l: string, k: keyof LiveState['blenderHead'], min: number, max: number) =>
+        makeRangeRow(body, l, () => liveState.blenderHead[k], (v) => { liveState.blenderHead[k] = v; }, min, max, 0.02);
+      hk('Feminine', 'feminine', 0, 1);
+      hk('Jaw Width', 'jawWidth', 0.75, 1.25);
+      hk('Chin Width', 'chinWidth', 0.65, 1.30);
+      hk('Chin Length', 'chinLength', 0.85, 1.20);
+      hk('Cheekbone', 'cheekbone', 0.75, 1.30);
+      hk('Nose Scale', 'noseScale', 0.70, 1.35);
+      hk('Brow Ridge', 'browRidge', -0.5, 1.0);
+      hk('Lip Fullness', 'lipFullness', 0.6, 1.5);
+      hk('Cranium Width', 'craniumWidth', 0.85, 1.20);
+      hk('Cranium Depth', 'craniumDepth', 0.85, 1.20);
+    } else if (activeTab === 'body') {
+      addSec('Silhouette Presets');
+      const pg = document.createElement('div');
+      pg.style.cssText = 'display: grid; grid-template-columns: 1fr 1fr; gap: 4px;';
+      for (const [id, lbl] of [
+        ['vesper', 'Vesper Noir'],
+        ['editorial', 'Editorial Tall'],
+        ['soft_doll', 'Soft Doll'],
+        ['athletic', 'Athletic'],
+        ['retro_low', 'Retro Low'],
+      ] as Array<[LiveState['bodyPreset'], string]>) {
+        const b = document.createElement('button');
+        b.textContent = lbl;
+        b.style.cssText = liveState.bodyPreset === id ? btnActive : btnStyle;
+        b.onclick = () => {
+          liveState.bodyPreset = id;
+          if (id === 'retro_low') { liveState.detailLevel = 0.08; liveState.lowPolyFaceting = 0.85; }
+          renderPanel();
+          void setView(currentMode, true);
+        };
+        pg.appendChild(b);
+      }
+      body.appendChild(pg);
+      addSec('LOD & Geometry');
+      makeRangeRow(body, 'Detail / LOD Level', () => liveState.detailLevel, (v) => { liveState.detailLevel = v; }, 0, 1, 0.01, (v) => resolveDetailTier(v).label);
+      makeRangeRow(body, 'Low-Poly Faceting', () => liveState.lowPolyFaceting, (v) => { liveState.lowPolyFaceting = v; }, 0, 1, 0.02);
+    } else if (activeTab === 'hair') {
+      addSec('Hair Source');
+      const hg = document.createElement('div');
+      hg.style.cssText = 'display: grid; grid-template-columns: 1fr 1fr; gap: 4px;';
+      for (const [id, lbl] of [
+        ['hairmesh', 'HairMesh Bob'],
+        ['hairmesh_side', 'Side Bob'],
+        ['hairmesh_twins', 'Twin Tails'],
+        ['shibu_cc0', 'Shibu CC0'],
+        ['procedural', 'Procedural'],
+        ['off', 'Off'],
+      ] as Array<[LiveState['hairSource'], string]>) {
+        const b = document.createElement('button');
+        b.textContent = lbl;
+        b.style.cssText = liveState.hairSource === id ? btnActive : btnStyle;
+        b.onclick = () => { liveState.hairSource = id; renderPanel(); void setView(currentMode, true); };
+        hg.appendChild(b);
+      }
+      body.appendChild(hg);
+      const hmLink = document.createElement('a');
+      hmLink.href = '/hairmesh-preview.html';
+      hmLink.textContent = 'Open HairMesh Studio ->';
+      hmLink.style.cssText = 'margin-top: 4px; color: #67e8f9; text-decoration: none; font-weight: 600;';
+      body.appendChild(hmLink);
+    } else if (activeTab === 'shaders') {
+      const enableBtn = document.createElement('button');
+      enableBtn.textContent = liveState.useCustomShaders ? 'Custom Shaders: ON' : 'Custom Shaders: OFF (default)';
+      enableBtn.style.cssText = liveState.useCustomShaders ? btnActive : btnStyle;
+      enableBtn.onclick = () => { liveState.useCustomShaders = !liveState.useCustomShaders; renderPanel(); void setView(currentMode, true); };
+      body.appendChild(enableBtn);
+
+      addSec('Target Part');
+      const pt = document.createElement('div');
+      pt.style.cssText = 'display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;';
+      for (const p of ['body', 'head', 'hair'] as const) {
+        const b = document.createElement('button');
+        b.textContent = p.toUpperCase();
+        b.style.cssText = liveState.activeShaderPart === p ? btnActive : btnStyle;
+        b.onclick = () => { liveState.activeShaderPart = p; renderPanel(); };
+        pt.appendChild(b);
+      }
+      body.appendChild(pt);
+
+      const ov = liveState.partShaders[liveState.activeShaderPart];
+      addSec('Shader Preset');
+      const sg = document.createElement('div');
+      sg.style.cssText = 'display: grid; grid-template-columns: 1fr 1fr; gap: 4px;';
+      for (const sp of SHADER_PRESET_META) {
+        const b = document.createElement('button');
+        b.textContent = sp.label;
+        b.style.cssText = ov.preset === sp.id ? btnActive : btnStyle;
+        b.onclick = () => {
+          ov.preset = sp.id;
+          liveState.useCustomShaders = true;
+          renderPanel();
+          void setView(currentMode, true);
+        };
+        sg.appendChild(b);
+      }
+      body.appendChild(sg);
+
+      addSec('Procedural Pattern');
+      const sel = document.createElement('select');
+      sel.style.cssText = btnStyle;
+      for (const pm of PATTERN_PRESET_META) {
+        const opt = document.createElement('option');
+        opt.value = pm.id;
+        opt.textContent = pm.label;
+        if (ov.pattern === pm.id) opt.selected = true;
+        sel.appendChild(opt);
+      }
+      sel.onchange = () => {
+        ov.pattern = sel.value as ProceduralPatternId;
+        liveState.useCustomShaders = true;
+        void setView(currentMode, true);
+      };
+      body.appendChild(sel);
+      makeRangeRow(body, 'Pattern Scale', () => ov.patternScale, (v) => { ov.patternScale = v; liveState.useCustomShaders = true; }, 1, 28, 0.5, (v) => v.toFixed(1));
+      makeRangeRow(body, 'Pattern Strength', () => ov.patternStrength, (v) => { ov.patternStrength = v; liveState.useCustomShaders = true; }, 0, 1, 0.02);
+      makeRangeRow(body, 'Ink Outline', () => ov.outlineStrength, (v) => { ov.outlineStrength = v; liveState.useCustomShaders = true; }, 0, 1, 0.02);
+      makeRangeRow(body, 'PS1 Dither', () => ov.ditherStrength, (v) => { ov.ditherStrength = v; liveState.useCustomShaders = true; }, 0, 1, 0.02);
+      makeRangeRow(body, 'Rim Intensity', () => ov.rimIntensity, (v) => { ov.rimIntensity = v; liveState.useCustomShaders = true; }, 0, 2.5, 0.05);
+      makeRangeRow(body, 'Roughness', () => ov.roughness, (v) => { ov.roughness = v; liveState.useCustomShaders = true; }, 0.1, 0.95, 0.02);
+    } else if (activeTab === 'studio') {
+      addSec('Studio Lighting');
+      for (const [id, cfg] of Object.entries(STUDIO_LIGHTING_PRESETS) as Array<[StudioLightingId, (typeof STUDIO_LIGHTING_PRESETS)[StudioLightingId]]>) {
+        const b = document.createElement('button');
+        b.textContent = cfg.label;
+        b.style.cssText = liveState.studioLighting === id ? btnActive : btnStyle;
+        b.onclick = () => { liveState.studioLighting = id; renderPanel(); void setView(currentMode, true); };
+        body.appendChild(b);
+      }
+      addSec('Mood');
+      makeRangeRow(body, 'Noir Mood', () => liveState.noirMood, (v) => { liveState.noirMood = v; }, 0, 1, 0.02);
+    }
   };
-
-  addSection('Head Sculpt (Blender CC0)');
-  const hKey = (label: string, key: keyof LiveState['blenderHead'], min: number, max: number, step = 0.02) =>
-    makeRangeRow(label, () => liveState.blenderHead[key], (v) => { liveState.blenderHead[key] = v; }, min, max, step);
-  hKey('Feminine', 'feminine', 0, 1);
-  hKey('Jaw Width', 'jawWidth', 0.75, 1.25);
-  hKey('Chin Width', 'chinWidth', 0.70, 1.30);
-  hKey('Chin Length', 'chinLength', 0.85, 1.20);
-  hKey('Cheekbone', 'cheekbone', 0.75, 1.30);
-  hKey('Nose Scale', 'noseScale', 0.70, 1.35);
-  hKey('Brow Ridge', 'browRidge', -0.5, 1.0);
-  hKey('Lip Fullness', 'lipFullness', 0.6, 1.5);
-  hKey('Cranium Width', 'craniumWidth', 0.85, 1.20);
-  hKey('Cranium Depth', 'craniumDepth', 0.85, 1.20);
-
-  addSection('LOD & Noir');
-  makeRangeRow('Detail / LOD Level', () => liveState.detailLevel, (v) => { liveState.detailLevel = v; }, 0, 1, 0.01, (v) => resolveDetailTier(v).label);
-  makeRangeRow('Low-Poly Faceting', () => liveState.lowPolyFaceting, (v) => { liveState.lowPolyFaceting = v; }, 0, 1, 0.02);
-  makeRangeRow('Noir Mood', () => liveState.noirMood, (v) => { liveState.noirMood = v; }, 0, 1, 0.02);
+  renderPanel();
   document.body.appendChild(panel);
 
   controls.enableDamping = true;

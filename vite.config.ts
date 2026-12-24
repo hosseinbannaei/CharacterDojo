@@ -51,6 +51,7 @@ export default defineConfig(({ mode }) => mode === 'runtime' ? {
       input: {
         editor: path.resolve(__dirname, 'index.html'),
         hairPreview: path.resolve(__dirname, 'hair-preview.html'),
+        hairmeshPreview: path.resolve(__dirname, 'hairmesh-preview.html'),
         bodyPreview: path.resolve(__dirname, 'body-preview.html'),
         headPreview: path.resolve(__dirname, 'head-preview.html'),
       },

@@ -3,6 +3,7 @@ export * from './anatomyData';
 export * from './anatomyLod';
 export * from './anatomyBuilder';
 export * from './anatomyRuntime';
+export * from './shaderLibrary';
 export * from './dollFaceTexture';
 export * from './vesperMaterials';
 export * from './vesperHairGroom';

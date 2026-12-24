@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CharacterDojo — HairMesh Studio</title>
+    <style>
+      html, body, #app {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #060912;
+        font-family: system-ui, -apple-system, sans-serif;
+        color: #e2e8f0;
+      }
+      canvas { display: block; }
+      #hud-top {
+        position: fixed; top: 12px; left: 12px; right: 12px;
+        display: flex; justify-content: space-between; align-items: center;
+        pointer-events: none; z-index: 20; gap: 8px; flex-wrap: wrap;
+      }
+      .bar {
+        pointer-events: auto;
+        display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+        background: rgba(6, 10, 20, 0.86);
+        border: 1px solid rgba(103, 232, 249, 0.25);
+        backdrop-filter: blur(8px);
+        border-radius: 8px;
+        padding: 6px 9px;
+      }
+      .bar button {
+        background: rgba(30, 41, 59, 0.8);
+        color: #e2e8f0;
+        border: 1px solid rgba(148, 163, 184, 0.25);
+        border-radius: 5px;
+        padding: 4px 8px;
+        font: 600 11px system-ui, sans-serif;
+        cursor: pointer;
+      }
+      .bar button:hover { border-color: rgba(103, 232, 249, 0.65); }
+      .bar button.active {
+        background: rgba(244, 63, 94, 0.28);
+        border-color: #f43f5e;
+        color: #fff1f2;
+      }
+      #status {
+        font: 600 11px ui-monospace, monospace;
+        color: #67e8f9;
+        padding: 0 4px;
+      }
+      #panel {
+        position: fixed; left: 12px; top: 60px; bottom: 12px; width: 256px;
+        overflow-y: auto; z-index: 18;
+        background: rgba(6, 10, 20, 0.88);
+        border: 1px solid rgba(103, 232, 249, 0.25);
+        backdrop-filter: blur(8px);
+        border-radius: 8px;
+        padding: 10px 12px;
+        display: flex; flex-direction: column; gap: 7px;
+        font-size: 11px;
+      }
+      #panel .sec {
+        font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase;
+        color: #67e8f9; font-size: 10px; margin-top: 4px;
+        border-top: 1px solid rgba(148, 163, 184, 0.16); padding-top: 6px;
+      }
+      #panel .sec:first-child { margin-top: 0; border-top: 0; padding-top: 0; }
+      #panel label { display: flex; flex-direction: column; gap: 2px; color: #cbd5e1; }
+      #panel .row { display: flex; justify-content: space-between; align-items: center; }
+      #panel .val { font-family: ui-monospace, monospace; color: #67e8f9; }
+      #panel input[type='range'] { width: 100%; accent-color: #f43f5e; }
+      #panel select, #panel button {
+        background: rgba(30, 41, 59, 0.85); color: #e2e8f0;
+        border: 1px solid rgba(148, 163, 184, 0.3);
+        border-radius: 5px; padding: 5px 8px; font: 600 11px system-ui, sans-serif;
+        cursor: pointer;
+      }
+      #panel button:hover { border-color: #67e8f9; }
+      #panel button.primary {
+        background: rgba(244, 63, 94, 0.28); border-color: #f43f5e; color: #fff;
+      }
+      .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+      .hint { font-size: 10px; color: #94a3b8; line-height: 1.35; }
+      .profile-editor-wrap {
+        display: flex; flex-direction: column; align-items: center; gap: 5px;
+        background: rgba(15, 23, 42, 0.72);
+        border: 1px solid rgba(103, 232, 249, 0.22);
+        border-radius: 6px; padding: 6px;
+      }
+      .profile-editor-svg {
+        width: 180px; height: 140px;
+        background: rgba(2, 6, 23, 0.85);
+        border: 1px solid rgba(148, 163, 184, 0.25);
+        border-radius: 4px;
+        cursor: crosshair;
+        touch-action: none;
+      }
+      .profile-editor-svg circle { cursor: grab; }
+      .profile-editor-svg circle:active { cursor: grabbing; }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="hud-top">
+      <div class="bar" id="tool-bar">
+        <span id="status">Loading…</span>
+      </div>
+      <div class="bar" id="cam-bar"></div>
+    </div>
+    <div id="panel"></div>
+    <script type="module" src="/src/hairmesh-preview/main.ts"></script>
+  </body>
+</html>

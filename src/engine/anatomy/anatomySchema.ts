@@ -41,9 +41,71 @@ export const AnatomySkinSchema = z.object({
 }).default({});
 export type AnatomySkin = z.infer<typeof AnatomySkinSchema>;
 
+export const ShaderPresetIdSchema = z.enum([
+  'noir_porcelain',
+  'ink_crosshatch',
+  'anime_cel',
+  'retro_ps1',
+  'graphic_shadow',
+  'clay_sculpt',
+]);
+export type ShaderPresetId = z.infer<typeof ShaderPresetIdSchema>;
+
+export const ProceduralPatternIdSchema = z.enum([
+  'none',
+  'zebra_stripes',
+  'halftone_dots',
+  'crosshatch',
+  'cyber_hex',
+  'marble_veins',
+  'gradient_band',
+]);
+export type ProceduralPatternId = z.infer<typeof ProceduralPatternIdSchema>;
+
+export const StudioLightingIdSchema = z.enum([
+  'midnight_noir',
+  'sculpt_studio',
+  'golden_editorial',
+  'graphic_shadow',
+  'clay_studio',
+]);
+export type StudioLightingId = z.infer<typeof StudioLightingIdSchema>;
+
+export const PartShaderOverrideSchema = z.object({
+  preset: ShaderPresetIdSchema.default('noir_porcelain'),
+  pattern: ProceduralPatternIdSchema.default('none'),
+  patternColor: z.string().default('#182032'),
+  patternScale: z.number().finite().min(1).max(32).default(10),
+  patternStrength: z.number().finite().min(0).max(1).default(0.45),
+  outlineStrength: z.number().finite().min(0).max(1).default(0.28),
+  ditherStrength: z.number().finite().min(0).max(1).default(0.0),
+  rimColor: z.string().default('#67e8f9'),
+  rimIntensity: z.number().finite().min(0).max(2.5).default(1.2),
+  roughness: z.number().finite().min(0.1).max(0.95).default(0.48),
+  toonBands: z.number().int().min(2).max(6).default(3),
+}).default({});
+export type PartShaderOverride = z.infer<typeof PartShaderOverrideSchema>;
+
+export const AnatomyHeadParamsSchema = z.object({
+  mode: z.enum(['generic', 'planar']).default('generic'),
+  subdivLevel: z.number().int().min(-1).max(2).default(-1),
+  feminine: z.number().finite().min(0).max(1).default(0.62),
+  jawWidth: z.number().finite().min(0.75).max(1.25).default(0.98),
+  chinWidth: z.number().finite().min(0.65).max(1.3).default(0.94),
+  chinLength: z.number().finite().min(0.85).max(1.2).default(0.97),
+  cheekbone: z.number().finite().min(0.75).max(1.3).default(1.02),
+  noseScale: z.number().finite().min(0.7).max(1.35).default(0.94),
+  browRidge: z.number().finite().min(-0.5).max(1.0).default(-0.08),
+  lipFullness: z.number().finite().min(0.6).max(1.5).default(1.08),
+  craniumWidth: z.number().finite().min(0.85).max(1.2).default(0.97),
+  craniumDepth: z.number().finite().min(0.85).max(1.2).default(0.99),
+}).default({});
+export type AnatomyHeadParams = z.infer<typeof AnatomyHeadParamsSchema>;
+
 export const AnatomyHairSchema = z.object({
   enabled: z.boolean().default(true),
   style: z.enum(['vesper_bob', 'none']).default('vesper_bob'),
+  source: z.enum(['hairmesh', 'shibu_cc0', 'procedural', 'off']).default('hairmesh'),
   baseColor: z.string().default('#070b14'),
   highlightColor: z.string().default('#3b6a96'),
   secondaryHighlightColor: z.string().default('#7dd3fc'),
@@ -97,6 +159,13 @@ export const AnatomyConfigSchema = z.object({
   noirMood: z.number().finite().min(0.0).max(1.0).default(0.88),
   pose: z.enum(['rest', 'contrapposto', 'vesper_cast']).default('vesper_cast'),
   lightingMood: z.enum(['studio', 'vesper_noir']).default('vesper_noir'),
+  studioLighting: StudioLightingIdSchema.default('midnight_noir'),
+  head: AnatomyHeadParamsSchema.optional(),
+  partShaders: z.object({
+    body: PartShaderOverrideSchema.optional(),
+    head: PartShaderOverrideSchema.optional(),
+    hair: PartShaderOverrideSchema.optional(),
+  }).default({}),
   morphs: AnatomyMorphsSchema,
   elongation: AnatomyElongationSchema,
   skin: AnatomySkinSchema,

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { AnatomyPack } from './anatomyData';
-import type { AnatomyConfig } from './anatomySchema';
+import type { AnatomyConfig, PartShaderOverride, StudioLightingId } from './anatomySchema';
 import { evaluateAnatomy, type EvaluatedAnatomy } from './anatomyBuilder';
 import { buildVesperBrowsAndLashes, buildVesperHairGroom } from './vesperHairGroom';
 import {
@@ -9,6 +9,15 @@ import {
   createVesperLashMaterial,
   createVesperSkinMaterial,
 } from './vesperMaterials';
+import { createPartShaderMaterial, STUDIO_LIGHTING_PRESETS } from './shaderLibrary';
+import {
+  buildFittedScalpCapGeometry,
+  compileHairMeshProject,
+  createSweptSideBobPreset,
+  createTwinTailsPreset,
+  createVesperBobHairMeshProject,
+  groupToBufferGeometry,
+} from '../hairmesh';
 import {
   buildBlenderHeadGeometry,
   createDefaultBlenderHeadParams,
@@ -45,7 +54,13 @@ export function assembleAnatomyCharacter(
     headPreset?: 'generic' | 'planar';
     blenderHeadParams?: Partial<BlenderHeadParams>;
     showHair?: boolean;
-    hairSource?: 'procedural' | 'shibu_cc0';
+    hairSource?: 'hairmesh' | 'hairmesh_side' | 'hairmesh_twins' | 'procedural' | 'shibu_cc0' | 'off';
+    studioLighting?: StudioLightingId;
+    partShaders?: {
+      body?: PartShaderOverride;
+      head?: PartShaderOverride;
+      hair?: PartShaderOverride;
+    };
   },
 ): AnatomyCharacterHandle {
   const group = new THREE.Group();
@@ -57,16 +72,31 @@ export function assembleAnatomyCharacter(
 
   const isDoll2D = (config.faceStyle ?? 'doll_2d') === 'doll_2d';
   const noirMood = config.noirMood ?? 0.88;
+  const activeLightingId: StudioLightingId =
+    options?.studioLighting ?? config.studioLighting ?? 'midnight_noir';
+  const studioLighting = STUDIO_LIGHTING_PRESETS[activeLightingId] ?? STUDIO_LIGHTING_PRESETS.midnight_noir;
+  const bodyShaderOverride = options?.partShaders?.body ?? config.partShaders?.body;
+  const headShaderOverride = options?.partShaders?.head ?? config.partShaders?.head;
+  const hairShaderOverride = options?.partShaders?.hair ?? config.partShaders?.hair;
 
-  const skinMat = createVesperSkinMaterial(config.skin, anatomy.landmarks, {
-    faceStyle: config.faceStyle ?? 'doll_2d',
-    noirMood,
-  });
+  const skinMat = bodyShaderOverride
+    ? createPartShaderMaterial({
+        baseColor: config.skin.baseColor,
+        secondaryColor: config.skin.subsurfaceColor,
+        override: bodyShaderOverride,
+        lighting: studioLighting,
+        skinned: true,
+        isHair: false,
+      })
+    : createVesperSkinMaterial(config.skin, anatomy.landmarks, {
+        faceStyle: config.faceStyle ?? 'doll_2d',
+        noirMood,
+      });
   const eyeMatL = createVesperEyeMaterial(config.skin, anatomy.landmarks.eyeL, anatomy.landmarks.eyeRadius);
   const eyeMatR = createVesperEyeMaterial(config.skin, anatomy.landmarks.eyeR, anatomy.landmarks.eyeRadius);
   const lashMat = createVesperLashMaterial(config.skin.eyelinerColor);
-  // Keep 2D face projection disabled for now so the smoothed underlying MPFB2 head is directly visible
-  skinMat.uniforms.uIsDoll2D.value = 0.0;
+  // Keep 2D face projection disabled for now so the underlying sculpted head is directly visible
+  if (skinMat.uniforms.uIsDoll2D) skinMat.uniforms.uIsDoll2D.value = 0.0;
   const teethMat = new THREE.MeshStandardMaterial({ color: '#e6ddd4', roughness: 0.35, metalness: 0.0 });
   const mouthInnerMat = new THREE.MeshStandardMaterial({ color: '#3b0e18', roughness: 0.65, metalness: 0.0 });
 
@@ -149,11 +179,23 @@ export function assembleAnatomyCharacter(
 
   const blenderHeadPack = getCachedBlenderHeadPack();
   const shibuHairTemplate = getCachedShibuHairTemplate();
-  const headMat = createVesperHeadSkinMaterial(config.skin, noirMood);
+  const headMat = headShaderOverride
+    ? createPartShaderMaterial({
+        baseColor: config.skin.baseColor,
+        secondaryColor: config.skin.subsurfaceColor,
+        override: headShaderOverride,
+        lighting: studioLighting,
+        skinned: false,
+        isHair: false,
+      })
+    : createVesperHeadSkinMaterial(config.skin, noirMood);
   allShaderMats.push(headMat);
 
   let headCenterWorld = neckRingCentroid.clone().add(new THREE.Vector3(0, 0.085, 0.015));
   let headHeightWorld = anatomy.landmarks.headHeight;
+  let headGeoRef: THREE.BufferGeometry | null = null;
+  let headScaleRef = 1;
+  let headLocalPosRef = new THREE.Vector3();
 
   if (blenderHeadPack) {
     const activeDetail = config.detailLevel ?? 0.5;
@@ -167,10 +209,12 @@ export function assembleAnatomyCharacter(
     };
     const built = buildBlenderHeadGeometry(blenderHeadPack, hp);
     dollShellGeos.push(built.geometry);
+    headGeoRef = built.geometry;
 
     const srcH = Math.max(0.05, built.bounds.max.y - built.bounds.min.y);
     const scale = (anatomy.landmarks.headHeight * 0.96) / srcH;
     headHeightWorld = srcH * scale;
+    headScaleRef = scale;
 
     const headMesh = new THREE.Mesh(built.geometry, headMat);
     headMesh.name = `blender_cc0_head_${hp.mode}`;
@@ -185,7 +229,8 @@ export function assembleAnatomyCharacter(
       neckRingCentroid.z + 0.007,
     );
     headCenterWorld.copy(headWorldPos);
-    headMesh.position.copy(headWorldPos).sub(headRestWorldPos);
+    headLocalPosRef.copy(headWorldPos).sub(headRestWorldPos);
+    headMesh.position.copy(headLocalPosRef);
 
     if (headBone) headBone.add(headMesh);
     else group.add(headMesh);
@@ -201,8 +246,16 @@ export function assembleAnatomyCharacter(
   allShaderMats.push(hairRuntime.material);
 
   const browsRuntime = buildVesperBrowsAndLashes(anatomy.landmarks, config.skin, headRestWorldPos);
-  const useShibu = options?.showHair && options?.hairSource === 'shibu_cc0' && Boolean(shibuHairTemplate);
-  hairRuntime.group.visible = Boolean(options?.showHair) && !useShibu;
+  const resolvedHairSource =
+    options?.showHair === false
+      ? 'off'
+      : (options?.hairSource ?? config.hair.source ?? 'hairmesh');
+  const useShibu = resolvedHairSource === 'shibu_cc0' && Boolean(shibuHairTemplate);
+  const useHairMesh =
+    resolvedHairSource === 'hairmesh' ||
+    resolvedHairSource === 'hairmesh_side' ||
+    resolvedHairSource === 'hairmesh_twins';
+  hairRuntime.group.visible = resolvedHairSource === 'procedural';
   browsRuntime.group.visible = false;
   allShaderMats.push(...browsRuntime.materials);
 
@@ -212,6 +265,85 @@ export function assembleAnatomyCharacter(
   } else {
     group.add(hairRuntime.group);
     group.add(browsRuntime.group);
+  }
+
+  // Fitted dark scalp cap seals bare forehead/temple gaps under both shibu_cc0 AND hairmesh!
+  if ((useShibu || useHairMesh) && headGeoRef) {
+    const capGeo = buildFittedScalpCapGeometry(
+      headGeoRef,
+      0.0014,
+      useShibu ? 0.060 : 0.066,
+      -0.052,
+    );
+    dollShellGeos.push(capGeo);
+    const capMat = new THREE.MeshStandardMaterial({
+      color: config.hair.baseColor || '#0f1422',
+      roughness: 0.78,
+      metalness: 0.06,
+      side: THREE.DoubleSide,
+    });
+    allStdMats.push(capMat);
+    const capMesh = new THREE.Mesh(capGeo, capMat);
+    capMesh.name = 'hair_fitted_scalp_cap';
+    capMesh.scale.setScalar(headScaleRef);
+    capMesh.position.copy(headLocalPosRef);
+    if (headBone) headBone.add(capMesh);
+    else group.add(capMesh);
+  }
+
+  // Live clean-room HairMesh system mounted directly in Blender CC0 head space!
+  if (useHairMesh && headGeoRef) {
+    const hmProj =
+      resolvedHairSource === 'hairmesh_side'
+        ? createSweptSideBobPreset()
+        : resolvedHairSource === 'hairmesh_twins'
+          ? createTwinTailsPreset()
+          : createVesperBobHairMeshProject();
+    const compiled = compileHairMeshProject(hmProj);
+    const hmGroup = new THREE.Group();
+    hmGroup.name = `hairmesh_${resolvedHairSource}`;
+    hmGroup.scale.setScalar(headScaleRef);
+    hmGroup.position.copy(headLocalPosRef);
+    for (const g of compiled.groups) {
+      const geo = groupToBufferGeometry(g);
+      dollShellGeos.push(geo);
+      let mat: THREE.Material;
+      if (hairShaderOverride) {
+        const sm = createPartShaderMaterial({
+          baseColor: config.hair.baseColor || g.color,
+          secondaryColor: config.hair.highlightColor,
+          override: hairShaderOverride,
+          lighting: studioLighting,
+          skinned: false,
+          isHair: true,
+          waveBands: config.hair.waveBands ?? 0.9,
+        });
+        sm.side = THREE.DoubleSide;
+        allShaderMats.push(sm);
+        mat = sm;
+      } else {
+        const pm = new THREE.MeshPhysicalMaterial({
+          color: config.hair.baseColor || g.color,
+          roughness: 0.56,
+          metalness: 0.08,
+          clearcoat: 0.12,
+          clearcoatRoughness: 0.45,
+          sheen: 0.24,
+          sheenColor: new THREE.Color(config.hair.secondaryHighlightColor || '#7dd3fc'),
+          sheenRoughness: 0.58,
+          side: THREE.DoubleSide,
+        });
+        allStdMats.push(pm);
+        mat = pm;
+      }
+      const m = new THREE.Mesh(geo, mat);
+      m.name = `hm_${g.groupId}`;
+      m.castShadow = true;
+      m.receiveShadow = true;
+      hmGroup.add(m);
+    }
+    if (headBone) headBone.add(hmGroup);
+    else group.add(hmGroup);
   }
 
   // Optional CC0 VRoid beta Darkness_Shibu bob hair (alpha-masked artist strands!)
@@ -234,9 +366,9 @@ export function assembleAnatomyCharacter(
         const orig = child.material as THREE.MeshStandardMaterial;
         if (orig && 'color' in orig) {
           const cloned = orig.clone();
-          cloned.color.set('#141c2c');
-          cloned.roughness = 0.45;
-          cloned.metalness = 0.12;
+          cloned.color.set(config.hair.baseColor || '#141c2c');
+          cloned.roughness = 0.48;
+          cloned.metalness = 0.10;
           cloned.alphaTest = 0.25;
           cloned.side = THREE.DoubleSide;
           child.material = cloned;
@@ -269,6 +401,7 @@ export function assembleAnatomyCharacter(
     const val = clay ? 1.0 : 0.0;
     for (const m of allShaderMats) {
       if (m.uniforms.uClayMode) m.uniforms.uClayMode.value = val;
+      if (clay && m.uniforms.uPreset) m.uniforms.uPreset.value = 5; // clay_sculpt
     }
     teethMat.color.set(clay ? '#9a9a9e' : '#e6ddd4');
     mouthInnerMat.color.set(clay ? '#66666a' : '#3b0e18');

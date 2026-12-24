@@ -115,20 +115,20 @@ function AppWorkspace() {
   return (
     <div className="dojo-app-frame flex h-screen w-screen flex-col text-zinc-100">
       {/* Game-Like Top Navigation Bar */}
-      <header className="flex h-12 shrink-0 items-center justify-between border-b border-zinc-800/90 bg-zinc-950 px-4">
+      <header className="aaa-glass relative z-10 flex h-12 shrink-0 items-center justify-between border-x-0 border-t-0 border-b border-white/10 bg-[#0b0e13]/85 px-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-500 text-zinc-950 shadow-sm shadow-amber-500/30">
-            <Sparkles className="h-4 w-4" />
+          <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-cyan-300/30 bg-gradient-to-br from-cyan-400/20 via-slate-900 to-rose-500/20 text-cyan-300 shadow-[0_0_14px_rgba(103,232,249,0.22),0_0_10px_rgba(244,63,94,0.16)]">
+            <Sparkles className="h-4 w-4 drop-shadow-[0_0_6px_rgba(103,232,249,0.55)]" />
           </div>
           <div>
-            <h1 className="text-sm font-extrabold tracking-wider text-zinc-100">
-              CHARACTER<span className="text-amber-500">DOJO</span>
+            <h1 className="text-sm font-extrabold tracking-[0.14em] text-zinc-100">
+              CHARACTER<span className="bg-gradient-to-r from-cyan-300 to-rose-400 bg-clip-text text-transparent drop-shadow-[0_0_8px_rgba(103,232,249,0.28)]">DOJO</span>
             </h1>
           </div>
         </div>
 
         {/* Mode Switcher: Character Forge vs Asset Manager */}
-        <div className="dojo-mode-switch flex items-center gap-1 rounded-lg border p-1">
+        <div className="dojo-mode-switch flex items-center gap-1 rounded-xl border border-white/10 bg-[#11161f]/75 p-1 backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
           <GameButton
             id="dojo-mode-forge"
             layoutGroup="dojo-mode-switch"
