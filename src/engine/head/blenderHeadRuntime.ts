@@ -30,6 +30,8 @@ export interface BlenderHeadParams {
   lipFullness: number;  // 0.6..1.5
   craniumWidth: number; // 0.85..1.20
   craniumDepth: number; // 0.85..1.20
+  vLine?: number;       // 0..1 comic/stylized diamond-heart V-line jawline & delicate chin
+  faceSmooth?: number;  // 0..1 smooths deep eye sockets & heavy brow overhang for clean stylized planes
 }
 
 export function createDefaultBlenderHeadParams(): BlenderHeadParams {
@@ -37,16 +39,18 @@ export function createDefaultBlenderHeadParams(): BlenderHeadParams {
     mode: 'generic',
     subdivLevel: 1,
     faceting: 0.0,
-    feminine: 0.62,
-    jawWidth: 0.98,
-    chinWidth: 0.96,
-    chinLength: 0.97,
-    cheekbone: 1.01,
-    noseScale: 0.94,
-    browRidge: -0.10,
-    lipFullness: 1.06,
-    craniumWidth: 0.98,
+    feminine: 0.80,
+    jawWidth: 0.96,
+    chinWidth: 0.86,
+    chinLength: 0.95,
+    cheekbone: 0.99,
+    noseScale: 0.86,
+    browRidge: -0.34,
+    lipFullness: 1.04,
+    craniumWidth: 1.03,
     craniumDepth: 0.99,
+    vLine: 0.72,
+    faceSmooth: 0.85,
   };
 }
 
@@ -246,6 +250,8 @@ function deformBlenderHead(basePos: Float32Array, p: BlenderHeadParams): Float32
   const out = new Float32Array(basePos.length);
   const numV = basePos.length / 3;
   const fem = clamp(p.feminine, 0, 1);
+  const vLine = clamp(p.vLine ?? 0, 0, 1);
+  const faceSmooth = clamp(p.faceSmooth ?? 0, 0, 1);
 
   for (let i = 0; i < numV; i++) {
     let x = basePos[i * 3];
@@ -253,42 +259,79 @@ function deformBlenderHead(basePos: Float32Array, p: BlenderHeadParams): Float32
     let z = basePos[i * 3 + 2];
     const absX = Math.abs(x);
 
-    // Coordinates are roughly: X=[-0.086,0.086], Y=[-0.117,0.117], Z=[-0.112,0.112]
-    const frontW = smooth(-0.01, 0.06, z);
-    const lowerW = smooth(0.02, -0.09, y);
-    const jawW = Math.exp(-Math.pow((y + 0.065) / 0.052, 2)) * smooth(0.01, 0.055, absX);
-    const chinW = Math.exp(-Math.pow((y + 0.105) / 0.036, 2)) * Math.exp(-Math.pow(absX / 0.036, 2)) * frontW;
-    const cheekW = Math.exp(-Math.pow((y + 0.018) / 0.044, 2)) * Math.exp(-Math.pow((absX - 0.048) / 0.036, 2)) * frontW;
-    const noseW = Math.exp(-Math.pow((y + 0.022) / 0.032, 2)) * Math.exp(-Math.pow(absX / 0.022, 2)) * smooth(0.065, 0.105, z);
-    const browW = Math.exp(-Math.pow((y - 0.022) / 0.018, 2)) * Math.exp(-Math.pow(absX / 0.055, 2)) * frontW;
-    const lipW = Math.exp(-Math.pow((y + 0.058) / 0.020, 2)) * Math.exp(-Math.pow(absX / 0.032, 2)) * smooth(0.05, 0.095, z);
+    // True measured Blender CC0 head coordinates: X=[-0.086,0.086], Y=[-0.117,0.117], Z=[-0.112,0.112]
+    // Brow ridge ~ y=+0.014, eye sockets ~ y=-0.004 z=0.068..0.075, nose tip ~ y=-0.038 z=0.112,
+    // lip mound ~ y=-0.070 z=0.097, jaw corner ~ |x|=0.047..0.063 y=-0.090..-0.050, chin ~ y=-0.108
+    const frontW = smooth(-0.01, 0.058, z);
+    const lowerW = smooth(0.01, -0.095, y);
+    const jawW = Math.exp(-Math.pow((y + 0.068) / 0.038, 2)) * smooth(0.022, 0.055, absX) * smooth(-0.02, 0.045, z);
+    const chinW = Math.exp(-Math.pow((y + 0.106) / 0.028, 2)) * Math.exp(-Math.pow(absX / 0.040, 2)) * frontW;
+    const chinTipW = Math.exp(-Math.pow((y + 0.109) / 0.018, 2)) * Math.exp(-Math.pow(absX / 0.020, 2)) * frontW;
+    const cheekW = Math.exp(-Math.pow((y + 0.024) / 0.030, 2)) * Math.exp(-Math.pow((absX - 0.044) / 0.028, 2)) * frontW;
+    const socketW = Math.exp(-Math.pow((y + 0.004) / 0.016, 2)) * Math.exp(-Math.pow((absX - 0.032) / 0.020, 2)) * smooth(0.038, 0.070, z);
+    const browW = Math.exp(-Math.pow((y - 0.014) / 0.016, 2)) * Math.exp(-Math.pow(absX / 0.056, 2)) * frontW;
+    const noseBridgeW = Math.exp(-Math.pow((y + 0.016) / 0.014, 2)) * Math.exp(-Math.pow(absX / 0.018, 2)) * smooth(0.070, 0.100, z);
+    const noseTipW = Math.exp(-Math.pow((y + 0.038) / 0.017, 2)) * Math.exp(-Math.pow(absX / 0.023, 2)) * smooth(0.072, 0.106, z);
+    const lipW = Math.exp(-Math.pow((y + 0.070) / 0.018, 2)) * Math.exp(-Math.pow(absX / 0.031, 2)) * smooth(0.055, 0.095, z);
+    const templeW = Math.exp(-Math.pow((y - 0.032) / 0.034, 2)) * smooth(0.035, 0.072, absX) * frontW;
     const craniumW = smooth(-0.02, 0.06, y);
 
     // Cranium width & depth
     x *= 1.0 + (p.craniumWidth - 1.0) * (0.35 + 0.65 * craniumW);
     z *= 1.0 + (p.craniumDepth - 1.0) * (0.35 + 0.65 * craniumW);
 
-    // Feminine refinement (subtle artist-proportion blend without gaunt cheek pinching!)
+    // Feminine refinement (smooth continuous curve — NO gaunt cheekbone pinching!)
     if (fem > 0.001) {
-      x *= 1.0 - 0.075 * fem * jawW;
-      x *= 1.0 - 0.11 * fem * chinW;
-      y += 0.005 * fem * lowerW * frontW;
+      const femTaper = smooth(0.015, -0.105, y) * smooth(-0.025, 0.055, z);
+      x *= 1.0 - 0.06 * fem * femTaper;
+      y += 0.004 * fem * lowerW * frontW;
       z -= 0.004 * fem * browW;
-      x += Math.sign(x) * 0.003 * fem * cheekW;
-      z += 0.004 * fem * cheekW;
-      z -= 0.003 * fem * noseW;
+      z -= 0.0025 * fem * noseTipW;
+      z += 0.0025 * fem * templeW;
     }
 
-    // Individual sliders
+    // Stylized comic/anime V-line silhouette: monotonic smooth taper + sub-malar cheek fill
+    // (avoids the sharp concave hollow between cheekbone & jaw!)
+    if (vLine > 0.001) {
+      const vTaper = smooth(0.022, -0.112, y);
+      const sideFactor = smooth(0.008, 0.048, absX);
+      const faceSideMask = smooth(-0.028, 0.052, z);
+      // Smooth continuous narrowing from cheek down to chin tip
+      x *= 1.0 - (0.045 + 0.145 * vTaper) * vLine * vTaper * faceSideMask * (0.55 + 0.45 * sideFactor);
+      // Fill the mid-cheek / sub-malar plane gently so the contour curves outward softly like comic art
+      const subMalarW = Math.exp(-Math.pow((y + 0.044) / 0.030, 2)) * Math.exp(-Math.pow((absX - 0.046) / 0.026, 2)) * smooth(0.005, 0.065, z);
+      x += Math.sign(x) * 0.0055 * vLine * subMalarW;
+      z += 0.0075 * vLine * subMalarW;
+      // Gently round & lift chin tip
+      y += 0.006 * vLine * chinW;
+      z += 0.0045 * vLine * chinTipW;
+      y += 0.003 * vLine * smooth(-0.02, -0.10, y) * frontW;
+    }
+
+    // Smooth stylized face plane (fills deep boxy eye sockets & softens heavy brow overhang)
+    if (faceSmooth > 0.001) {
+      z += 0.013 * faceSmooth * socketW;
+      z -= 0.007 * faceSmooth * browW;
+      z -= 0.003 * faceSmooth * noseBridgeW;
+      x *= 1.0 - 0.16 * faceSmooth * noseTipW;
+      z -= 0.004 * faceSmooth * noseTipW;
+      y += 0.0018 * faceSmooth * noseTipW;
+      // Cushion the outer zygomatic crease so cheeks stay luminous and smooth
+      const creaseW = Math.exp(-Math.pow((y + 0.040) / 0.026, 2)) * Math.exp(-Math.pow((absX - 0.042) / 0.024, 2)) * smooth(0.01, 0.068, z);
+      z += 0.0055 * faceSmooth * creaseW;
+    }
+
+    // Individual landmark sliders
     x *= 1.0 + (p.jawWidth - 1.0) * jawW;
     x *= 1.0 + (p.chinWidth - 1.0) * chinW;
     y -= (p.chinLength - 1.0) * 0.045 * lowerW;
     x += Math.sign(x) * (p.cheekbone - 1.0) * 0.022 * cheekW;
     z += (p.cheekbone - 1.0) * 0.014 * cheekW;
-    z += (p.noseScale - 1.0) * 0.024 * noseW;
-    x *= 1.0 + (p.noseScale - 1.0) * 0.25 * noseW;
+    z += (p.noseScale - 1.0) * 0.024 * noseTipW;
+    x *= 1.0 + (p.noseScale - 1.0) * 0.28 * noseTipW;
+    z += (p.noseScale - 1.0) * 0.008 * noseBridgeW;
     z += p.browRidge * 0.010 * browW;
-    z += (p.lipFullness - 1.0) * 0.010 * lipW;
+    z += (p.lipFullness - 1.0) * 0.011 * lipW;
 
     out[i * 3] = x;
     out[i * 3 + 1] = y;
@@ -313,6 +356,48 @@ export function buildBlenderHeadGeometry(
 
   let curPos = deformBlenderHead(basePos, params);
   let curQuads = baseQuads;
+
+  // Selective cheek/socket Laplacian smoothing (irons out Blender's harsh zygomatic hollow while
+  // keeping ears, nose tip, lips, jawline, and chin crisp!)
+  const faceSmooth = clamp(params.faceSmooth ?? 0, 0, 1);
+  if (params.mode === 'generic' && faceSmooth > 0.05) {
+    const nv = curPos.length / 3;
+    const adj: number[][] = Array.from({ length: nv }, () => []);
+    for (let f = 0; f < curQuads.length; f += 4) {
+      const q0 = curQuads[f], q1 = curQuads[f + 1], q2 = curQuads[f + 2], q3 = curQuads[f + 3];
+      const pairs = [[q0, q1], [q1, q2], [q2, q3], [q3, q0]];
+      for (const [a, b] of pairs) {
+        if (!adj[a].includes(b)) adj[a].push(b);
+        if (!adj[b].includes(a)) adj[b].push(a);
+      }
+    }
+    for (let pass = 0; pass < 3; pass++) {
+      const next = new Float32Array(curPos);
+      for (let i = 0; i < nv; i++) {
+        const x = curPos[i * 3], y = curPos[i * 3 + 1], z = curPos[i * 3 + 2];
+        const absX = Math.abs(x);
+        // Target ONLY the cheek hollows / zygomatic shelf / side-eye transition (not nose tip, lips, or ears!)
+        const wCheek =
+          Math.exp(-Math.pow((y + 0.036) / 0.036, 2)) *
+          Math.exp(-Math.pow((absX - 0.044) / 0.025, 2)) *
+          smooth(0.002, 0.060, z);
+        const w = clamp(wCheek * faceSmooth * 0.72, 0, 0.72);
+        const nbrs = adj[i];
+        if (w < 0.02 || nbrs.length === 0) continue;
+        let ax = 0, ay = 0, az = 0;
+        for (const nb of nbrs) {
+          ax += curPos[nb * 3];
+          ay += curPos[nb * 3 + 1];
+          az += curPos[nb * 3 + 2];
+        }
+        ax /= nbrs.length; ay /= nbrs.length; az /= nbrs.length;
+        next[i * 3] = x + (ax - x) * w;
+        next[i * 3 + 1] = y + (ay - y) * w;
+        next[i * 3 + 2] = z + (az - z) * w;
+      }
+      curPos = next;
+    }
+  }
 
   const subdivs = params.mode === 'planar' ? Math.min(1, params.subdivLevel) : params.subdivLevel;
   for (let s = 0; s < subdivs; s++) {

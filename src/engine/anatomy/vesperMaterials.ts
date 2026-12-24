@@ -797,30 +797,30 @@ export function createVesperHeadSkinMaterial(
         vec3 H2 = normalize(L2 + V);
 
         vec3 albedo = uClayMode > 0.5 ? vec3(0.68, 0.67, 0.66) : uBaseColor;
-        float localRough = uClayMode > 0.5 ? 0.72 : max(uRoughness, 0.56);
+        float localRough = uClayMode > 0.5 ? 0.72 : max(uRoughness, 0.44);
 
         float ndl = dot(N, L);
         float ndv = max(dot(N, V), 0.0);
-        float softWrap = smoothstep(-0.30, 0.90, ndl);
-        float celBand = mix(softWrap, smoothstep(-0.08, 0.38, ndl), uStylizedMix * 0.55 + uNoirMood * 0.22);
-        float sssBand = exp(-pow((ndl + 0.04) / 0.30, 2.0)) * (1.0 - uClayMode);
+        float softWrap = smoothstep(-0.38, 0.88, ndl);
+        float celBand = mix(softWrap, smoothstep(-0.14, 0.36, ndl), uStylizedMix * 0.48 + uNoirMood * 0.16);
+        float sssBand = exp(-pow((ndl + 0.04) / 0.32, 2.0)) * (1.0 - uClayMode);
 
-        vec3 shadowIndigo = mix(vec3(0.24, 0.18, 0.24), vec3(0.06, 0.07, 0.16), uNoirMood);
-        shadowIndigo = mix(shadowIndigo, vec3(0.26, 0.27, 0.30), uClayMode);
+        vec3 shadowIndigo = mix(vec3(0.32, 0.25, 0.30), vec3(0.14, 0.13, 0.22), uNoirMood);
+        shadowIndigo = mix(shadowIndigo, vec3(0.28, 0.29, 0.32), uClayMode);
 
         vec3 diffuseKey = uKeyColor * uKeyIntensity * celBand;
         float ndl2 = dot(N, L2);
-        vec3 diffuseFill = uFillColor * uFillIntensity * smoothstep(-0.35, 0.85, ndl2) * (1.0 - uNoirMood * 0.35);
-        vec3 hemi = mix(vec3(0.04, 0.04, 0.10), vec3(0.18, 0.24, 0.36), N.y * 0.5 + 0.5);
+        vec3 diffuseFill = uFillColor * uFillIntensity * smoothstep(-0.40, 0.85, ndl2) * (1.0 - uNoirMood * 0.22);
+        vec3 hemi = mix(vec3(0.10, 0.09, 0.16), vec3(0.24, 0.29, 0.40), N.y * 0.5 + 0.5);
 
-        vec3 lit = albedo * (mix(shadowIndigo, vec3(1.0), celBand) * (diffuseKey + diffuseFill + hemi + vec3(0.14)));
-        lit += uSubsurfaceColor * sssBand * 0.18 * uKeyIntensity * albedo * (1.0 - uNoirMood * 0.25);
+        vec3 lit = albedo * (mix(shadowIndigo, vec3(1.0), celBand) * (diffuseKey + diffuseFill + hemi + vec3(0.18)));
+        lit += uSubsurfaceColor * sssBand * 0.20 * uKeyIntensity * albedo * (1.0 - uNoirMood * 0.22);
 
         float specPow = mix(128.0, 12.0, localRough * localRough);
         float ndh = max(dot(N, H), 0.0);
         float ndh2 = max(dot(N, H2), 0.0);
-        vec3 spec = uKeyColor * pow(ndh, specPow) * 0.16 * smoothstep(-0.10, 0.45, ndl);
-        spec += uFillColor * pow(ndh2, specPow * 0.45) * 0.10 * smoothstep(-0.25, 0.75, ndl2);
+        vec3 spec = uKeyColor * pow(ndh, specPow) * 0.20 * smoothstep(-0.10, 0.45, ndl);
+        spec += uFillColor * pow(ndh2, specPow * 0.45) * 0.11 * smoothstep(-0.25, 0.75, ndl2);
 
         float rimBack = smoothstep(-0.15, 0.85, dot(-N, L) * 0.35 + dot(N, normalize(uRimDir)) * 0.80 + 0.32);
         float rimMask = pow(1.0 - ndv, mix(3.2, 2.5, uNoirMood)) * (0.38 + 0.62 * rimBack);

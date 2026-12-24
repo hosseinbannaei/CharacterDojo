@@ -23,6 +23,34 @@ import {
   SHADER_PRESET_META,
   STUDIO_LIGHTING_PRESETS,
 } from '../engine/anatomy/shaderLibrary';
+import {
+  buildFFDMacro,
+  checkFFDInversion,
+  createEmotionWeights,
+  createFaceRuntimeState,
+  EMOTION_PAD_VERTICES,
+  emotionWeightsToPad,
+  evaluateFaceFrame,
+  OUTER_EMOTIONS,
+  padToEmotionWeights,
+  type FaceControlInput,
+  type FaceRuntimeState,
+} from '../engine/face/dynamicFaceCore';
+import { DYNAMIC_FACE_PRESETS } from '../engine/face/dynamicFacePresets';
+import { attachDynamicFace, type DynamicFaceView } from '../engine/face/dynamicFaceRenderer';
+import {
+  createDefaultPose,
+  createDefaultTransform,
+  EMOTIONS,
+  PRIMITIVE_KINDS,
+  VISEMES,
+  type Emotion,
+  type FaceDocument,
+  type FacePart,
+  type FacePoseOverride,
+  type PrimitiveKind,
+  type Viseme,
+} from '../engine/face/dynamicFaceSchema';
 import type {
   PartShaderOverride,
   ProceduralPatternId,
@@ -38,6 +66,9 @@ declare global {
       setOptions: (patch: Partial<LiveState>) => Promise<void>;
       getModes: () => string[];
       getStats: () => Record<string, unknown>;
+      setFacePreset: (presetId: string) => void;
+      setFaceEmotion: (emotion: Emotion) => void;
+      setFaceControls: (patch: Partial<FaceControlInput>) => void;
     };
   }
 }
@@ -62,6 +93,7 @@ interface LiveState {
   hairWaveBands: number;
   blenderHead: Omit<BlenderHeadParams, 'mode' | 'subdivLevel' | 'faceting'>;
   headSubdivOverride: -1 | 0 | 1 | 2;
+  facePresetId: string;
 }
 
 const mkDefaultPartShader = (preset: ShaderPresetId = 'noir_porcelain'): PartShaderOverride => ({
@@ -80,14 +112,15 @@ const mkDefaultPartShader = (preset: ShaderPresetId = 'noir_porcelain'): PartSha
 
 const defaultHead = createDefaultBlenderHeadParams();
 const liveState: LiveState = {
-  detailLevel: 0.50,
-  lowPolyFaceting: 0.12,
+  detailLevel: 0.92,
+  lowPolyFaceting: 0.04,
   faceStyle: 'doll_2d',
   headPreset: 'generic',
-  hairSource: 'hairmesh',
+  hairSource: 'shibu_cc0',
   studioLighting: 'sculpt_studio',
   activeShaderPart: 'body',
   useCustomShaders: false,
+  facePresetId: 'vesper_comic',
   partShaders: {
     body: mkDefaultPartShader('noir_porcelain'),
     head: mkDefaultPartShader('noir_porcelain'),
@@ -109,11 +142,13 @@ const liveState: LiveState = {
     lipFullness: defaultHead.lipFullness,
     craniumWidth: defaultHead.craniumWidth,
     craniumDepth: defaultHead.craniumDepth,
+    vLine: defaultHead.vLine ?? 0.78,
+    faceSmooth: defaultHead.faceSmooth ?? 0.80,
   },
 };
 
 const BODY_SILHOUETTE_PRESETS: Record<LiveState['bodyPreset'], Partial<AnatomyConfig['elongation']>> = {
-  vesper: { legElongation: 1.09, waistCincher: 0.89, hipFlare: 1.04, bustSculpt: 1.05, shoulderSculpt: 0.98, neckElongation: 1.06, neckSlim: 0.93, headScale: 0.94 },
+  vesper: { legElongation: 1.11, waistCincher: 0.88, hipFlare: 1.05, bustSculpt: 1.05, shoulderSculpt: 0.99, neckElongation: 1.07, neckSlim: 0.92, headScale: 0.90 },
   editorial: { legElongation: 1.16, waistCincher: 0.84, hipFlare: 1.08, bustSculpt: 1.02, shoulderSculpt: 0.96, neckElongation: 1.12, neckSlim: 0.89, headScale: 0.90 },
   soft_doll: { legElongation: 1.01, waistCincher: 0.92, hipFlare: 1.09, bustSculpt: 1.07, shoulderSculpt: 0.92, neckElongation: 1.02, neckSlim: 0.94, headScale: 1.06 },
   athletic: { legElongation: 1.06, waistCincher: 0.95, hipFlare: 1.02, bustSculpt: 1.00, shoulderSculpt: 1.05, neckElongation: 1.02, neckSlim: 0.99, headScale: 0.96 },
@@ -214,9 +249,37 @@ grid.position.y = 0.002;
 (grid.material as THREE.Material).opacity = 0.24;
 scene.add(grid);
 
+// Soft radial contact shadow decal grounds the heels cleanly on the studio floor
+const contactShadowCanvas = document.createElement('canvas');
+contactShadowCanvas.width = 256;
+contactShadowCanvas.height = 256;
+const csCtx = contactShadowCanvas.getContext('2d')!;
+const csGrad = csCtx.createRadialGradient(128, 128, 8, 128, 128, 124);
+csGrad.addColorStop(0.0, 'rgba(0, 0, 0, 0.56)');
+csGrad.addColorStop(0.45, 'rgba(0, 0, 0, 0.24)');
+csGrad.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
+csCtx.fillStyle = csGrad;
+csCtx.fillRect(0, 0, 256, 256);
+const contactShadowTex = new THREE.CanvasTexture(contactShadowCanvas);
+const contactShadow = new THREE.Mesh(
+  new THREE.PlaneGeometry(1.15, 0.95),
+  new THREE.MeshBasicMaterial({ map: contactShadowTex, transparent: true, depthWrite: false }),
+);
+contactShadow.rotation.x = -Math.PI / 2;
+contactShadow.position.set(0, 0.004, 0.02);
+scene.add(contactShadow);
+
 const keyLight = new THREE.DirectionalLight('#fff2e5', 2.2);
 keyLight.position.set(2.2, 3.6, 2.8);
 keyLight.castShadow = true;
+keyLight.shadow.mapSize.set(1024, 1024);
+keyLight.shadow.camera.near = 0.5;
+keyLight.shadow.camera.far = 12;
+keyLight.shadow.camera.left = -1.6;
+keyLight.shadow.camera.right = 1.6;
+keyLight.shadow.camera.top = 2.6;
+keyLight.shadow.camera.bottom = -0.6;
+keyLight.shadow.bias = -0.0004;
 scene.add(keyLight);
 
 const fillLight = new THREE.DirectionalLight('#38bdf8', 0.85);
@@ -236,7 +299,91 @@ let activeCleanup: (() => void) | null = null;
 let lastStats: Record<string, unknown> = {};
 let currentMode = 'vesper_ref_pose';
 
+// DynamicFaceEngine live state (persists across camera/view switches)
+let activeFaceView: DynamicFaceView | null = null;
+let activeFaceDoc: FaceDocument | null = null;
+let activeFaceState: FaceRuntimeState | null = null;
+let activeFaceEmotion: Emotion = 'neutral';
+let selectedFacePartId: string | null = null;
+const faceControls: FaceControlInput = {
+  gazeX: 0,
+  gazeY: 0,
+  blinkLeft: 0,
+  blinkRight: 0,
+  viseme: 'rest',
+  speechStrength: 0.75,
+  scrubbing: false,
+};
+const faceDocCache = new Map<string, FaceDocument>();
+const tempLightDir = new THREE.Vector3(0.45, 0.55, 0.7).normalize();
+let lastFrameTimeMs = performance.now();
+
+function getOrCreateFaceDoc(presetId: string): FaceDocument | null {
+  if (presetId === 'off') return null;
+  let doc = faceDocCache.get(presetId);
+  if (!doc) {
+    const entry = DYNAMIC_FACE_PRESETS.find((p) => p.id === presetId);
+    if (!entry) return null;
+    doc = entry.create();
+    faceDocCache.set(presetId, doc);
+  }
+  return doc;
+}
+
+function mountFaceOnHandle(handle: AnatomyCharacterHandle, forceRebuild = false) {
+  if (activeFaceView) {
+    activeFaceView.dispose();
+    activeFaceView = null;
+  }
+  const doc = getOrCreateFaceDoc(liveState.facePresetId);
+  if (!doc) {
+    activeFaceDoc = null;
+    activeFaceState = null;
+    return;
+  }
+  const headBone = handle.anatomy.boneByName.get('head');
+  const headMesh = (headBone?.getObjectByName(`blender_cc0_head_${liveState.headPreset}`)
+    ?? handle.group.getObjectByName(`blender_cc0_head_${liveState.headPreset}`)) as THREE.Mesh | undefined;
+  if (!headMesh) return;
+
+  const isSameDoc = activeFaceDoc === doc && !forceRebuild;
+  activeFaceDoc = doc;
+  if (!isSameDoc || !activeFaceState) {
+    activeFaceState = createFaceRuntimeState(doc, activeFaceEmotion);
+    if (!selectedFacePartId || !doc.parts.some((p) => p.id === selectedFacePartId)) {
+      selectedFacePartId = doc.parts[0]?.id ?? null;
+    }
+  }
+  activeFaceView = attachDynamicFace(headMesh, doc);
+  tempLightDir.copy(keyLight.position).normalize();
+  const frame = evaluateFaceFrame(doc, activeFaceState, faceControls, 0);
+  activeFaceView.sync(frame, doc, tempLightDir);
+}
+
+let activeHandleRef: AnatomyCharacterHandle | null = null;
+let uiWeightBarEls: Record<Emotion, HTMLElement> | null = null;
+let uiPadRedraw: (() => void) | null = null;
+
+function stepActiveFace(dt: number) {
+  if (!activeFaceView || !activeFaceDoc || !activeFaceState) return;
+  tempLightDir.copy(keyLight.position).normalize();
+  const frame = evaluateFaceFrame(activeFaceDoc, activeFaceState, faceControls, dt);
+  activeFaceView.sync(frame, activeFaceDoc, tempLightDir);
+  if (uiWeightBarEls) {
+    for (let i = 0; i < EMOTIONS.length; i++) {
+      const el = uiWeightBarEls[EMOTIONS[i]];
+      if (el) el.style.width = `${Math.round((frame.weights[i] ?? 0) * 100)}%`;
+    }
+  }
+  if (uiPadRedraw) uiPadRedraw();
+}
+
 function clearActive() {
+  if (activeFaceView) {
+    activeFaceView.dispose();
+    activeFaceView = null;
+  }
+  activeHandleRef = null;
   if (activeCleanup) {
     activeCleanup();
     activeCleanup = null;
@@ -379,6 +526,10 @@ function mountAnatomy(options: {
   wrapper.add(handle.group);
   scene.add(wrapper);
   activeGroup = wrapper;
+  activeHandleRef = handle;
+  if (!options.clay && !options.rawBase) {
+    mountFaceOnHandle(handle);
+  }
   activeCleanup = () => {
     handle.dispose();
     rig.helper.dispose();
@@ -587,7 +738,7 @@ if (toolbar && !isHeadless) {
     }, 55);
   };
 
-  let activeTab: 'head' | 'body' | 'hair' | 'shaders' | 'studio' = 'head';
+  let activeTab: 'face' | 'head' | 'body' | 'hair' | 'shaders' | 'studio' = 'face';
 
   const btnStyle = `
     padding: 5px 8px; border-radius: 6px; cursor: pointer;
@@ -645,13 +796,13 @@ if (toolbar && !isHeadless) {
     panel.appendChild(title);
 
     const tabs = document.createElement('div');
-    tabs.style.cssText = 'display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; margin-bottom: 2px;';
-    for (const t of ['head', 'body', 'hair', 'shaders', 'studio'] as const) {
+    tabs.style.cssText = 'display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; margin-bottom: 2px;';
+    for (const t of ['face', 'head', 'body', 'hair', 'shaders', 'studio'] as const) {
       const b = document.createElement('button');
       b.textContent = t.toUpperCase();
       b.style.cssText = activeTab === t ? btnActive : btnStyle;
-      b.style.padding = '4px 2px';
-      b.style.fontSize = '9.5px';
+      b.style.padding = '4px 1px';
+      b.style.fontSize = '8.5px';
       b.onclick = () => { activeTab = t; renderPanel(); };
       tabs.appendChild(b);
     }
@@ -668,7 +819,413 @@ if (toolbar && !isHeadless) {
       body.appendChild(h);
     };
 
-    if (activeTab === 'head') {
+    uiWeightBarEls = null;
+    uiPadRedraw = null;
+
+    if (activeTab === 'face') {
+      addSec('DynamicFaceEngine Preset');
+      const pg = document.createElement('div');
+      pg.style.cssText = 'display: grid; grid-template-columns: 1fr 1fr; gap: 3px;';
+      const presetChoices: Array<[string, string]> = [
+        ...DYNAMIC_FACE_PRESETS.map((p): [string, string] => [p.id, p.label]),
+        ['off', 'Off'],
+      ];
+      for (const [id, lbl] of presetChoices) {
+        const b = document.createElement('button');
+        b.textContent = lbl;
+        b.style.cssText = liveState.facePresetId === id ? btnActive : btnStyle;
+        b.style.fontSize = '9.5px';
+        b.style.padding = '4px 4px';
+        b.onclick = () => {
+          liveState.facePresetId = id;
+          if (activeHandleRef) mountFaceOnHandle(activeHandleRef, true);
+          renderPanel();
+          renderer.render(scene, camera);
+        };
+        pg.appendChild(b);
+      }
+      body.appendChild(pg);
+
+      if (activeFaceDoc && activeFaceState) {
+        const doc = activeFaceDoc;
+        const st = activeFaceState;
+
+        addSec('7-Emotion Pad (Drag to Blend)');
+        const padSize = 186;
+        const padCanvas = document.createElement('canvas');
+        padCanvas.width = padSize;
+        padCanvas.height = padSize;
+        padCanvas.style.cssText = 'width: 100%; max-width: 186px; aspect-ratio: 1; align-self: center; border-radius: 8px; background: rgba(15,23,42,0.75); border: 1px solid rgba(103,232,249,0.22); cursor: crosshair; touch-action: none;';
+        const ctx = padCanvas.getContext('2d')!;
+        const padR = padSize * 0.36;
+        const padCX = padSize * 0.5;
+        const padCY = padSize * 0.5;
+
+        const drawPad = () => {
+          ctx.clearRect(0, 0, padSize, padSize);
+          // Sector lines & hexagon
+          ctx.strokeStyle = 'rgba(103,232,249,0.18)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          OUTER_EMOTIONS.forEach((em, idx) => {
+            const [vx, vy] = EMOTION_PAD_VERTICES[em];
+            const sx = padCX + vx * padR;
+            const sy = padCY - vy * padR;
+            if (idx === 0) ctx.moveTo(sx, sy);
+            else ctx.lineTo(sx, sy);
+          });
+          ctx.closePath();
+          ctx.stroke();
+
+          OUTER_EMOTIONS.forEach((em) => {
+            const [vx, vy] = EMOTION_PAD_VERTICES[em];
+            const sx = padCX + vx * padR;
+            const sy = padCY - vy * padR;
+            ctx.beginPath();
+            ctx.moveTo(padCX, padCY);
+            ctx.lineTo(sx, sy);
+            ctx.stroke();
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = '600 9px system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(em.slice(0, 4).toUpperCase(), padCX + vx * (padR + 18), padCY - vy * (padR + 15));
+          });
+
+          // Live weighted indicator dot
+          const [dx, dy] = emotionWeightsToPad(st.weights);
+          const dotX = padCX + dx * padR;
+          const dotY = padCY - dy * padR;
+          ctx.fillStyle = '#f43f5e';
+          ctx.beginPath();
+          ctx.arc(dotX, dotY, 6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#fff';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        };
+        uiPadRedraw = drawPad;
+        drawPad();
+
+        let draggingPad = false;
+        const applyPadEvent = (ev: PointerEvent) => {
+          const rect = padCanvas.getBoundingClientRect();
+          const lx = ((ev.clientX - rect.left) / rect.width) * padSize;
+          const ly = ((ev.clientY - rect.top) / rect.height) * padSize;
+          const px = (lx - padCX) / padR;
+          const py = -(ly - padCY) / padR;
+          st.targetWeights = padToEmotionWeights(px, py);
+          let bestIdx = 0;
+          for (let i = 1; i < EMOTIONS.length; i++) {
+            if (st.targetWeights[i] > st.targetWeights[bestIdx]) bestIdx = i;
+          }
+          activeFaceEmotion = EMOTIONS[bestIdx];
+          drawPad();
+        };
+        padCanvas.onpointerdown = (ev) => {
+          draggingPad = true;
+          padCanvas.setPointerCapture(ev.pointerId);
+          applyPadEvent(ev);
+        };
+        padCanvas.onpointermove = (ev) => { if (draggingPad) applyPadEvent(ev); };
+        padCanvas.onpointerup = () => { draggingPad = false; };
+        body.appendChild(padCanvas);
+
+        const ebRow = document.createElement('div');
+        ebRow.style.cssText = 'display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px;';
+        for (const em of EMOTIONS) {
+          const b = document.createElement('button');
+          b.textContent = em.slice(0, 5);
+          b.style.cssText = activeFaceEmotion === em ? btnActive : btnStyle;
+          b.style.fontSize = '8.5px';
+          b.style.padding = '3px 2px';
+          b.onclick = () => {
+            activeFaceEmotion = em;
+            st.targetWeights = createEmotionWeights(em);
+            renderPanel();
+          };
+          ebRow.appendChild(b);
+        }
+        body.appendChild(ebRow);
+
+        // Live 7-weight bars
+        uiWeightBarEls = {} as Record<Emotion, HTMLElement>;
+        const barGrid = document.createElement('div');
+        barGrid.style.cssText = 'display: grid; grid-template-columns: 44px 1fr; gap: 2px 6px; align-items: center; font-size: 9px; color: #94a3b8;';
+        for (let i = 0; i < EMOTIONS.length; i++) {
+          const em = EMOTIONS[i];
+          const lbl = document.createElement('span');
+          lbl.textContent = em.slice(0, 6);
+          const track = document.createElement('div');
+          track.style.cssText = 'height: 5px; border-radius: 3px; background: rgba(30,41,59,0.9); overflow: hidden;';
+          const fill = document.createElement('div');
+          fill.style.cssText = `height: 100%; width: ${Math.round((st.weights[i] ?? 0) * 100)}%; background: #38bdf8;`;
+          track.appendChild(fill);
+          barGrid.append(lbl, track);
+          uiWeightBarEls[em] = fill;
+        }
+        body.appendChild(barGrid);
+
+        addSec('Procedural Controls');
+        const toggleRow = document.createElement('div');
+        toggleRow.style.cssText = 'display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 3px;';
+        const abBtn = document.createElement('button');
+        abBtn.textContent = doc.style.autoBlink ? 'Blink: ON' : 'Blink: OFF';
+        abBtn.style.cssText = doc.style.autoBlink ? btnActive : btnStyle;
+        abBtn.style.fontSize = '9px';
+        abBtn.onclick = () => { doc.style.autoBlink = !doc.style.autoBlink; renderPanel(); };
+        const wL = document.createElement('button');
+        wL.textContent = faceControls.blinkLeft > 0.5 ? 'Wink L *' : 'Wink L';
+        wL.style.cssText = faceControls.blinkLeft > 0.5 ? btnActive : btnStyle;
+        wL.style.fontSize = '9px';
+        wL.onclick = () => { faceControls.blinkLeft = faceControls.blinkLeft > 0.5 ? 0 : 1; renderPanel(); };
+        const wR = document.createElement('button');
+        wR.textContent = faceControls.blinkRight > 0.5 ? 'Wink R *' : 'Wink R';
+        wR.style.cssText = faceControls.blinkRight > 0.5 ? btnActive : btnStyle;
+        wR.style.fontSize = '9px';
+        wR.onclick = () => { faceControls.blinkRight = faceControls.blinkRight > 0.5 ? 0 : 1; renderPanel(); };
+        toggleRow.append(abBtn, wL, wR);
+        body.appendChild(toggleRow);
+
+        const mkLiveRange = (lbl: string, getV: () => number, setV: (v: number) => void, min: number, max: number, step: number) => {
+          const row = document.createElement('label');
+          row.style.cssText = 'display: flex; flex-direction: column; gap: 1px;';
+          const top = document.createElement('div');
+          top.style.cssText = 'display: flex; justify-content: space-between; color: #cbd5e1; font-size: 10px;';
+          const n = document.createElement('span');
+          n.textContent = lbl;
+          const vEl = document.createElement('span');
+          vEl.style.cssText = 'font-family: ui-monospace, monospace; color: #67e8f9;';
+          vEl.textContent = getV().toFixed(2);
+          top.append(n, vEl);
+          const inp = document.createElement('input');
+          inp.type = 'range';
+          inp.min = String(min);
+          inp.max = String(max);
+          inp.step = String(step);
+          inp.value = String(getV());
+          inp.style.cssText = 'width: 100%; accent-color: #f43f5e; cursor: pointer;';
+          inp.oninput = () => {
+            const v = parseFloat(inp.value);
+            setV(v);
+            vEl.textContent = v.toFixed(2);
+            stepActiveFace(0);
+          };
+          row.append(top, inp);
+          body.appendChild(row);
+        };
+
+        mkLiveRange('Gaze X', () => faceControls.gazeX, (v) => { faceControls.gazeX = v; }, -1, 1, 0.02);
+        mkLiveRange('Gaze Y', () => faceControls.gazeY, (v) => { faceControls.gazeY = v; }, -1, 1, 0.02);
+
+        const visRow = document.createElement('div');
+        visRow.style.cssText = 'display: grid; grid-template-columns: 76px 1fr; gap: 4px; align-items: center;';
+        const visSel = document.createElement('select');
+        visSel.style.cssText = btnStyle;
+        for (const vs of VISEMES) {
+          const o = document.createElement('option');
+          o.value = vs;
+          o.textContent = `Mouth: ${vs}`;
+          if (faceControls.viseme === vs) o.selected = true;
+          visSel.appendChild(o);
+        }
+        visSel.onchange = () => { faceControls.viseme = visSel.value as Viseme; stepActiveFace(0); };
+        const stepSel = document.createElement('select');
+        stepSel.style.cssText = btnStyle;
+        for (const [fps, label] of [[0, 'Smooth 60fps'], [12, 'Stepped 12fps'], [8, 'Comic 8fps']] as const) {
+          const o = document.createElement('option');
+          o.value = String(fps);
+          o.textContent = label;
+          if (doc.style.steppedFps === fps) o.selected = true;
+          stepSel.appendChild(o);
+        }
+        stepSel.onchange = () => { doc.style.steppedFps = parseFloat(stepSel.value); };
+        visRow.append(visSel, stepSel);
+        body.appendChild(visRow);
+
+        // Live Part Inspector + Per-Emotion Keyframing
+        addSec(`Part Inspector (${activeFaceEmotion.toUpperCase()})`);
+        const partSel = document.createElement('select');
+        partSel.style.cssText = btnStyle;
+        for (const p of doc.parts) {
+          const o = document.createElement('option');
+          o.value = p.id;
+          o.textContent = `${p.name} [${p.repeat.mode === 'none' ? p.primitive : `${p.repeat.count}x`}]`;
+          if (p.id === selectedFacePartId) o.selected = true;
+          partSel.appendChild(o);
+        }
+        partSel.onchange = () => { selectedFacePartId = partSel.value; renderPanel(); };
+        body.appendChild(partSel);
+
+        const selPart: FacePart | undefined = doc.parts.find((p) => p.id === selectedFacePartId) ?? doc.parts[0];
+        if (selPart) {
+          const ensurePoseOv = (): FacePoseOverride => {
+            if (activeFaceEmotion === 'neutral') return selPart.poses.neutral;
+            if (!selPart.poses[activeFaceEmotion]) selPart.poses[activeFaceEmotion] = {};
+            return selPart.poses[activeFaceEmotion]!;
+          };
+          const getBase = () => selPart.poses.neutral;
+          const getPoseNum = (read: (p: FacePoseOverride) => number | undefined, fallback: number) => {
+            if (activeFaceEmotion === 'neutral') return read(getBase()) ?? fallback;
+            const ov = selPart.poses[activeFaceEmotion];
+            return (ov && read(ov)) ?? read(getBase()) ?? fallback;
+          };
+          const setPoseTransform = (k: 'rotation' | 'stretch' | 'normalOffset', v: number) => {
+            const ov = ensurePoseOv();
+            if (!ov.transform) ov.transform = {};
+            ov.transform[k] = v;
+          };
+          const setPosePos = (axis: 0 | 1, v: number) => {
+            const ov = ensurePoseOv();
+            if (!ov.transform) ov.transform = {};
+            const base = ov.transform.position ?? [...getBase().transform.position];
+            base[axis] = v;
+            ov.transform.position = [base[0], base[1]];
+          };
+          const setPoseScale = (axis: 0 | 1, v: number) => {
+            const ov = ensurePoseOv();
+            if (!ov.transform) ov.transform = {};
+            const base = ov.transform.scale ?? [...getBase().transform.scale];
+            base[axis] = Math.max(0.1, v);
+            ov.transform.scale = [base[0], base[1]];
+          };
+          const setPoseCrop = (k: 'left' | 'right' | 'top' | 'bottom', v: number) => {
+            const ov = ensurePoseOv();
+            if (!ov.crop) ov.crop = {};
+            ov.crop[k] = v;
+          };
+
+          mkLiveRange('Pos X', () => getPoseNum((p) => p.transform?.position?.[0], 0), (v) => setPosePos(0, v), -1.2, 1.2, 0.02);
+          mkLiveRange('Pos Y', () => getPoseNum((p) => p.transform?.position?.[1], 0), (v) => setPosePos(1, v), -1.2, 1.2, 0.02);
+          mkLiveRange('Rotate (deg)', () => getPoseNum((p) => p.transform?.rotation, 0), (v) => setPoseTransform('rotation', v), -180, 180, 1);
+          mkLiveRange('Scale X', () => getPoseNum((p) => p.transform?.scale?.[0], 1), (v) => setPoseScale(0, v), 0.2, 2.5, 0.02);
+          mkLiveRange('Scale Y', () => getPoseNum((p) => p.transform?.scale?.[1], 1), (v) => setPoseScale(1, v), 0.2, 2.5, 0.02);
+          mkLiveRange('Squash/Stretch', () => getPoseNum((p) => p.transform?.stretch, 0), (v) => setPoseTransform('stretch', v), -0.8, 0.8, 0.02);
+          mkLiveRange('Crop Top', () => getPoseNum((p) => p.crop?.top, 0), (v) => setPoseCrop('top', v), 0, 0.85, 0.02);
+          mkLiveRange('Crop Bottom', () => getPoseNum((p) => p.crop?.bottom, 0), (v) => setPoseCrop('bottom', v), 0, 0.85, 0.02);
+          mkLiveRange('Opacity', () => getPoseNum((p) => p.opacity, 1), (v) => { ensurePoseOv().opacity = v; }, 0, 1, 0.02);
+
+          // 4x4 FFD Quick Macro Handles
+          const curCage = ensurePoseOv().cageOffsets ?? getBase().cageOffsets;
+          const jac = checkFFDInversion(curCage);
+          addSec(`4×4 FFD Macros (${jac.valid ? 'SAFE' : 'FOLDED'})`);
+          const ffdRow = document.createElement('div');
+          ffdRow.style.cssText = 'display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px;';
+          for (const [m, lbl] of [
+            ['smile', 'Smile'], ['frown', 'Frown'], ['arch', 'Arch'], ['reset', 'Reset'],
+          ] as const) {
+            const b = document.createElement('button');
+            b.textContent = lbl;
+            b.style.cssText = btnStyle;
+            b.style.fontSize = '8.5px';
+            b.style.padding = '3px 2px';
+            b.onclick = () => {
+              ensurePoseOv().cageOffsets = buildFFDMacro(m, 0.75);
+              stepActiveFace(0);
+              renderPanel();
+            };
+            ffdRow.appendChild(b);
+          }
+          body.appendChild(ffdRow);
+
+          if (selPart.primitive === 'waveLine') {
+            addSec('Waveform Params');
+            const setWf = (k: 'amplitude' | 'frequency' | 'thickness' | 'glitch' | 'arch', v: number) => {
+              const ov = ensurePoseOv();
+              if (!ov.waveform) ov.waveform = {};
+              ov.waveform[k] = v;
+            };
+            mkLiveRange('Wave Amp', () => getPoseNum((p) => p.waveform?.amplitude, 0.06), (v) => setWf('amplitude', v), 0, 0.35, 0.005);
+            mkLiveRange('Wave Freq', () => getPoseNum((p) => p.waveform?.frequency, 2), (v) => setWf('frequency', v), 0.5, 12, 0.25);
+            mkLiveRange('Glitch', () => getPoseNum((p) => p.waveform?.glitch, 0), (v) => setWf('glitch', v), 0, 1, 0.02);
+            mkLiveRange('Arch', () => getPoseNum((p) => p.waveform?.arch, 0), (v) => setWf('arch', v), -1.2, 1.2, 0.04);
+          }
+
+          if (selPart.repeat.mode !== 'none') {
+            addSec(`Repeat Count (${selPart.repeat.mode})`);
+            mkLiveRange('Count', () => selPart.repeat.count, (v) => {
+              selPart.repeat.count = Math.max(1, Math.round(v));
+              if (activeFaceView) activeFaceView.setDocument(doc);
+            }, 1, 20, 1);
+          }
+
+          // Quick Add New Custom Part
+          addSec('Add Custom Part');
+          const addRow = document.createElement('div');
+          addRow.style.cssText = 'display: grid; grid-template-columns: 1fr auto; gap: 4px;';
+          const primSel = document.createElement('select');
+          primSel.style.cssText = btnStyle;
+          for (const pk of PRIMITIVE_KINDS) {
+            const o = document.createElement('option');
+            o.value = pk;
+            o.textContent = pk;
+            primSel.appendChild(o);
+          }
+          const addBtn = document.createElement('button');
+          addBtn.textContent = '+ Add';
+          addBtn.style.cssText = btnActive;
+          addBtn.onclick = () => {
+            const kind = primSel.value as PrimitiveKind;
+            const id = `custom_${kind}_${doc.parts.length + 1}`;
+            const newPart: FacePart = {
+              id,
+              name: `Custom ${kind}`,
+              role: 'glyph',
+              visible: true,
+              primitive: kind,
+              primitiveParams: {
+                rx: kind === 'waveLine' ? 0.35 : 0.14,
+                ry: 0.14,
+                cornerRadius: 0.03,
+                innerRatio: 0.65,
+                points: 5,
+                upperArch: 0.8,
+                lowerArch: 0.6,
+                upperPeak: 0.5,
+                innerDrop: 0,
+                outerLift: 0,
+                thickness: 0.06,
+                cupidBow: 0.8,
+                gradient: false,
+                segments: 24,
+                rings: 2,
+              },
+              repeat: { mode: 'none', count: 1, span: 0.8, radius: 0.4, startAngle: 0, endAngle: 180, seed: 42, scaleJitter: 0, rotationOffset: 0, followTangent: false },
+              attachment: 'floating',
+              masks: [],
+              bindings: { blink: 0, winkSide: 'none', gazeX: 0.3, gazeY: 0.3, speech: 0, bob: 0.2, waveSpeed: kind === 'waveLine' ? 3.5 : 0 },
+              swapPolicy: 'immediate',
+              poses: {
+                neutral: createDefaultPose({
+                  transform: createDefaultTransform({ position: [0, 0.52], normalOffset: 0.015 }),
+                  tint: [0.45, 0.95, 1.0],
+                  layer: 15,
+                  lighting: {
+                    weights: [1, 0, 0, 0],
+                    emission: [0.35, 0.92, 1.0],
+                    emissionStrength: 1.0,
+                    shadowInfluence: 0,
+                    minimumLight: 1,
+                    rimStrength: 0,
+                    rimPower: 2.5,
+                    roughness: 0.2,
+                    scanlines: 0,
+                    glassReflect: 0.4,
+                  },
+                }),
+              },
+            };
+            doc.parts.push(newPart);
+            selectedFacePartId = id;
+            if (activeFaceView) activeFaceView.setDocument(doc);
+            stepActiveFace(0);
+            renderPanel();
+          };
+          addRow.append(primSel, addBtn);
+          body.appendChild(addRow);
+        }
+      }
+    } else if (activeTab === 'head') {
       const row = document.createElement('div');
       row.style.cssText = 'display: grid; grid-template-columns: 1fr 1fr; gap: 4px;';
       for (const m of ['generic', 'planar'] as const) {
@@ -691,9 +1248,35 @@ if (toolbar && !isHeadless) {
       }
       body.appendChild(subRow);
 
+      addSec('Shape Presets');
+      const hpRow = document.createElement('div');
+      hpRow.style.cssText = 'display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;';
+      const HEAD_PRESETS: Array<[string, Partial<LiveState['blenderHead']>, 'generic' | 'planar']> = [
+        ['Vesper Comic', { feminine: 0.80, vLine: 0.72, faceSmooth: 0.85, jawWidth: 0.96, chinWidth: 0.86, chinLength: 0.95, cheekbone: 0.99, noseScale: 0.86, browRidge: -0.34, lipFullness: 1.04, craniumWidth: 1.03, craniumDepth: 0.99 }, 'generic'],
+        ['Neutral Base', { feminine: 0.25, vLine: 0.0, faceSmooth: 0.0, jawWidth: 1.0, chinWidth: 1.0, chinLength: 1.0, cheekbone: 1.0, noseScale: 1.0, browRidge: 0.0, lipFullness: 1.0, craniumWidth: 1.0, craniumDepth: 1.0 }, 'generic'],
+        ['Planar Sharp', { feminine: 0.78, vLine: 0.65, faceSmooth: 0.30, jawWidth: 0.94, chinWidth: 0.84, chinLength: 0.96, cheekbone: 1.12, noseScale: 0.88, browRidge: -0.22, lipFullness: 1.06, craniumWidth: 1.0, craniumDepth: 0.98 }, 'planar'],
+      ];
+      for (const [lbl, vals, mode] of HEAD_PRESETS) {
+        const b = document.createElement('button');
+        b.textContent = lbl;
+        b.style.cssText = btnStyle;
+        b.style.padding = '4px 3px';
+        b.style.fontSize = '9.5px';
+        b.onclick = () => {
+          liveState.headPreset = mode;
+          Object.assign(liveState.blenderHead, vals);
+          renderPanel();
+          void setView(currentMode, true);
+        };
+        hpRow.appendChild(b);
+      }
+      body.appendChild(hpRow);
+
       addSec('Sculpt Sliders (Blender CC0)');
       const hk = (l: string, k: keyof LiveState['blenderHead'], min: number, max: number) =>
-        makeRangeRow(body, l, () => liveState.blenderHead[k], (v) => { liveState.blenderHead[k] = v; }, min, max, 0.02);
+        makeRangeRow(body, l, () => liveState.blenderHead[k] ?? 0, (v) => { liveState.blenderHead[k] = v; }, min, max, 0.02);
+      hk('V-Line Jaw', 'vLine', 0, 1);
+      hk('Face Smooth', 'faceSmooth', 0, 1);
       hk('Feminine', 'feminine', 0, 1);
       hk('Jaw Width', 'jawWidth', 0.75, 1.25);
       hk('Chin Width', 'chinWidth', 0.65, 1.30);
@@ -831,8 +1414,11 @@ if (toolbar && !isHeadless) {
 
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
-  const tick = () => {
+  const tick = (now: number) => {
     requestAnimationFrame(tick);
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTimeMs) * 0.001));
+    lastFrameTimeMs = now;
+    stepActiveFace(dt);
     controls.update();
     renderer.render(scene, camera);
   };
@@ -872,7 +1458,26 @@ if (toolbar && !isHeadless) {
         await setView(currentMode, false);
       },
       getModes: () => MODES,
-      getStats: () => lastStats,
+      getStats: () => ({ ...lastStats, face: activeFaceView?.stats() ?? null }),
+      setFacePreset: (presetId: string) => {
+        liveState.facePresetId = presetId;
+        if (activeHandleRef) mountFaceOnHandle(activeHandleRef, true);
+        renderer.render(scene, camera);
+      },
+      setFaceEmotion: (emotion: Emotion) => {
+        activeFaceEmotion = emotion;
+        if (activeFaceState) {
+          activeFaceState.weights = createEmotionWeights(emotion);
+          activeFaceState.targetWeights = createEmotionWeights(emotion);
+          stepActiveFace(0);
+        }
+        renderer.render(scene, camera);
+      },
+      setFaceControls: (patch: Partial<FaceControlInput>) => {
+        Object.assign(faceControls, patch);
+        stepActiveFace(0);
+        renderer.render(scene, camera);
+      },
     };
   } catch (err) {
     labelEl.textContent = `ERROR: ${String(err)}`;

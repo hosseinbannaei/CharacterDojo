@@ -116,12 +116,45 @@ describe('Clean-room HairMesh engine', () => {
     }
   });
 
-  it('builds a fitted scalp cap from a head BufferGeometry', () => {
+  it('builds a fitted scalp cap from a head BufferGeometry with smooth bounds-relative clipping', () => {
     const sphere = new THREE.SphereGeometry(0.1, 16, 12);
-    const cap = buildFittedScalpCapGeometry(sphere, 0.002, 0.04, -0.04);
-    expect(cap.getAttribute('position').count).toBeGreaterThan(0);
-    expect(cap.getAttribute('position').count).toBeLessThan(sphere.getIndex()!.count);
+    const offset = 0.002;
+    const frontCutY = 0.04;
+    const backCutY = -0.04;
+    const cap = buildFittedScalpCapGeometry(sphere, offset, frontCutY, backCutY);
+    const pos = cap.getAttribute('position');
+    const norm = cap.getAttribute('normal');
+    expect(pos.count).toBeGreaterThan(0);
+    expect(pos.count).toBeLessThan(sphere.getIndex()!.count);
+
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      const z = pos.getZ(i);
+      const ny = norm.getY(i);
+      // Clipped boundary vertices should never dip far below backCutY (accounting for outward offset)
+      expect(y - ny * offset).toBeGreaterThanOrEqual(backCutY - 1e-4);
+      // Front forehead below frontCutY stays clear of dark scalp cap
+      if (z > 0.05) {
+        expect(y - ny * offset).toBeGreaterThanOrEqual(frontCutY - 1e-4);
+      }
+      expect(Number.isFinite(norm.getX(i))).toBe(true);
+      expect(Number.isFinite(norm.getY(i))).toBe(true);
+      expect(Number.isFinite(norm.getZ(i))).toBe(true);
+    }
+
+    // Bounds-relative scaling: widening/scaling the head mesh produces a proportionally fitted cap
+    // instead of clipping against hardcoded world-unit ear/Z literals.
+    const wideHead = new THREE.SphereGeometry(0.1, 16, 12);
+    wideHead.scale(1.5, 1.5, 1.5);
+    const wideCap = buildFittedScalpCapGeometry(wideHead, offset, 0.06, -0.06);
+    const widePos = wideCap.getAttribute('position');
+    expect(widePos.count).toBeGreaterThan(0);
+    expect(wideCap.boundingBox!.max.x).toBeGreaterThan(cap.boundingBox!.max.x * 1.35);
+    expect(wideCap.boundingBox!.max.y).toBeGreaterThan(cap.boundingBox!.max.y * 1.35);
+
     sphere.dispose();
     cap.dispose();
+    wideHead.dispose();
+    wideCap.dispose();
   });
 });

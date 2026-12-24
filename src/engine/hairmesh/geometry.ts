@@ -811,6 +811,11 @@ export function extrudeWallToVolumeLock(
 /**
  * Build a thin fitted dark scalp cap straight from a head BufferGeometry so hair
  * parts/bangs never expose bare pink scalp through intentional openings.
+ *
+ * Uses head-bounds-relative normalized coordinates for the front-to-back hairline
+ * ramp and protruding-ear exclusion ellipsoid (resilient to head sculpt sliders
+ * like craniumWidth/craniumDepth/chinLength), and clips straddling triangles along
+ * the smooth hairline contour so edges never stair-step.
  */
 export function buildFittedScalpCapGeometry(
   headGeo: THREE.BufferGeometry,
@@ -819,41 +824,180 @@ export function buildFittedScalpCapGeometry(
   backCutY = -0.055,
 ): THREE.BufferGeometry {
   const posAttr = headGeo.getAttribute('position') as THREE.BufferAttribute;
-  const normAttr = headGeo.getAttribute('normal') as THREE.BufferAttribute;
+  const normAttr = headGeo.getAttribute('normal') as THREE.BufferAttribute | undefined;
   const idxAttr = headGeo.getIndex();
+
+  const vertCount = posAttr.count;
+  let minX = Infinity, maxX = -Infinity;
+  let minY = Infinity, maxY = -Infinity;
+  let minZ = Infinity, maxZ = -Infinity;
+  for (let i = 0; i < vertCount; i++) {
+    const x = posAttr.getX(i);
+    const y = posAttr.getY(i);
+    const z = posAttr.getZ(i);
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+    if (z < minZ) minZ = z;
+    if (z > maxZ) maxZ = z;
+  }
+
+  const cX = (minX + maxX) * 0.5;
+  const cY = (minY + maxY) * 0.5;
+  const cZ = (minZ + maxZ) * 0.5;
+  const halfW = Math.max(1e-4, (maxX - minX) * 0.5);
+  const sizeY = Math.max(1e-4, maxY - minY);
+  const sizeZ = Math.max(1e-4, maxZ - minZ);
+
+  // Normalized ear exclusion ellipsoid in head-bounds coordinates:
+  // excludes only the protruding lateral ear (helix -> lobe), keeping the temple
+  // above the ear and mastoid behind the ear smoothly covered.
+  const earCenterY = 0.44;
+  const earRadiusY = 0.17;
+  const earCenterZ = 0.44;
+  const earRadiusZ = 0.13;
+  const earRootX = 0.80;
+
+  // Signed keep value at any head-local point: >= 0 inside cap, < 0 excluded.
+  const evalKeep = (x: number, y: number, z: number): number => {
+    const uX = Math.abs(x - cX) / halfW;
+    const uY = (y - minY) / sizeY;
+    const uZ = (z - minZ) / sizeZ;
+
+    const frontFactor = THREE.MathUtils.smoothstep(uZ, 0.38, 0.70);
+    const minYForZ = THREE.MathUtils.lerp(backCutY, frontCutY, frontFactor);
+    const hairlineKeep = (y - minYForZ) / sizeY;
+
+    const eY = (uY - earCenterY) / earRadiusY;
+    const eZ = (uZ - earCenterZ) / earRadiusZ;
+    const eX = (earRootX - uX) / 0.10;
+    const earKeep = Math.max(Math.hypot(eY, eZ) - 1.0, eX);
+
+    return Math.min(hairlineKeep, earKeep * 0.16);
+  };
+
+  interface CapVert {
+    x: number; y: number; z: number;
+    nx: number; ny: number; nz: number;
+    k: number;
+  }
+
+  const readVert = (vi: number): CapVert => {
+    const x = posAttr.getX(vi);
+    const y = posAttr.getY(vi);
+    const z = posAttr.getZ(vi);
+    let nx: number, ny: number, nz: number;
+    if (normAttr) {
+      nx = normAttr.getX(vi);
+      ny = normAttr.getY(vi);
+      nz = normAttr.getZ(vi);
+    } else {
+      nx = x - cX; ny = y - cY; nz = z - cZ;
+      const len = Math.hypot(nx, ny, nz) || 1;
+      nx /= len; ny /= len; nz /= len;
+    }
+    return { x, y, z, nx, ny, nz, k: evalKeep(x, y, z) };
+  };
+
+  const lerpVert = (a: CapVert, b: CapVert): CapVert => {
+    // Bisect along the crossing edge so nonlinear smoothstep/ellipsoid contours
+    // stay razor-smooth even across coarse triangles.
+    const aIn = a.k >= 0;
+    const pIn = aIn ? a : b;
+    const pOut = aIn ? b : a;
+    let lo = 0;
+    let hi = 1;
+    let t = Math.abs(pIn.k - pOut.k) < 1e-8
+      ? 0.5
+      : THREE.MathUtils.clamp(pIn.k / (pIn.k - pOut.k), 0, 1);
+    for (let iter = 0; iter < 8; iter++) {
+      const mx = pIn.x + (pOut.x - pIn.x) * t;
+      const my = pIn.y + (pOut.y - pIn.y) * t;
+      const mz = pIn.z + (pOut.z - pIn.z) * t;
+      if (evalKeep(mx, my, mz) >= 0) lo = t;
+      else hi = t;
+      t = (lo + hi) * 0.5;
+    }
+    const x = pIn.x + (pOut.x - pIn.x) * t;
+    const y = pIn.y + (pOut.y - pIn.y) * t;
+    const z = pIn.z + (pOut.z - pIn.z) * t;
+    let nx = pIn.nx + (pOut.nx - pIn.nx) * t;
+    let ny = pIn.ny + (pOut.ny - pIn.ny) * t;
+    let nz = pIn.nz + (pOut.nz - pIn.nz) * t;
+    const nl = Math.hypot(nx, ny, nz) || 1;
+    nx /= nl; ny /= nl; nz /= nl;
+    return { x, y, z, nx, ny, nz, k: 0 };
+  };
 
   const getTri = (t: number): [number, number, number] =>
     idxAttr
       ? [idxAttr.getX(t * 3), idxAttr.getX(t * 3 + 1), idxAttr.getX(t * 3 + 2)]
       : [t * 3, t * 3 + 1, t * 3 + 2];
 
-  const triCount = idxAttr ? idxAttr.count / 3 : posAttr.count / 3;
+  const triCount = idxAttr ? idxAttr.count / 3 : vertCount / 3;
   const outPos: number[] = [];
   const outNorm: number[] = [];
   const outUv: number[] = [];
 
+  const pushVert = (v: CapVert) => {
+    outPos.push(v.x + v.nx * offset, v.y + v.ny * offset, v.z + v.nz * offset);
+    outNorm.push(v.nx, v.ny, v.nz);
+    outUv.push(0.5, 0.5);
+  };
+
+  const pushTri = (a: CapVert, b: CapVert, c: CapVert) => {
+    // Skip degenerate zero-area slivers produced when a vertex sits right on the cut plane
+    const e1x = b.x - a.x, e1y = b.y - a.y, e1z = b.z - a.z;
+    const e2x = c.x - a.x, e2y = c.y - a.y, e2z = c.z - a.z;
+    const cx = e1y * e2z - e1z * e2y;
+    const cy = e1z * e2x - e1x * e2z;
+    const cz = e1x * e2y - e1y * e2x;
+    if (cx * cx + cy * cy + cz * cz < 1e-14) return;
+    pushVert(a);
+    pushVert(b);
+    pushVert(c);
+  };
+
   for (let t = 0; t < triCount; t++) {
     const [i0, i1, i2] = getTri(t);
-    const cy = (posAttr.getY(i0) + posAttr.getY(i1) + posAttr.getY(i2)) / 3;
-    const cz = (posAttr.getZ(i0) + posAttr.getZ(i1) + posAttr.getZ(i2)) / 3;
-    const cx = (posAttr.getX(i0) + posAttr.getX(i1) + posAttr.getX(i2)) / 3;
+    const v0 = readVert(i0);
+    const v1 = readVert(i1);
+    const v2 = readVert(i2);
 
-    // Exclude face, ears, chin, lower neck!
-    const frontFactor = THREE.MathUtils.smoothstep(cz, -0.015, 0.055);
-    const minY = THREE.MathUtils.lerp(backCutY, frontCutY, frontFactor);
-    if (cy < minY) continue;
-    // Exclude protruding ears cleanly on both sides
-    if (Math.abs(cx) > 0.068 && cy < 0.036 && cz < 0.025 && cz > -0.048) continue;
+    const in0 = v0.k >= 0;
+    const in1 = v1.k >= 0;
+    const in2 = v2.k >= 0;
 
-    for (const vi of [i0, i1, i2]) {
-      const nx = normAttr.getX(vi), ny = normAttr.getY(vi), nz = normAttr.getZ(vi);
-      outPos.push(
-        posAttr.getX(vi) + nx * offset,
-        posAttr.getY(vi) + ny * offset,
-        posAttr.getZ(vi) + nz * offset,
-      );
-      outNorm.push(nx, ny, nz);
-      outUv.push(0.5, 0.5);
+    if (in0 && in1 && in2) {
+      pushTri(v0, v1, v2);
+      continue;
+    }
+    if (!in0 && !in1 && !in2) continue;
+
+    // Sutherland-Hodgman clip against keep = 0 preserves original triangle winding
+    const input: CapVert[] = [v0, v1, v2];
+    const poly: CapVert[] = [];
+    for (let i = 0; i < 3; i++) {
+      const a = input[i];
+      const b = input[(i + 1) % 3];
+      const aIn = a.k >= 0;
+      const bIn = b.k >= 0;
+      if (aIn && bIn) {
+        poly.push(b);
+      } else if (aIn && !bIn) {
+        poly.push(lerpVert(a, b));
+      } else if (!aIn && bIn) {
+        poly.push(lerpVert(a, b));
+        poly.push(b);
+      }
+    }
+
+    if (poly.length >= 3) {
+      pushTri(poly[0], poly[1], poly[2]);
+    }
+    if (poly.length === 4) {
+      pushTri(poly[0], poly[2], poly[3]);
     }
   }
 
@@ -861,6 +1005,7 @@ export function buildFittedScalpCapGeometry(
   cap.setAttribute('position', new THREE.Float32BufferAttribute(outPos, 3));
   cap.setAttribute('normal', new THREE.Float32BufferAttribute(outNorm, 3));
   cap.setAttribute('uv', new THREE.Float32BufferAttribute(outUv, 2));
+  cap.computeBoundingBox();
   cap.computeBoundingSphere();
   return cap;
 }

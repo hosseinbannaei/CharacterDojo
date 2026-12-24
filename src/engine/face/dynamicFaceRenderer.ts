@@ -1,0 +1,922 @@
+import * as THREE from 'three';
+import {
+  buildPrimitiveGeometry2D,
+  buildWaveLineGeometry2D,
+  expandRepeatInstances,
+  type EvaluatedFaceFrame,
+  type EvaluatedPartState,
+  type FaceGeometry2D,
+} from './dynamicFaceCore';
+import type {
+  AttachmentMode,
+  FaceDocument,
+  FaceMask,
+  FacePart,
+  PrimitiveKind,
+  Vec2,
+} from './dynamicFaceSchema';
+
+/**
+ * Three.js + custom GLSL renderer for DynamicFaceEngine.
+ *
+ * Implements:
+ * - Local-space 32x32 raycast surface proxy baked directly from any head mesh
+ *   (manual 4-tap bilinear lookup in vertex shader using NearestFilter FloatType
+ *   so it works cleanly across GPUs and SwiftShader without float-linear extensions).
+ * - 4x4 bicubic Bezier FFD evaluated on the GPU.
+ * - 4 attachment modes: planar (0), curved (1), surface (2), floating (3).
+ * - Up to 4 analytic SDF masks per part evaluated in the mask OWNER's coordinate space
+ *   (ellipse, roundedRect, aperture, window) with fwidth AA.
+ * - Independent directional crop, scanlines, Fresnel glass reflection sheen,
+ *   blended lighting (unlit/toon/matched/glass), minimumLight readability floor,
+ *   additive emission, and grazing profile fade for attached paint layers.
+ */
+
+const MAX_MASKS = 4;
+
+const ATTACHMENT_INDEX: Record<AttachmentMode, number> = {
+  planar: 0,
+  curved: 1,
+  surface: 2,
+  floating: 3,
+};
+
+interface SurfaceProxyGPU {
+  posTex: THREE.DataTexture;
+  normTex: THREE.DataTexture;
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  gridSize: number;
+  dispose: () => void;
+}
+
+/** Bake a head-local front-facing surface grid from +Z toward -Z. */
+function buildLocalSurfaceProxy(headMesh: THREE.Mesh, gridSize = 32): SurfaceProxyGPU {
+  const geo = headMesh.geometry;
+  if (!geo.boundingBox) geo.computeBoundingBox();
+  const bb = geo.boundingBox!;
+
+  // Sample strictly across the front facial zone of the head bounds
+  const minX = bb.min.x * 1.02;
+  const maxX = bb.max.x * 1.02;
+  const minY = bb.min.y * 1.02;
+  const maxY = bb.max.y * 0.65;
+  const frontZ = bb.max.z + 0.12;
+
+  const size = Math.max(8, gridSize);
+  const posData = new Float32Array(size * size * 4);
+  const normData = new Float32Array(size * size * 4);
+
+  // Use a temporary standalone mesh with identity transform so raycast is pure local space
+  const tempMat = new THREE.MeshBasicMaterial({ side: THREE.FrontSide });
+  const tempMesh = new THREE.Mesh(geo, tempMat);
+  tempMesh.updateMatrixWorld(true);
+
+  const ray = new THREE.Raycaster();
+  const origin = new THREE.Vector3();
+  const dir = new THREE.Vector3(0, 0, -1);
+
+  for (let iy = 0; iy < size; iy++) {
+    const v = iy / (size - 1);
+    const y = minY + (maxY - minY) * v;
+    for (let ix = 0; ix < size; ix++) {
+      const u = ix / (size - 1);
+      const x = minX + (maxX - minX) * u;
+      const off = (iy * size + ix) * 4;
+      origin.set(x, y, frontZ);
+      ray.set(origin, dir);
+      const hits = ray.intersectObject(tempMesh, false);
+      if (hits.length > 0 && hits[0].point.z > -0.02) {
+        const hp = hits[0].point;
+        posData[off] = hp.x;
+        posData[off + 1] = hp.y;
+        posData[off + 2] = hp.z;
+        posData[off + 3] = 1.0;
+        const hn = hits[0].face?.normal;
+        if (hn) {
+          const nLen = Math.hypot(hn.x, hn.y, hn.z) || 1;
+          normData[off] = hn.x / nLen;
+          normData[off + 1] = hn.y / nLen;
+          normData[off + 2] = Math.max(0.15, hn.z / nLen);
+          normData[off + 3] = 1.0;
+        } else {
+          normData[off] = 0;
+          normData[off + 1] = 0;
+          normData[off + 2] = 1;
+          normData[off + 3] = 1.0;
+        }
+      } else {
+        posData[off] = x;
+        posData[off + 1] = y;
+        posData[off + 2] = 0.04;
+        posData[off + 3] = 0.0;
+        normData[off] = 0;
+        normData[off + 1] = 0;
+        normData[off + 2] = 1;
+        normData[off + 3] = 0.0;
+      }
+    }
+  }
+
+  // Fill invalid misses smoothly from nearest valid horizontal/vertical neighbor
+  for (let pass = 0; pass < 3; pass++) {
+    for (let iy = 0; iy < size; iy++) {
+      for (let ix = 0; ix < size; ix++) {
+        const off = (iy * size + ix) * 4;
+        if (posData[off + 3] > 0.5) continue;
+        let sx = 0;
+        let sy = 0;
+        let sz = 0;
+        let nx = 0;
+        let ny = 0;
+        let nz = 0;
+        let cnt = 0;
+        for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+          const jx = ix + dx;
+          const jy = iy + dy;
+          if (jx < 0 || jx >= size || jy < 0 || jy >= size) continue;
+          const nOff = (jy * size + jx) * 4;
+          if (posData[nOff + 3] > 0.5) {
+            sx += posData[nOff];
+            sy += posData[nOff + 1];
+            sz += posData[nOff + 2];
+            nx += normData[nOff];
+            ny += normData[nOff + 1];
+            nz += normData[nOff + 2];
+            cnt++;
+          }
+        }
+        if (cnt > 0) {
+          posData[off] = sx / cnt;
+          posData[off + 1] = sy / cnt;
+          posData[off + 2] = sz / cnt;
+          posData[off + 3] = 0.6;
+          const l = Math.hypot(nx, ny, nz) || 1;
+          normData[off] = nx / l;
+          normData[off + 1] = ny / l;
+          normData[off + 2] = nz / l;
+          normData[off + 3] = 0.6;
+        }
+      }
+    }
+  }
+
+  tempMat.dispose();
+
+  const makeTex = (data: Float32Array<ArrayBuffer>) => {
+    const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat, THREE.FloatType);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.generateMipmaps = false;
+    tex.needsUpdate = true;
+    return tex;
+  };
+
+  const posTex = makeTex(posData);
+  const normTex = makeTex(normData);
+
+  return {
+    posTex,
+    normTex,
+    minX,
+    maxX,
+    minY,
+    maxY,
+    gridSize: size,
+    dispose: () => {
+      posTex.dispose();
+      normTex.dispose();
+    },
+  };
+}
+
+const VERT_SHADER = /* glsl */ `
+attribute vec2 aLocalUV;
+attribute vec2 aCageUV;
+
+uniform vec2 uBoundsMin;
+uniform vec2 uBoundsMax;
+uniform vec2 uCage[16];
+
+uniform vec2 uPartPos;
+uniform vec2 uPartPivot;
+uniform float uPartRot;
+uniform vec2 uPartScale;
+uniform vec2 uPartShear;
+uniform float uMirrorX;
+uniform float uMirrorY;
+uniform float uNormalOffset;
+uniform float uWrap;
+
+uniform vec2 uRepeatOffset;
+uniform float uRepeatRot;
+uniform float uRepeatScale;
+uniform float uRepeatMirrorX;
+
+uniform int uAttachment;
+uniform vec2 uFaceScale;
+uniform vec2 uSurfaceRadius;
+uniform vec3 uAnchorOffset;
+
+uniform sampler2D uSurfacePosTex;
+uniform sampler2D uSurfaceNormTex;
+uniform vec4 uSurfaceBounds; // minX, maxX, minY, maxY
+uniform float uSurfaceGrid;
+
+varying vec2 vLocalUV;
+varying vec2 vFacePos;
+varying vec3 vHeadNormal;
+varying vec3 vWorldNormal;
+varying vec3 vWorldPos;
+
+vec4 bernstein3(float t) {
+  float s = 1.0 - t;
+  return vec4(s * s * s, 3.0 * t * s * s, 3.0 * t * t * s, t * t * t);
+}
+
+vec2 evalFFDOffset(vec2 uv) {
+  vec4 bu = bernstein3(clamp(uv.x, 0.0, 1.0));
+  vec4 bv = bernstein3(clamp(uv.y, 0.0, 1.0));
+  vec2 delta = vec2(0.0);
+  for (int j = 0; j < 4; j++) {
+    float bvj = bv[j];
+    for (int i = 0; i < 4; i++) {
+      delta += uCage[j * 4 + i] * (bu[i] * bvj);
+    }
+  }
+  return delta;
+}
+
+vec2 rot2(vec2 p, float a) {
+  float c = cos(a);
+  float s = sin(a);
+  return vec2(c * p.x - s * p.y, s * p.x + c * p.y);
+}
+
+vec4 sampleSurfaceTex(sampler2D tex, vec2 uv) {
+  float g = uSurfaceGrid - 1.0;
+  vec2 f = clamp(uv, 0.0, 1.0) * g;
+  vec2 i0 = floor(f);
+  vec2 i1 = min(i0 + 1.0, vec2(g));
+  vec2 frac = f - i0;
+  vec2 u00 = (i0 + 0.5) / uSurfaceGrid;
+  vec2 u10 = (vec2(i1.x, i0.y) + 0.5) / uSurfaceGrid;
+  vec2 u01 = (vec2(i0.x, i1.y) + 0.5) / uSurfaceGrid;
+  vec2 u11 = (i1 + 0.5) / uSurfaceGrid;
+  vec4 c00 = texture2D(tex, u00);
+  vec4 c10 = texture2D(tex, u10);
+  vec4 c01 = texture2D(tex, u01);
+  vec4 c11 = texture2D(tex, u11);
+  return mix(mix(c00, c10, frac.x), mix(c01, c11, frac.x), frac.y);
+}
+
+void main() {
+  vec2 boundsSize = max(uBoundsMax - uBoundsMin, vec2(0.0001));
+  vec2 ffdDelta = evalFFDOffset(aCageUV) * boundsSize;
+  vec2 p = position.xy + ffdDelta;
+
+  // Pivot-centered Scale -> Shear -> Rotate -> Mirror
+  p -= uPartPivot;
+  p *= uPartScale;
+  p = vec2(p.x + uPartShear.x * p.y, p.y + uPartShear.y * p.x);
+  p = rot2(p, uPartRot);
+  p += uPartPivot;
+  p.x *= uMirrorX;
+  p.y *= uMirrorY;
+
+  // Per-part face position + repeat instance transform
+  vec2 faceP = p + uPartPos;
+  faceP = rot2(faceP * uRepeatScale, uRepeatRot) + uRepeatOffset;
+  faceP.x *= uRepeatMirrorX;
+
+  vLocalUV = aLocalUV;
+  vFacePos = faceP;
+
+  // Convert face-domain units -> head-local meters
+  vec2 m = faceP * uFaceScale;
+  vec3 headP;
+  vec3 headN = vec3(0.0, 0.0, 1.0);
+
+  if (uAttachment == 0) {
+    // Planar (flat screens, masks)
+    headP = vec3(uAnchorOffset.x + m.x, uAnchorOffset.y + m.y, uAnchorOffset.z + uNormalOffset);
+    headN = vec3(0.0, 0.0, 1.0);
+  } else if (uAttachment == 1 || uAttachment == 3) {
+    // Curved analytic elliptical cylinder (floating uses gentle wrap + large offset)
+    float wrapEff = uAttachment == 3 ? uWrap * 0.45 : uWrap;
+    float rx = max(uSurfaceRadius.x, 0.01);
+    float rz = max(uSurfaceRadius.y, 0.01);
+    float a = (m.x / rx) * wrapEff;
+    vec3 surf = vec3(
+      uAnchorOffset.x + mix(m.x, rx * sin(a) / max(wrapEff, 0.001), step(0.001, wrapEff)),
+      uAnchorOffset.y + m.y,
+      uAnchorOffset.z + rz * (cos(a) - 1.0)
+    );
+    headN = normalize(vec3(sin(a) / rx, 0.0, cos(a) / rz));
+    headP = surf + headN * uNormalOffset;
+  } else {
+    // Surface-bound via baked 32x32 local head proxy (smooth bilinear + cylinder fallback)
+    float hx = uAnchorOffset.x + m.x;
+    float hy = uAnchorOffset.y + m.y;
+    vec2 suv = vec2(
+      (hx - uSurfaceBounds.x) / max(uSurfaceBounds.y - uSurfaceBounds.x, 0.0001),
+      (hy - uSurfaceBounds.z) / max(uSurfaceBounds.w - uSurfaceBounds.z, 0.0001)
+    );
+    vec4 sPos = sampleSurfaceTex(uSurfacePosTex, suv);
+    vec4 sNorm = sampleSurfaceTex(uSurfaceNormTex, suv);
+
+    float rx = max(uSurfaceRadius.x, 0.01);
+    float rz = max(uSurfaceRadius.y, 0.01);
+    float a = m.x / rx;
+    vec3 cylPos = vec3(uAnchorOffset.x + rx * sin(a), hy, uAnchorOffset.z + rz * (cos(a) - 1.0));
+    vec3 cylNorm = normalize(vec3(sin(a) / rx, 0.0, cos(a) / rz));
+
+    float valid = smoothstep(0.15, 0.55, sPos.w) * uWrap;
+    vec3 baseP = mix(cylPos, sPos.xyz, valid);
+    vec3 baseN = normalize(mix(cylNorm, normalize(sNorm.xyz + vec3(0.0, 0.0, 0.0001)), valid));
+    headN = baseN;
+    headP = baseP + baseN * uNormalOffset;
+  }
+
+  vec4 wp = modelMatrix * vec4(headP, 1.0);
+  vWorldPos = wp.xyz;
+  vHeadNormal = headN;
+  vWorldNormal = normalize(mat3(modelMatrix) * headN);
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}
+`;
+
+const FRAG_SHADER = /* glsl */ `
+uniform vec3 uTint;
+uniform vec3 uSecondaryTint;
+uniform float uUseGradient;
+uniform float uOpacity;
+uniform vec4 uCrop; // left, right, top, bottom
+uniform float uCropSoft;
+uniform float uCornerRadius; // > 0 clips quad to crisp roundedRect SDF in localUV
+
+uniform vec4 uLightWeights; // unlit, toon, matched, glass
+uniform vec3 uEmission;
+uniform float uEmissionStrength;
+uniform float uShadowInfluence;
+uniform float uMinimumLight;
+uniform float uRimStrength;
+uniform float uRimPower;
+uniform float uRoughness;
+uniform float uScanlines;
+uniform float uGlassReflect;
+uniform float uTime;
+
+uniform int uAttachment;
+uniform float uProfileFadeStart;
+uniform float uProfileFadeEnd;
+uniform vec3 uKeyLightDir;
+uniform vec3 uKeyLightColor;
+uniform vec3 uRimLightColor;
+
+// Up to 4 analytic SDF masks evaluated in OWNER face coordinates
+uniform int uMaskCount;
+uniform int uMaskTypes[4];     // 0=none, 1=ellipse, 2=roundedRect, 3=aperture
+uniform int uMaskOps[4];       // 0=intersect, 1=subtract, 2=union
+uniform vec4 uMaskCenterRad[4];// cx, cy, rx, ry
+uniform vec4 uMaskParams[4];   // softness, cornerOrOpenness, lidSlope, lidCurvature
+
+varying vec2 vLocalUV;
+varying vec2 vFacePos;
+varying vec3 vHeadNormal;
+varying vec3 vWorldNormal;
+varying vec3 vWorldPos;
+
+float sdEllipse(vec2 p, vec2 r) {
+  vec2 rr = max(r, vec2(0.0005));
+  return (length(p / rr) - 1.0) * min(rr.x, rr.y);
+}
+
+float sdRoundBox(vec2 p, vec2 b, float r) {
+  vec2 q = abs(p) - b + r;
+  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+
+float evalMask(int i, vec2 p) {
+  int t = uMaskTypes[i];
+  vec2 c = uMaskCenterRad[i].xy;
+  vec2 r = max(uMaskCenterRad[i].zw, vec2(0.0005));
+  vec2 q = p - c;
+  if (t == 1) {
+    return sdEllipse(q, r);
+  } else if (t == 2) {
+    return sdRoundBox(q, r, min(uMaskParams[i].y, min(r.x, r.y)));
+  } else if (t == 3) {
+    // Dynamic eyelid aperture inside elliptical frame
+    float openH = clamp(uMaskParams[i].y, 0.0, 1.0);
+    float slope = uMaskParams[i].z;
+    float curve = uMaskParams[i].w;
+    float nx = q.x / r.x;
+    float halfH = max(0.001, r.y * openH);
+    float arch = (1.0 - nx * nx) * curve * r.y * 0.35;
+    float topY = halfH + slope * q.x * 0.35 + arch;
+    float botY = -halfH - arch * 0.45;
+    float dLids = max(q.y - topY, botY - q.y);
+    float dFrame = sdEllipse(q, r * vec2(1.06, 1.06));
+    return max(dFrame, dLids);
+  }
+  return -1.0;
+}
+
+void main() {
+  // 0. Optional rounded-rectangle SDF clip (gives sleek rounded visor shells & digital eyes!)
+  float rrAlpha = 1.0;
+  if (uCornerRadius > 0.001) {
+    vec2 boxP = (vLocalUV - 0.5) * 2.0;
+    float dBox = sdRoundBox(boxP, vec2(1.0, 1.0), clamp(uCornerRadius, 0.01, 0.98));
+    float aaBox = max(fwidth(dBox) * 1.15, 0.012);
+    rrAlpha = 1.0 - smoothstep(-aaBox, aaBox, dBox);
+  }
+
+  // 1. Directional local UV crop
+  float soft = max(uCropSoft, 0.002);
+  float cAlpha = 1.0;
+  cAlpha *= smoothstep(uCrop.x - soft, uCrop.x + soft, vLocalUV.x);
+  cAlpha *= smoothstep(uCrop.y - soft, uCrop.y + soft, 1.0 - vLocalUV.x);
+  cAlpha *= smoothstep(uCrop.z - soft, uCrop.z + soft, 1.0 - vLocalUV.y);
+  cAlpha *= smoothstep(uCrop.w - soft, uCrop.w + soft, vLocalUV.y);
+
+  // 2. Analytic SDF owner-space masks
+  float mAlpha = 1.0;
+  if (uMaskCount > 0) {
+    float comb = -1.0;
+    float firstSoft = 0.012;
+    bool initialized = false;
+    for (int i = 0; i < 4; i++) {
+      if (i >= uMaskCount) break;
+      float d = evalMask(i, vFacePos);
+      int op = uMaskOps[i];
+      if (!initialized) {
+        comb = op == 1 ? -d : d;
+        firstSoft = max(uMaskParams[i].x, 0.001);
+        initialized = true;
+      } else {
+        if (op == 0) comb = max(comb, d);       // intersect
+        else if (op == 1) comb = max(comb, -d); // subtract
+        else comb = min(comb, d);               // union
+      }
+    }
+    float aa = max(fwidth(comb) * 1.1, firstSoft * 0.45);
+    mAlpha = 1.0 - smoothstep(-aa, aa, comb);
+  }
+
+  vec3 N = normalize(vWorldNormal);
+  vec3 V = normalize(cameraPosition - vWorldPos);
+  float ndv = max(dot(N, V), 0.0);
+
+  // 3. Soft profile fade for surface-bound paint layers (keep floating glass solid!)
+  float profileVis = 1.0;
+  if (uAttachment == 2 || uAttachment == 1) {
+    profileVis = smoothstep(uProfileFadeEnd, uProfileFadeStart, ndv);
+  }
+
+  float finalAlpha = uOpacity * rrAlpha * cAlpha * mAlpha * profileVis;
+  if (finalAlpha < 0.008) discard;
+
+  // 4. Base color: convert authored sRGB tint -> linear so tonemapping/colorspace_fragment stays true!
+  vec3 tLin = pow(max(uTint, vec3(0.0)), vec3(2.2));
+  vec3 sLin = pow(max(uSecondaryTint, vec3(0.0)), vec3(2.2));
+  vec3 eLin = pow(max(uEmission, vec3(0.0)), vec3(2.2));
+  vec3 baseColor = mix(tLin, sLin, uUseGradient * (1.0 - vLocalUV.y));
+
+  // Optional cyber scanlines
+  if (uScanlines > 0.005) {
+    float s = 0.5 + 0.5 * sin(vFacePos.y * 190.0 - uTime * 3.2);
+    float band = mix(1.0, 0.62 + 0.38 * smoothstep(0.2, 0.8, s), uScanlines);
+    baseColor *= band;
+  }
+
+  // 5. Blended lighting policy
+  vec3 L = normalize(uKeyLightDir);
+  float ndl = max(dot(N, L), 0.0);
+  float shadowTerm = mix(1.0, max(ndl, 0.0), uShadowInfluence);
+  float readable = max(shadowTerm, uMinimumLight);
+
+  vec3 unlitCol = baseColor;
+  float toonBand = smoothstep(0.28, 0.42, ndl);
+  vec3 toonCol = baseColor * mix(vec3(0.56, 0.52, 0.64), vec3(1.05, 1.02, 1.0), toonBand) * readable;
+  vec3 matchedCol = baseColor * (0.42 + 0.72 * ndl) * uKeyLightColor * readable;
+
+  // Stylized glass reflection: Fresnel rim + diagonal studio highlight streak
+  float fresnel = pow(1.0 - ndv, 2.6);
+  float diag = vLocalUV.x * 0.78 + vLocalUV.y * 0.62;
+  float streakA = exp(-pow((diag - 0.64) / 0.065, 2.0)) * 0.65;
+  float streakB = exp(-pow((diag - 0.80) / 0.025, 2.0)) * 0.42;
+  float glint = (streakA + streakB) * (0.45 + 0.55 * uGlassReflect);
+  vec3 glassCol = baseColor * (0.38 + 0.42 * ndl) + vec3(0.86, 0.94, 1.0) * (fresnel * 0.55 + glint * 0.55) * max(0.35, uGlassReflect);
+
+  vec3 lit =
+    uLightWeights.x * unlitCol +
+    uLightWeights.y * toonCol +
+    uLightWeights.z * matchedCol +
+    uLightWeights.w * glassCol;
+
+  // Extra glass glint for hybrid eyes/visors even when glass weight < 1
+  if (uGlassReflect > 0.01 && uLightWeights.w < 0.95) {
+    lit += vec3(0.88, 0.95, 1.0) * (fresnel * 0.25 + glint * 0.35) * uGlassReflect * (1.0 - uLightWeights.w);
+  }
+
+  // Rim highlight
+  if (uRimStrength > 0.005) {
+    float rim = pow(1.0 - ndv, uRimPower);
+    lit += uRimLightColor * rim * uRimStrength;
+  }
+
+  // Independent additive emission (linear space, unaffected by shadow dimming!)
+  lit += eLin * uEmissionStrength;
+
+  // Glass opacity boost along Fresnel edges so translucent visors read sharply
+  float outAlpha = clamp(finalAlpha + uLightWeights.w * fresnel * 0.35 * uOpacity, 0.0, 1.0);
+
+  gl_FragColor = vec4(lit, outAlpha);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
+interface RenderedPartInstance {
+  mesh: THREE.Mesh;
+  material: THREE.ShaderMaterial;
+  geometry: THREE.BufferGeometry;
+  partId: string;
+  part: FacePart;
+  currentPrimitive: PrimitiveKind;
+  repeatIndex: number;
+  offset: Vec2;
+  rotationRad: number;
+  scale: number;
+  mirrorX: boolean;
+  lastWaveSig: string;
+}
+
+export interface DynamicFaceView {
+  group: THREE.Group;
+  sync: (frame: EvaluatedFaceFrame, doc: FaceDocument, keyLightDir?: THREE.Vector3) => void;
+  setDocument: (doc: FaceDocument) => void;
+  dispose: () => void;
+  stats: () => { meshes: number; tris: number };
+}
+
+function createBufferGeo(geo2d: FaceGeometry2D): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  const vc = geo2d.positions.length / 2;
+  const pos3 = new Float32Array(vc * 3);
+  for (let i = 0; i < vc; i++) {
+    pos3[i * 3] = geo2d.positions[i * 2];
+    pos3[i * 3 + 1] = geo2d.positions[i * 2 + 1];
+    pos3[i * 3 + 2] = 0;
+  }
+  g.setAttribute('position', new THREE.BufferAttribute(pos3, 3));
+  g.setAttribute('aLocalUV', new THREE.BufferAttribute(geo2d.localUV, 2));
+  g.setAttribute('aCageUV', new THREE.BufferAttribute(geo2d.cageUV, 2));
+  g.setIndex(new THREE.BufferAttribute(geo2d.indices, 1));
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 2.5);
+  return g;
+}
+
+function makeMaskUniforms(): {
+  uMaskCount: THREE.IUniform<number>;
+  uMaskTypes: THREE.IUniform<number[]>;
+  uMaskOps: THREE.IUniform<number[]>;
+  uMaskCenterRad: THREE.IUniform<THREE.Vector4[]>;
+  uMaskParams: THREE.IUniform<THREE.Vector4[]>;
+} {
+  return {
+    uMaskCount: { value: 0 },
+    uMaskTypes: { value: [0, 0, 0, 0] },
+    uMaskOps: { value: [0, 0, 0, 0] },
+    uMaskCenterRad: { value: Array.from({ length: MAX_MASKS }, () => new THREE.Vector4()) },
+    uMaskParams: { value: Array.from({ length: MAX_MASKS }, () => new THREE.Vector4()) },
+  };
+}
+
+function opToInt(op: 'intersect' | 'subtract' | 'union'): number {
+  return op === 'subtract' ? 1 : op === 'union' ? 2 : 0;
+}
+
+function resolveMaskUniforms(
+  part: FacePart,
+  doc: FaceDocument,
+  frame: EvaluatedFaceFrame,
+  mat: THREE.ShaderMaterial,
+  repeatMirrorX: number,
+) {
+  const refs = part.masks.slice(0, MAX_MASKS);
+  let count = 0;
+  const types = mat.uniforms.uMaskTypes.value as number[];
+  const ops = mat.uniforms.uMaskOps.value as number[];
+  const cr = mat.uniforms.uMaskCenterRad.value as THREE.Vector4[];
+  const pr = mat.uniforms.uMaskParams.value as THREE.Vector4[];
+
+  for (const ref of refs) {
+    const mask: FaceMask | undefined = doc.masks[ref.maskId];
+    if (!mask) continue;
+
+    if (mask.type === 'ellipse') {
+      const owner = mask.ownerPartId ? frame.parts.get(mask.ownerPartId) : undefined;
+      const cx = owner ? owner.transform.position[0] + mask.center[0] : mask.center[0];
+      const cy = owner ? owner.transform.position[1] + mask.center[1] : mask.center[1];
+      const sx = owner ? owner.finalScale[0] : 1;
+      const sy = owner ? owner.finalScale[1] : 1;
+      types[count] = 1;
+      ops[count] = opToInt(ref.operation);
+      cr[count].set(cx * repeatMirrorX, cy, mask.radius[0] * sx, mask.radius[1] * sy);
+      pr[count].set(mask.softness, 0, 0, 0);
+      count++;
+    } else if (mask.type === 'roundedRect') {
+      const owner = mask.ownerPartId ? frame.parts.get(mask.ownerPartId) : undefined;
+      const cx = owner ? owner.transform.position[0] + mask.center[0] : mask.center[0];
+      const cy = owner ? owner.transform.position[1] + mask.center[1] : mask.center[1];
+      const sx = owner ? owner.finalScale[0] : 1;
+      const sy = owner ? owner.finalScale[1] : 1;
+      types[count] = 2;
+      ops[count] = opToInt(ref.operation);
+      cr[count].set(cx * repeatMirrorX, cy, mask.halfSize[0] * sx, mask.halfSize[1] * sy);
+      pr[count].set(mask.softness, mask.cornerRadius, 0, 0);
+      count++;
+    } else if (mask.type === 'aperture') {
+      const ctrl = frame.parts.get(mask.controllerPartId);
+      const openH = ctrl ? ctrl.aperture.openness : 1;
+      const slope = ctrl ? ctrl.aperture.lidSlope : 0;
+      const curve = ctrl ? ctrl.aperture.lidCurvature : 0.2;
+      const cx = (ctrl ? ctrl.transform.position[0] : 0) + mask.center[0];
+      const cy = (ctrl ? ctrl.transform.position[1] : 0) + mask.center[1];
+      const mx = (mask.mirrorX ? -1 : 1) * repeatMirrorX;
+      types[count] = 3;
+      ops[count] = opToInt(ref.operation);
+      cr[count].set(cx * (mask.mirrorX ? -1 : 1), cy, mask.radius[0], mask.radius[1]);
+      pr[count].set(mask.softness, openH, slope * mx, curve);
+      count++;
+    } else if (mask.type === 'window') {
+      const ownerPart = doc.parts.find((p) => p.id === mask.ownerPartId);
+      const ownerState = frame.parts.get(mask.ownerPartId);
+      if (ownerPart && ownerState) {
+        const hw = Math.max(0.01, ownerPart.primitiveParams.rx * ownerState.finalScale[0] + mask.padding);
+        const hh = Math.max(0.01, ownerPart.primitiveParams.ry * ownerState.finalScale[1] + mask.padding);
+        types[count] = 2;
+        ops[count] = opToInt(ref.operation);
+        cr[count].set(ownerState.transform.position[0], ownerState.transform.position[1], hw, hh);
+        pr[count].set(mask.softness, mask.cornerRadius, 0, 0);
+        count++;
+      }
+    }
+  }
+  mat.uniforms.uMaskCount.value = count;
+}
+
+/**
+ * Mount a DynamicFaceView directly onto a Three.js head mesh in head-local space.
+ */
+export function attachDynamicFace(headMesh: THREE.Mesh, initialDoc: FaceDocument): DynamicFaceView {
+  const group = new THREE.Group();
+  group.name = 'dynamic_face_engine';
+  headMesh.add(group);
+
+  const proxy = buildLocalSurfaceProxy(headMesh, 32);
+  let instances: RenderedPartInstance[] = [];
+  let activeDoc: FaceDocument = initialDoc;
+  const tempKeyDir = new THREE.Vector3(0.45, 0.55, 0.7).normalize();
+
+  const clearInstances = () => {
+    for (const inst of instances) {
+      inst.mesh.removeFromParent();
+      inst.geometry.dispose();
+      inst.material.dispose();
+    }
+    instances = [];
+  };
+
+  const buildFromDoc = (doc: FaceDocument) => {
+    clearInstances();
+    activeDoc = doc;
+
+    for (const part of doc.parts) {
+      const prim = part.poses.neutral.primitiveId ?? part.primitive;
+      const baseGeo = buildPrimitiveGeometry2D(prim, part.primitiveParams, part.poses.neutral.waveform);
+      const repeats = expandRepeatInstances(part.repeat);
+
+      repeats.forEach((rep, rIdx) => {
+        const geo = createBufferGeo(baseGeo);
+        const mat = new THREE.ShaderMaterial({
+          vertexShader: VERT_SHADER,
+          fragmentShader: FRAG_SHADER,
+          transparent: true,
+          depthTest: true,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          uniforms: {
+            uBoundsMin: { value: new THREE.Vector2(baseGeo.bounds.minX, baseGeo.bounds.minY) },
+            uBoundsMax: { value: new THREE.Vector2(baseGeo.bounds.maxX, baseGeo.bounds.maxY) },
+            uCage: { value: Array.from({ length: 16 }, () => new THREE.Vector2(0, 0)) },
+            uPartPos: { value: new THREE.Vector2(0, 0) },
+            uPartPivot: { value: new THREE.Vector2(0, 0) },
+            uPartRot: { value: 0 },
+            uPartScale: { value: new THREE.Vector2(1, 1) },
+            uPartShear: { value: new THREE.Vector2(0, 0) },
+            uMirrorX: { value: 1 },
+            uMirrorY: { value: 1 },
+            uNormalOffset: { value: 0.0014 },
+            uWrap: { value: 1 },
+            uRepeatOffset: { value: new THREE.Vector2(rep.offset[0], rep.offset[1]) },
+            uRepeatRot: { value: (rep.rotationDeg * Math.PI) / 180 },
+            uRepeatScale: { value: rep.scale },
+            uRepeatMirrorX: { value: rep.mirrorX ? -1 : 1 },
+            uAttachment: { value: ATTACHMENT_INDEX[part.attachment] },
+            uFaceScale: { value: new THREE.Vector2(doc.faceScale[0], doc.faceScale[1]) },
+            uSurfaceRadius: { value: new THREE.Vector2(doc.surfaceRadius[0], doc.surfaceRadius[1]) },
+            uAnchorOffset: { value: new THREE.Vector3(...doc.anchorOffset) },
+            uSurfacePosTex: { value: proxy.posTex },
+            uSurfaceNormTex: { value: proxy.normTex },
+            uSurfaceBounds: { value: new THREE.Vector4(proxy.minX, proxy.maxX, proxy.minY, proxy.maxY) },
+            uSurfaceGrid: { value: proxy.gridSize },
+            uTint: { value: new THREE.Vector3(1, 1, 1) },
+            uSecondaryTint: { value: new THREE.Vector3(1, 1, 1) },
+            uUseGradient: { value: part.primitiveParams.gradient ? 1 : 0 },
+            uOpacity: { value: 1 },
+            uCrop: { value: new THREE.Vector4(0, 0, 0, 0) },
+            uCropSoft: { value: 0.02 },
+            uCornerRadius: {
+              value: prim === 'roundedRect'
+                ? Math.min(0.95, part.primitiveParams.cornerRadius / Math.max(0.02, Math.min(part.primitiveParams.rx, part.primitiveParams.ry)))
+                : 0,
+            },
+            uLightWeights: { value: new THREE.Vector4(0.55, 0.25, 0.2, 0) },
+            uEmission: { value: new THREE.Vector3(0, 0, 0) },
+            uEmissionStrength: { value: 0 },
+            uShadowInfluence: { value: 0.25 },
+            uMinimumLight: { value: 0.72 },
+            uRimStrength: { value: 0 },
+            uRimPower: { value: 3.0 },
+            uRoughness: { value: 0.35 },
+            uScanlines: { value: 0 },
+            uGlassReflect: { value: 0 },
+            uTime: { value: 0 },
+            uProfileFadeStart: { value: doc.style.profileFadeStart },
+            uProfileFadeEnd: { value: doc.style.profileFadeEnd },
+            uKeyLightDir: { value: tempKeyDir.clone() },
+            uKeyLightColor: { value: new THREE.Vector3(1.0, 0.96, 0.94) },
+            uRimLightColor: { value: new THREE.Vector3(0.45, 0.9, 1.0) },
+            ...makeMaskUniforms(),
+          },
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.name = `dfe_${part.id}_${rIdx}`;
+        mesh.frustumCulled = false; // animated shader deformation can extend beyond rest bounds
+        mesh.castShadow = false;
+        mesh.receiveShadow = false;
+        mesh.renderOrder = 20 + part.poses.neutral.layer;
+        group.add(mesh);
+
+        instances.push({
+          mesh,
+          material: mat,
+          geometry: geo,
+          partId: part.id,
+          part,
+          currentPrimitive: prim,
+          repeatIndex: rIdx,
+          offset: rep.offset,
+          rotationRad: (rep.rotationDeg * Math.PI) / 180,
+          scale: rep.scale,
+          mirrorX: rep.mirrorX,
+          lastWaveSig: '',
+        });
+      });
+    }
+  };
+
+  buildFromDoc(initialDoc);
+
+  const syncPartGeometry = (inst: RenderedPartInstance, state: EvaluatedPartState) => {
+    const needSwap = state.primitive !== inst.currentPrimitive;
+    if (state.primitive === 'waveLine') {
+      const wf = state.waveform;
+      const sig = `${wf.amplitude.toFixed(3)}|${wf.frequency.toFixed(2)}|${wf.phase.toFixed(2)}|${wf.thickness.toFixed(3)}|${wf.glitch.toFixed(2)}|${wf.arch.toFixed(2)}`;
+      if (needSwap || sig !== inst.lastWaveSig) {
+        const g2d = buildWaveLineGeometry2D(inst.part.primitiveParams.rx, wf);
+        const newGeo = createBufferGeo(g2d);
+        inst.mesh.geometry = newGeo;
+        inst.geometry.dispose();
+        inst.geometry = newGeo;
+        inst.material.uniforms.uBoundsMin.value.set(g2d.bounds.minX, g2d.bounds.minY);
+        inst.material.uniforms.uBoundsMax.value.set(g2d.bounds.maxX, g2d.bounds.maxY);
+        inst.currentPrimitive = 'waveLine';
+        inst.lastWaveSig = sig;
+      }
+      return;
+    }
+    if (needSwap) {
+      const g2d = buildPrimitiveGeometry2D(state.primitive, inst.part.primitiveParams, state.waveform);
+      const newGeo = createBufferGeo(g2d);
+      inst.mesh.geometry = newGeo;
+      inst.geometry.dispose();
+      inst.geometry = newGeo;
+      inst.material.uniforms.uBoundsMin.value.set(g2d.bounds.minX, g2d.bounds.minY);
+      inst.material.uniforms.uBoundsMax.value.set(g2d.bounds.maxX, g2d.bounds.maxY);
+      inst.currentPrimitive = state.primitive;
+      inst.lastWaveSig = '';
+    }
+  };
+
+  const sync = (frame: EvaluatedFaceFrame, doc: FaceDocument, keyLightDir?: THREE.Vector3) => {
+    if (doc !== activeDoc) activeDoc = doc;
+    if (keyLightDir) tempKeyDir.copy(keyLightDir).normalize();
+
+    for (const inst of instances) {
+      const st = frame.parts.get(inst.partId);
+      if (!st || !st.visible || st.opacity <= 0.004) {
+        inst.mesh.visible = false;
+        continue;
+      }
+      inst.mesh.visible = true;
+      inst.mesh.renderOrder = 20 + st.layer;
+      syncPartGeometry(inst, st);
+
+      const u = inst.material.uniforms;
+      u.uFaceScale.value.set(doc.faceScale[0], doc.faceScale[1]);
+      u.uSurfaceRadius.value.set(doc.surfaceRadius[0], doc.surfaceRadius[1]);
+      u.uAnchorOffset.value.set(...doc.anchorOffset);
+
+      u.uPartPos.value.set(st.transform.position[0], st.transform.position[1]);
+      u.uPartPivot.value.set(st.transform.pivot[0], st.transform.pivot[1]);
+      u.uPartRot.value = (st.transform.rotation * Math.PI) / 180;
+      // Scale Y smoothly when a non-masked eye blinks so lidless digital/comic eyes blink nicely too!
+      const blinkSquash =
+        inst.part.masks.length === 0 && inst.part.bindings.blink > 0
+          ? Math.max(0.08, 1 - st.appliedBlink * 0.92)
+          : 1.0;
+      u.uPartScale.value.set(st.finalScale[0], st.finalScale[1] * blinkSquash);
+      u.uPartShear.value.set(st.transform.shear[0], st.transform.shear[1]);
+      u.uMirrorX.value = st.transform.mirrorX ? -1 : 1;
+      u.uMirrorY.value = st.transform.mirrorY ? -1 : 1;
+      u.uNormalOffset.value = st.transform.normalOffset;
+      u.uWrap.value = st.transform.wrap;
+      u.uAttachment.value = ATTACHMENT_INDEX[inst.part.attachment];
+
+      const cage = u.uCage.value as THREE.Vector2[];
+      for (let i = 0; i < 16; i++) {
+        cage[i].set(st.cageOffsets[i][0], st.cageOffsets[i][1]);
+      }
+
+      u.uTint.value.set(st.tint[0], st.tint[1], st.tint[2]);
+      u.uSecondaryTint.value.set(st.secondaryTint[0], st.secondaryTint[1], st.secondaryTint[2]);
+      u.uOpacity.value = st.opacity;
+      u.uCrop.value.set(st.crop.left, st.crop.right, st.crop.top, st.crop.bottom);
+      u.uCropSoft.value = st.crop.softness;
+      u.uCornerRadius.value = st.primitive === 'roundedRect'
+        ? Math.min(0.95, inst.part.primitiveParams.cornerRadius / Math.max(0.02, Math.min(inst.part.primitiveParams.rx, inst.part.primitiveParams.ry)))
+        : 0;
+
+      u.uLightWeights.value.set(
+        st.lighting.weights[0],
+        st.lighting.weights[1],
+        st.lighting.weights[2],
+        st.lighting.weights[3],
+      );
+      u.uEmission.value.set(st.lighting.emission[0], st.lighting.emission[1], st.lighting.emission[2]);
+      u.uEmissionStrength.value = st.lighting.emissionStrength;
+      u.uShadowInfluence.value = st.lighting.shadowInfluence;
+      u.uMinimumLight.value = st.lighting.minimumLight;
+      u.uRimStrength.value = st.lighting.rimStrength;
+      u.uRimPower.value = st.lighting.rimPower;
+      u.uRoughness.value = st.lighting.roughness;
+      u.uScanlines.value = st.lighting.scanlines;
+      u.uGlassReflect.value = st.lighting.glassReflect;
+      u.uTime.value = frame.time;
+      u.uProfileFadeStart.value = doc.style.profileFadeStart;
+      u.uProfileFadeEnd.value = doc.style.profileFadeEnd;
+      u.uKeyLightDir.value.copy(tempKeyDir);
+
+      resolveMaskUniforms(inst.part, doc, frame, inst.material, inst.mirrorX ? -1 : 1);
+    }
+  };
+
+  return {
+    group,
+    sync,
+    setDocument: (doc: FaceDocument) => buildFromDoc(doc),
+    dispose: () => {
+      clearInstances();
+      proxy.dispose();
+      group.removeFromParent();
+    },
+    stats: () => {
+      let tris = 0;
+      for (const inst of instances) {
+        if (inst.mesh.visible) {
+          tris += (inst.geometry.index?.count ?? 0) / 3;
+        }
+      }
+      return { meshes: instances.filter((i) => i.mesh.visible).length, tris: Math.round(tris) };
+    },
+  };
+}

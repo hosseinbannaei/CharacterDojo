@@ -273,13 +273,13 @@ export function assembleAnatomyCharacter(
       headGeoRef,
       0.0014,
       useShibu ? 0.060 : 0.066,
-      -0.052,
+      useShibu ? -0.062 : -0.056,
     );
     dollShellGeos.push(capGeo);
     const capMat = new THREE.MeshStandardMaterial({
-      color: config.hair.baseColor || '#0f1422',
-      roughness: 0.78,
-      metalness: 0.06,
+      color: useShibu ? '#111829' : (config.hair.baseColor || '#0f1422'),
+      roughness: 0.72,
+      metalness: 0.08,
       side: THREE.DoubleSide,
     });
     allStdMats.push(capMat);
@@ -354,11 +354,13 @@ export function assembleAnatomyCharacter(
     const hairScale = headHeightWorld * 1.12;
     shibuHairClone.scale.setScalar(hairScale);
     // Align VRoid beta bob bounds (Z=[-0.719..0.329], centered back at -0.195) forward over Blender head forehead!
+    // Subtle backward pitch seats the back bob closer to the nape without dropping front bangs into the eyes.
+    shibuHairClone.rotation.x = -0.055;
     shibuHairClone.position
       .copy(headCenterWorld)
       .sub(headRestWorldPos)
-      .add(new THREE.Vector3(0, headHeightWorld * 0.018, headHeightWorld * 0.165));
-    // Tint subtly to Vesper's dark blue-black bob while preserving crisp alpha cards
+      .add(new THREE.Vector3(0, headHeightWorld * 0.004, headHeightWorld * 0.160));
+    // Tint subtly to a rich midnight blue-charcoal bob so layered strands read cleanly against dark backdrops
     shibuHairClone.traverse((child) => {
       if (child instanceof THREE.Mesh) {
         child.castShadow = true;
@@ -366,9 +368,12 @@ export function assembleAnatomyCharacter(
         const orig = child.material as THREE.MeshStandardMaterial;
         if (orig && 'color' in orig) {
           const cloned = orig.clone();
-          cloned.color.set(config.hair.baseColor || '#141c2c');
-          cloned.roughness = 0.48;
-          cloned.metalness = 0.10;
+          const tint = new THREE.Color(config.hair.baseColor || '#141c2c');
+          // Lift near-black tints slightly so alpha-masked strand depth remains readable
+          tint.lerp(new THREE.Color('#273959'), 0.42);
+          cloned.color.copy(tint);
+          cloned.roughness = 0.42;
+          cloned.metalness = 0.16;
           cloned.alphaTest = 0.25;
           cloned.side = THREE.DoubleSide;
           child.material = cloned;

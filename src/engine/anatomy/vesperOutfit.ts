@@ -576,51 +576,93 @@ function buildOrganicRidgesGeometry(
     [0.145, kneeY + 0.03, -0.04],
   ], 0.014, 0.012, 'any', 36);
 
-  // --- Sculpted opera glove seam cuffs (left & right biceps) ---
+  // --- Sculpted opera glove seam cuffs (left & right biceps, silky smoothed ring seated on the cut seam!) ---
   for (const side of [1, -1]) {
     const cuffX = side * THREE.MathUtils.lerp(0.45, 0.23, outfit.gloveLength);
-    const pts: THREE.Vector3[] = [];
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2;
-      const t = new THREE.Vector3(cuffX, THREE.MathUtils.lerp(landmarks.shoulderY, landmarks.waistY, 0.42) + Math.sin(a) * 0.055, Math.cos(a) * 0.055);
-      pts.push(t);
-    }
-    // Find nearest arm vertices around cuff X
-    const armRing: Array<[number, number, number]> = [];
-    for (let i = 0; i <= 14; i++) {
-      const a = (i / 14) * Math.PI * 2;
-      const bestY = landmarks.boneWorldHeads[0].y;
-      void bestY;
-      // Approximate arm axis near cuff
-      armRing.push([cuffX, landmarks.shoulderY - Math.abs(cuffX - side * 0.17) * 1.1 + Math.sin(a) * 0.042, 0.015 + Math.cos(a) * 0.042]);
-    }
-    // Use closest vertex directly on arm (ignore torso exclusion)
     const armPos = anatomy.bodyPositions;
     const armNrm = anatomy.bodyNormals;
-    const baseV = outPos.length / 3;
-    for (let i = 0; i <= 14; i++) {
-      const [tx, ty, tz] = armRing[i];
-      let bvi = 0, bd = Infinity;
-      for (let v = 0; v < pack.bodyVertCount; v++) {
-        const vx = armPos[v * 3], vy = armPos[v * 3 + 1], vz = armPos[v * 3 + 2];
-        if (side * vx < 0.21) continue;
-        const d2 = (vx - tx) ** 2 + (vy - ty) ** 2 + (vz - tz) ** 2;
-        if (d2 < bd) { bd = d2; bvi = v; }
+
+    // Collect arm vertices in a tight cross-section slice right around cuffX to find the true arm center
+    let cx = 0, cy = 0, cz = 0, cCount = 0;
+    const sliceVerts: number[] = [];
+    for (let v = 0; v < pack.bodyVertCount; v++) {
+      const vx = armPos[v * 3], vy = armPos[v * 3 + 1], vz = armPos[v * 3 + 2];
+      if (side * vx < 0.21 || vy < landmarks.hipY - 0.05 || vy > landmarks.shoulderY + 0.02) continue;
+      if (Math.abs(vx - cuffX) < 0.022) {
+        cx += vx; cy += vy; cz += vz; cCount++;
+        sliceVerts.push(v);
       }
-      const px = armPos[bvi * 3], py = armPos[bvi * 3 + 1], pz = armPos[bvi * 3 + 2];
-      const nx = armNrm[bvi * 3], ny = armNrm[bvi * 3 + 1], nz = armNrm[bvi * 3 + 2];
+    }
+    if (cCount < 4) continue;
+    cx /= cCount; cy /= cCount; cz /= cCount;
+
+    const segs = 24;
+    const ringPts: THREE.Vector3[] = [];
+    const ringNrms: THREE.Vector3[] = [];
+    const ringSkinV: number[] = [];
+    for (let i = 0; i < segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      const dyT = Math.sin(a);
+      const dzT = Math.cos(a);
+      let bvi = sliceVerts[0];
+      let bestScore = Infinity;
+      for (let s = 0; s < sliceVerts.length; s++) {
+        const v = sliceVerts[s];
+        const rx = armPos[v * 3] - cuffX;
+        const ry = armPos[v * 3 + 1] - cy;
+        const rz = armPos[v * 3 + 2] - cz;
+        const rLen = Math.hypot(ry, rz) || 1;
+        const angErr = 1 - (ry * dyT + rz * dzT) / rLen;
+        const score = angErr * 2.5 + Math.abs(rx) * 18.0;
+        if (score < bestScore) { bestScore = score; bvi = v; }
+      }
+      ringPts.push(new THREE.Vector3(cuffX, armPos[bvi * 3 + 1], armPos[bvi * 3 + 2]));
+      ringNrms.push(new THREE.Vector3(armNrm[bvi * 3], armNrm[bvi * 3 + 1], armNrm[bvi * 3 + 2]).normalize());
+      ringSkinV.push(bvi);
+    }
+
+    // 4 circular Laplacian smoothing passes so the cuff ribbon is a clean couture ring (zero spikes!)
+    for (let pass = 0; pass < 4; pass++) {
+      const nextP = ringPts.map((_, i) => {
+        const prev = ringPts[(i - 1 + segs) % segs];
+        const curr = ringPts[i];
+        const next = ringPts[(i + 1) % segs];
+        return new THREE.Vector3(
+          cuffX,
+          curr.y * 0.5 + (prev.y + next.y) * 0.25,
+          curr.z * 0.5 + (prev.z + next.z) * 0.25,
+        );
+      });
+      const nextN = ringNrms.map((_, i) => {
+        const prev = ringNrms[(i - 1 + segs) % segs];
+        const curr = ringNrms[i];
+        const next = ringNrms[(i + 1) % segs];
+        return curr.clone().multiplyScalar(0.5).addScaledVector(prev, 0.25).addScaledVector(next, 0.25).normalize();
+      });
+      for (let i = 0; i < segs; i++) {
+        ringPts[i].copy(nextP[i]);
+        ringNrms[i].copy(nextN[i]);
+      }
+    }
+
+    const baseV = outPos.length / 3;
+    for (let i = 0; i <= segs; i++) {
+      const idx = i % segs;
+      const p = ringPts[idx];
+      const n = ringNrms[idx];
+      const bvi = ringSkinV[idx];
       for (let c = 0; c < 3; c++) {
-        const hOff = c === 1 ? 0.0085 : 0.003;
-        const yOff = (c - 1) * 0.008;
-        outPos.push(px + nx * hOff, py + ny * hOff + yOff, pz + nz * hOff);
-        outUv.push(c * 0.5, i / 14);
+        const hOff = c === 1 ? 0.0052 : 0.0028;
+        const xOff = (c - 1) * 0.0068 * side;
+        outPos.push(p.x + n.x * hOff + xOff, p.y + n.y * hOff, p.z + n.z * hOff);
+        outUv.push(c * 0.5, i / segs);
         for (let k = 0; k < 4; k++) {
           outSkinIdx.push(pack.bodyBoneIndices[bvi * 4 + k]);
           outSkinW.push(pack.bodyBoneWeights[bvi * 4 + k] / 255.0);
         }
       }
     }
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < segs; i++) {
       for (let c = 0; c < 2; c++) {
         const a = baseV + i * 3 + c;
         outIdx.push(a, a + 1, a + 3, a + 1, a + 4, a + 3);
