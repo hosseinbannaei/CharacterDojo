@@ -19,6 +19,19 @@ export const EMOTIONS = [
 export const EmotionSchema = z.enum(EMOTIONS);
 export type Emotion = z.infer<typeof EmotionSchema>;
 
+export const FACE_EXPRESSION_PRESETS = [
+  'neutral',
+  'smirk',
+  'happy',
+  'sad',
+  'angry',
+  'fear',
+  'surprise',
+  'disgust',
+] as const;
+export const FaceExpressionPresetSchema = z.enum(FACE_EXPRESSION_PRESETS);
+export type FaceExpressionPreset = z.infer<typeof FaceExpressionPresetSchema>;
+
 export const VISEMES = ['rest', 'closed', 'A', 'E', 'I', 'O', 'U', 'FV', 'L'] as const;
 export const VisemeSchema = z.enum(VISEMES);
 export type Viseme = z.infer<typeof VisemeSchema>;
@@ -132,6 +145,29 @@ export const FaceWaveformSchema = z.object({
 });
 export type FaceWaveform = z.infer<typeof FaceWaveformSchema>;
 
+export const MOUTH_LAYERS = ['full', 'interior', 'upperLip', 'lowerLip', 'seam', 'highlight'] as const;
+export const MouthLayerSchema = z.enum(MOUTH_LAYERS);
+export type MouthLayer = z.infer<typeof MouthLayerSchema>;
+
+/** Shared corner-to-corner mouth parameters driving upper lip, lower lip, parting seam, interior, and highlight. */
+export const FaceMouthStateSchema = z.object({
+  /** 0 = closed (coincident inner edges), 1 = open showing bounded dark interior. */
+  openness: UnitNum.default(0),
+  /** Viewer-left corner lift (-1 = down, +1 = up). */
+  cornerLiftL: FiniteNum.min(-1.5).max(1.5).default(0),
+  /** Viewer-right corner lift (-1 = down, +1 = up). */
+  cornerLiftR: FiniteNum.min(-1.5).max(1.5).default(0),
+  /** Horizontal mouth width multiplier. */
+  width: FiniteNum.min(0.4).max(1.8).default(1.0),
+  /** Vertical lip fullness multiplier. */
+  fullness: FiniteNum.min(0.3).max(2.0).default(1.0),
+  /** Cupid's bow definition (0 = flat, 1 = natural, 2 = pronounced). */
+  cupidBow: FiniteNum.min(0).max(2.0).default(1.0),
+  /** Mid-seam arch (+1 = upward smile curve, -1 = downward frown curve). */
+  curveArch: FiniteNum.min(-1.5).max(1.5).default(0),
+});
+export type FaceMouthState = z.infer<typeof FaceMouthStateSchema>;
+
 export const CageOffsetsSchema = z.array(Vec2Schema).length(16);
 export type CageOffsets = Vec2[];
 
@@ -147,6 +183,8 @@ export const FacePoseSchema = z.object({
   cageOffsets: CageOffsetsSchema,
   aperture: FaceApertureSchema,
   waveform: FaceWaveformSchema,
+  /** Optional shared mouth state (used by synchronized lip/seam/interior layers). */
+  mouth: FaceMouthStateSchema.optional(),
   /** Optional discrete shape swap for this emotion (evaluated with hysteresis). */
   primitiveId: PrimitiveKindSchema.optional(),
   /** Artistic compositing order (independent from physical normalOffset). */
@@ -165,6 +203,7 @@ export const FacePoseOverrideSchema = z.object({
   cageOffsets: CageOffsetsSchema.optional(),
   aperture: FaceApertureSchema.partial().optional(),
   waveform: FaceWaveformSchema.partial().optional(),
+  mouth: FaceMouthStateSchema.partial().optional(),
   primitiveId: PrimitiveKindSchema.optional(),
   layer: z.number().int().optional(),
   lighting: FaceLightingSchema.partial().optional(),
@@ -282,6 +321,14 @@ export const PrimitiveParamsSchema = z.object({
   /** Tessellation rings/segments hint for curved surface wrapping. */
   segments: z.number().int().min(6).max(64).default(24),
   rings: z.number().int().min(1).max(8).default(3),
+  /** Optional shared-seam lip layer role when primitive === 'lipShape'. */
+  mouthLayer: MouthLayerSchema.optional(),
+  /** Optional controller part ID whose live mouth/transform drives this synchronized mouth layer. */
+  mouthControllerPartId: z.string().optional(),
+  /** Optional controller part ID whose aperture openness tracks this lash/lid stroke. */
+  lidControllerPartId: z.string().optional(),
+  /** Vertical offset weight when tracking a controller eye lid ('upper' | 'lower'). */
+  lidEdge: z.enum(['upper', 'lower']).optional(),
 });
 export type PrimitiveParams = z.infer<typeof PrimitiveParamsSchema>;
 
@@ -420,6 +467,19 @@ export function createDefaultWaveform(partial?: Partial<FaceWaveform>): FaceWave
   };
 }
 
+export function createDefaultMouthState(partial?: Partial<FaceMouthState>): FaceMouthState {
+  return {
+    openness: 0.0,
+    cornerLiftL: 0.0,
+    cornerLiftR: 0.0,
+    width: 1.0,
+    fullness: 1.0,
+    cupidBow: 1.0,
+    curveArch: 0.0,
+    ...partial,
+  };
+}
+
 export function createDefaultPose(partial?: Partial<FacePose>): FacePose {
   return {
     transform: createDefaultTransform(partial?.transform),
@@ -430,6 +490,7 @@ export function createDefaultPose(partial?: Partial<FacePose>): FacePose {
     cageOffsets: partial?.cageOffsets ? partial.cageOffsets.map((p) => [p[0], p[1]]) : createZeroCage(),
     aperture: createDefaultAperture(partial?.aperture),
     waveform: createDefaultWaveform(partial?.waveform),
+    mouth: partial?.mouth ? createDefaultMouthState(partial.mouth) : undefined,
     primitiveId: partial?.primitiveId,
     layer: partial?.layer ?? 0,
     lighting: createDefaultLighting(partial?.lighting),
@@ -451,6 +512,7 @@ export function resolvePartPose(part: FacePart, emotion: Emotion): FacePose {
     cageOffsets: ov.cageOffsets ?? base.cageOffsets,
     aperture: ov.aperture ? { ...base.aperture, ...ov.aperture } : base.aperture,
     waveform: ov.waveform ? { ...base.waveform, ...ov.waveform } : base.waveform,
+    mouth: ov.mouth ? { ...createDefaultMouthState(base.mouth), ...ov.mouth } : base.mouth,
     primitiveId: ov.primitiveId ?? base.primitiveId,
     layer: ov.layer ?? base.layer,
     lighting: ov.lighting ? { ...base.lighting, ...ov.lighting } : base.lighting,

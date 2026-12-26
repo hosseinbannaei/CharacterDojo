@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Camera, Sun, Bone, RotateCcw } from 'lucide-react';
@@ -44,12 +44,12 @@ interface Viewport3DProps {
   onRigReady?: (rig: CanonicalRig) => void;
 }
 
-const CAMERA_PRESETS: Record<Exclude<CameraPreset, 'hair'>, { pos: [number, number, number]; target: [number, number, number] }> = {
+const CAMERA_PRESETS: Record<Exclude<CameraPreset, 'hair' | 'face'>, { pos: [number, number, number]; target: [number, number, number] }> = {
   isometric: { pos: [2.8, 3.3, 2.8], target: [0, 0.95, 0] },
   third_person: { pos: [0.45, 1.75, -2.5], target: [0, 1.15, 0.4] },
-  front: { pos: [0, 1.0, 3.3], target: [0, 0.95, 0] },
-  profile: { pos: [3.3, 1.0, 0], target: [0, 0.95, 0] },
-  three_quarter: { pos: [2.25, 1.15, 2.45], target: [0, 0.95, 0] },
+  front: { pos: [0, 1.06, 3.72], target: [0, 0.96, 0] },
+  profile: { pos: [3.45, 1.04, 0], target: [0, 0.96, 0] },
+  three_quarter: { pos: [2.35, 1.18, 2.55], target: [0, 0.96, 0] },
 };
 
 export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
@@ -81,6 +81,15 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
   const wireframeMode = useCharacterStore((s) => s.wireframeMode);
   const duchessPreview = useCharacterStore((s) => s.duchessPreview);
   const expressionWeight = useCharacterStore((s) => s.expressionWeight);
+  const anatomyHairVisible = useCharacterStore((s) => s.anatomyHairVisible);
+  const anatomyPreviewExpression = useCharacterStore((s) => s.anatomyPreviewExpression);
+  const anatomyGazePreview = useCharacterStore((s) => s.anatomyGazePreview);
+  const anatomyBlinkPreview = useCharacterStore((s) => s.anatomyBlinkPreview);
+  const anatomyDiagOverlay = useCharacterStore((s) => s.anatomyDiagOverlay);
+
+  const [assetStatus, setAssetStatus] = useState<'idle' | 'loading' | 'error'>('idle');
+  const [assetError, setAssetError] = useState<string | null>(null);
+  const [assetRetryNonce, setAssetRetryNonce] = useState(0);
 
   const setCameraPreset = useCharacterStore((s) => s.setCameraPreset);
   const setLightingMode = useCharacterStore((s) => s.setLightingMode);
@@ -341,6 +350,19 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
       const headY = computeBoneRestWorldPositions(proportions).head.y * proportions.height;
       cam.position.set(.36, headY + .08, 1.53);
       ctrl.target.set(0, headY - .045, 0);
+    } else if (cameraPreset === 'face') {
+      const ah = proceduralRef.current?.anatomyHandle;
+      if (ah?.headMesh) {
+        const wp = new THREE.Vector3();
+        ah.headMesh.getWorldPosition(wp);
+        cam.position.set(wp.x, wp.y - 0.015, wp.z + 0.62);
+        ctrl.target.set(wp.x, wp.y - 0.015, wp.z + 0.02);
+      } else {
+        const proportions = useCharacterStore.getState().project.proportions;
+        const headY = computeBoneRestWorldPositions(proportions).head.y * proportions.height;
+        cam.position.set(0, headY + 0.06, 0.72);
+        ctrl.target.set(0, headY + 0.04, 0.02);
+      }
     } else {
       const p = CAMERA_PRESETS[cameraPreset];
       cam.position.set(...p.pos);
@@ -443,6 +465,15 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
     ? `${project.material.preset}|${project.material.outlineWidth}|${project.material.outlineColor}|${project.material.flatShading}|${Boolean(project.material.referenceLighting)}`
     : project.material;
 
+  // Separate geometry-affecting anatomy config from live dynamicFace document/expression edits
+  // so face sliders NEVER trigger a full-body rebuild!
+  const anatomyRebuildKey = project.anatomy
+    ? JSON.stringify({ ...project.anatomy, dynamicFace: undefined })
+    : null;
+  const anatomyDynamicFaceKey = project.anatomy?.dynamicFace
+    ? `${project.anatomy.dynamicFace.enabled}|${project.anatomy.dynamicFace.presetId}`
+    : 'none';
+
   // Sync Modular Parts or Silhouette-Reconstructed Parts onto Rig Sockets
   useEffect(() => {
     const rig = rigRef.current;
@@ -471,19 +502,38 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
 
     const syncParts = async () => {
       if (project.buildMode === 'procedural') {
-        if (
-          project.anatomy?.enabled &&
-          (!getCachedAnatomyPack() ||
+        if (project.anatomy?.enabled) {
+          const needsLoad =
+            !getCachedAnatomyPack() ||
             !getCachedAnatomyLodPack() ||
             !getCachedBlenderHeadPack() ||
-            !getCachedShibuHairTemplate())
-        ) {
-          await Promise.all([
-            loadAnatomyPack(),
-            loadAnatomyLodPack(),
-            loadBlenderHeadPack(),
-            loadShibuHairTemplate(),
-          ]);
+            !getCachedShibuHairTemplate();
+          if (needsLoad) {
+            setAssetStatus('loading');
+            setAssetError(null);
+            try {
+              const [p, _lod, _head] = await Promise.all([
+                loadAnatomyPack(),
+                loadAnatomyLodPack(),
+                loadBlenderHeadPack(),
+                loadShibuHairTemplate(),
+              ]);
+              if (cancelled) return;
+              if (!p) {
+                throw new Error('Could not load anatomy pack (/anatomy/mpfb_anatomy.cdmp).');
+              }
+              setAssetStatus('idle');
+            } catch (err) {
+              if (cancelled) return;
+              setAssetStatus('error');
+              setAssetError(err instanceof Error ? err.message : 'Failed to load character assets.');
+              return;
+            }
+          } else {
+            setAssetStatus('idle');
+            setAssetError(null);
+          }
+          if (cancelled) return;
         }
         proceduralRef.current?.dispose();
         proceduralRef.current = null;
@@ -505,9 +555,35 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
           bodyOptions,
           hairOptions,
         );
-        const exprWeight = duchessPreview ? useCharacterStore.getState().expressionWeight : 0;
-        proceduralRef.current.face.setExpressionWeight?.(exprWeight);
-        setProceduralCoverage(rig.rootGroup, useCharacterStore.getState().transitionProgress);
+        const storeState = useCharacterStore.getState();
+        const ah = proceduralRef.current.anatomyHandle;
+        if (ah) {
+          ah.setHairVisible(storeState.anatomyHairVisible);
+          ah.setClayMode(storeState.lightingMode === 'neutral_clay');
+          const expr =
+            storeState.anatomyPreviewExpression ??
+            project.anatomy?.dynamicFace?.defaultExpression ??
+            'neutral';
+          ah.face.setExpressionPreset(expr, true);
+          ah.face.setControls({
+            gazeX: storeState.anatomyGazePreview.x,
+            gazeY: storeState.anatomyGazePreview.y,
+            blinkLeft: storeState.anatomyBlinkPreview.left,
+            blinkRight: storeState.anatomyBlinkPreview.right,
+          });
+          ah.face.setDiagnosticOverlay(storeState.anatomyDiagOverlay);
+          if (storeState.cameraPreset === 'face' && ah.headMesh && cameraRef.current && controlsRef.current) {
+            const wp = new THREE.Vector3();
+            ah.headMesh.getWorldPosition(wp);
+            cameraRef.current.position.set(wp.x, wp.y - 0.015, wp.z + 0.62);
+            controlsRef.current.target.set(wp.x, wp.y - 0.015, wp.z + 0.02);
+            controlsRef.current.update();
+          }
+        } else {
+          const exprWeight = duchessPreview ? storeState.expressionWeight : 0;
+          proceduralRef.current.face.setExpressionWeight?.(exprWeight);
+        }
+        setProceduralCoverage(rig.rootGroup, storeState.transitionProgress);
         return;
       } else if (project.buildMode === 'silhouette' && silhouetteParts) {
         proceduralRef.current?.dispose();
@@ -647,11 +723,56 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
     project.proportions,
     project.proceduralBody,
     project.faceMask,
+    anatomyRebuildKey,
+    anatomyDynamicFaceKey,
+    assetRetryNonce,
     syncMaterialDep,
     manifest,
     silhouetteParts,
     silhouetteMode,
     duchessPreview,
+  ]);
+
+  // Live non-rebuilding DynamicFace document, landmarks, expression, graphic look, hair-visibility, gaze, blink & clay updates!
+  useEffect(() => {
+    const ah = proceduralRef.current?.anatomyHandle;
+    if (!ah || !project.anatomy) return;
+    ah.setHairVisible(anatomyHairVisible);
+    ah.setClayMode(lightingMode === 'neutral_clay');
+    ah.setGraphicLook(project.anatomy.graphicLook ?? 'standard', project.anatomy.lookControls);
+    ah.setWardrobeLayers(project.proceduralBody.wardrobe);
+    const activeHeadMode = project.anatomy.head?.mode ?? 'generic';
+    const storedMap = project.anatomy.head?.landmarkMaps?.[activeHeadMode] as
+      | import('../engine/head/headLandmarks').HeadLandmarkMapData
+      | undefined;
+    if (project.anatomy.dynamicFace?.enabled && project.anatomy.dynamicFace.document) {
+      ah.face.setDocument(project.anatomy.dynamicFace.document, false);
+    }
+    ah.setLandmarkMap(storedMap ?? null);
+    const expr =
+      anatomyPreviewExpression ?? project.anatomy.dynamicFace?.defaultExpression ?? 'neutral';
+    ah.face.setExpressionPreset(expr, false);
+    ah.face.setControls({
+      gazeX: anatomyGazePreview.x,
+      gazeY: anatomyGazePreview.y,
+      blinkLeft: anatomyBlinkPreview.left,
+      blinkRight: anatomyBlinkPreview.right,
+    });
+    ah.face.setDiagnosticOverlay(anatomyDiagOverlay);
+    ah.setLandmarkOverlay(anatomyDiagOverlay);
+  }, [
+    project.anatomy?.dynamicFace,
+    project.anatomy?.head?.landmarkMaps,
+    project.anatomy?.head?.mode,
+    project.anatomy?.graphicLook,
+    project.anatomy?.lookControls,
+    project.proceduralBody.wardrobe,
+    anatomyHairVisible,
+    anatomyPreviewExpression,
+    anatomyGazePreview,
+    anatomyBlinkPreview,
+    anatomyDiagOverlay,
+    lightingMode,
   ]);
 
   useEffect(() => {
@@ -724,6 +845,7 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
               ['isometric', 'Isometric'],
               ['third_person', 'Follow'],
               ['front', 'Front'],
+              ['face', 'Face'],
               ['profile', 'Profile'],
               ['three_quarter', '3/4'],
               ['hair', 'Hair'],
@@ -795,6 +917,36 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
           <RotateCcw className="h-3.5 w-3.5" />
         </button>
       </div>
+
+      {/* Recoverable cold-start loading / error banner */}
+      {assetStatus === 'loading' && (
+        <div
+          role="status"
+          className="absolute inset-0 z-20 flex items-center justify-center bg-zinc-950/60 backdrop-blur-sm"
+        >
+          <div className="rounded-xl border border-zinc-700 bg-zinc-900/95 px-5 py-3 text-xs font-medium text-zinc-200 shadow-xl">
+            Loading anatomy, head &amp; hair assets…
+          </div>
+        </div>
+      )}
+      {assetStatus === 'error' && (
+        <div
+          role="alert"
+          className="absolute inset-0 z-20 flex items-center justify-center bg-zinc-950/75 backdrop-blur-sm"
+        >
+          <div className="max-w-sm space-y-2.5 rounded-xl border border-rose-500/50 bg-zinc-900/95 p-4 text-xs text-rose-100 shadow-xl">
+            <div className="font-semibold text-rose-300">Character assets failed to load</div>
+            <p className="text-zinc-300">{assetError}</p>
+            <button
+              type="button"
+              onClick={() => setAssetRetryNonce((n) => n + 1)}
+              className="rounded-md bg-rose-500 px-3 py-1.5 font-semibold text-zinc-950 hover:bg-rose-400"
+            >
+              Retry loading
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Bottom-Left Subtle Status Badge */}
       <div className="pointer-events-none absolute bottom-4 left-4 flex items-center gap-3 rounded-lg border border-zinc-800/60 bg-zinc-900/70 px-3 py-1.5 text-xs text-zinc-400 backdrop-blur-sm">

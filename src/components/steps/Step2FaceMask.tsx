@@ -12,6 +12,7 @@ import {
 } from '../../engine/face/proceduralFaceSchema';
 import { FACE_MASK_PRESETS } from '../../engine/face/svgFaceMask';
 import { useCharacterStore } from '../../store/useCharacterStore';
+import { DynamicFaceEditor } from './DynamicFaceEditor';
 
 type EditorTab = 'eyes' | 'brows' | 'lips' | 'nose';
 
@@ -100,6 +101,7 @@ function findPairedEyeIndex(eyes: ReadonlyArray<ProceduralEyeUnit>, index: numbe
 
 export const Step2FaceMask: React.FC = () => {
   const faceMask = useCharacterStore((s) => s.project.faceMask);
+  const anatomyEnabled = useCharacterStore((s) => Boolean(s.project.anatomy?.enabled));
   const buildMode = useCharacterStore((s) => s.project.buildMode);
   const face = useCharacterStore((s) => s.project.proceduralBody.face);
   const storedFaceConfig = useCharacterStore((s) => s.project.proceduralBody.faceConfig);
@@ -110,6 +112,10 @@ export const Step2FaceMask: React.FC = () => {
   const [activeTab, setActiveTab] = useState<EditorTab>('eyes');
   const [selectedEyeIndex, setSelectedEyeIndex] = useState(0);
   const [selectedBrowSide, setSelectedBrowSide] = useState<'left' | 'right'>('left');
+
+  if (anatomyEnabled) {
+    return <DynamicFaceEditor />;
+  }
 
   const faceConfig: ProceduralFaceConfig = storedFaceConfig ?? DEFAULT_PROCEDURAL_FACE_CONFIG;
   const clampedEyeIndex = Math.min(selectedEyeIndex, Math.max(0, faceConfig.eyes.length - 1));

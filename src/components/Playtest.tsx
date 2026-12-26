@@ -8,6 +8,14 @@ import {
   RECOMMENDED_BODY_OPTIONS,
   RECOMMENDED_HAIR_SHADING,
 } from '../engine/procedural/runtime';
+import { getCachedAnatomyPack, loadAnatomyPack } from '../engine/anatomy/anatomyData';
+import { getCachedAnatomyLodPack, loadAnatomyLodPack } from '../engine/anatomy/anatomyLod';
+import {
+  getCachedBlenderHeadPack,
+  getCachedShibuHairTemplate,
+  loadBlenderHeadPack,
+  loadShibuHairTemplate,
+} from '../engine/head/blenderHeadRuntime';
 import { RECOMMENDED_MATERIAL_ENHANCEMENTS } from '../engine/shaders/noirToonMaterial';
 import {
   ISOMETRIC_CAMERA_OFFSET,
@@ -46,6 +54,7 @@ export const Playtest: React.FC<PlaytestProps> = ({
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [paused, setPaused] = useState(false);
   const [cameraMode, setCameraMode] = useState<PlaytestCameraMode>('isometric');
+  const [loadError, setLoadError] = useState<string | null>(null);
   const pauseRef = useRef(false);
   const cameraModeRef = useRef<PlaytestCameraMode>('isometric');
   const orbitRef = useRef<ThirdPersonOrbitState>(createThirdPersonOrbitState(0));
@@ -164,13 +173,55 @@ export const Playtest: React.FC<PlaytestProps> = ({
           hair: { useLayeredDuchessBob: true, shading: RECOMMENDED_HAIR_SHADING },
         }
       : undefined;
-    const character = createProceduralActor(project, 'sunlit_field', previewOptions);
-    character.face.setExpressionWeight?.(duchessPreview ? expressionWeightRef.current : 0);
-    faceRef.current = character.face;
-    const rig = character.rig;
-    rigRef.current = rig;
-    orbitRef.current = createThirdPersonOrbitState(rig.rootGroup.rotation.y);
-    scene.add(character.object);
+
+    let cancelled = false;
+    let character: ReturnType<typeof createProceduralActor> | null = null;
+    let rig: THREE.Object3D & { position: THREE.Vector3; rotation: THREE.Euler } = {
+      position: new THREE.Vector3(),
+      rotation: new THREE.Euler(),
+    } as unknown as THREE.Object3D & { position: THREE.Vector3; rotation: THREE.Euler };
+    let characterRoot: THREE.Object3D | null = null;
+
+    const mountCharacter = async () => {
+      if (project.anatomy?.enabled) {
+        const needsLoad =
+          !getCachedAnatomyPack() ||
+          !getCachedAnatomyLodPack() ||
+          !getCachedBlenderHeadPack() ||
+          !getCachedShibuHairTemplate();
+        if (needsLoad) {
+          try {
+            const [p] = await Promise.all([
+              loadAnatomyPack(),
+              loadAnatomyLodPack(),
+              loadBlenderHeadPack(),
+              loadShibuHairTemplate(),
+            ]);
+            if (cancelled) return;
+            if (!p) throw new Error('Could not load anatomy assets for Playtest.');
+          } catch (err) {
+            if (cancelled) return;
+            setLoadError(err instanceof Error ? err.message : 'Failed to load character assets.');
+            return;
+          }
+        }
+      }
+      if (cancelled) return;
+      setLoadError(null);
+      character = createProceduralActor(project, 'sunlit_field', previewOptions);
+      if (project.anatomy?.dynamicFace?.defaultExpression && 'setExpressionPreset' in character.face) {
+        character.face.setExpressionPreset(project.anatomy.dynamicFace.defaultExpression, true);
+      } else {
+        character.face.setExpressionWeight?.(duchessPreview ? expressionWeightRef.current : 0);
+      }
+      faceRef.current = character.face;
+      rig = character.rig.rootGroup;
+      characterRoot = character.rig.rootGroup;
+      rigRef.current = character.rig;
+      orbitRef.current = createThirdPersonOrbitState(rig.rotation.y);
+      scene.add(character.object);
+    };
+    void mountCharacter();
 
     const dollAction = project.motion.activeState === 'melee' || project.motion.activeState === 'cast' ||
       project.motion.activeState === 'ranged' || project.motion.activeState === 'twitch'
@@ -189,7 +240,7 @@ export const Playtest: React.FC<PlaytestProps> = ({
       else if (['d', 'arrowright'].includes(keyName)) keys.right = down;
       else if (keyName === 'f' && isDoll && down && !event.repeat) {
         actionTime = 1 / project.motion.attack.speed;
-        character.restartMotion();
+        character?.restartMotion();
       }
       else if (keyName === 'escape' && down && !event.repeat) setPaused(value => !value);
       else return;
@@ -240,7 +291,7 @@ export const Playtest: React.FC<PlaytestProps> = ({
     };
     const onDoubleClick = () => {
       if (cameraModeRef.current !== 'third-person') return;
-      orbitRef.current = createThirdPersonOrbitState(rig.rootGroup.rotation.y);
+      orbitRef.current = createThirdPersonOrbitState(rig.rotation.y);
     };
     window.addEventListener('keydown', onDown);
     window.addEventListener('keyup', onUp);
@@ -280,7 +331,7 @@ export const Playtest: React.FC<PlaytestProps> = ({
       previousPause = gamepadPause;
       const gamepadReset = gamepad?.buttons[11]?.pressed ?? false;
       if (gamepadReset && !previousReset && cameraModeRef.current === 'third-person') {
-        orbitRef.current = createThirdPersonOrbitState(rig.rootGroup.rotation.y);
+        orbitRef.current = createThirdPersonOrbitState(rig.rotation.y);
       }
       previousReset = gamepadReset;
       if (cameraModeRef.current === 'third-person' && gamepad) {
@@ -296,7 +347,7 @@ export const Playtest: React.FC<PlaytestProps> = ({
           );
         }
       }
-      if (!pauseRef.current) {
+      if (!pauseRef.current && character && characterRoot) {
         const stickX = gamepad?.axes[0] ?? 0;
         const stickY = gamepad?.axes[1] ?? 0;
         const dx = Number(keys.right) - Number(keys.left) + (Math.abs(stickX) > 0.17 ? stickX : 0);
@@ -305,17 +356,17 @@ export const Playtest: React.FC<PlaytestProps> = ({
         const travel = computeCameraRelativeTravel({ right: dx, back: dz }, basis);
         const moving = travel.x * travel.x + travel.z * travel.z > 0;
         if (moving) {
-          rig.rootGroup.position.x += travel.x * 2.65 * dt;
-          rig.rootGroup.position.z += travel.z * 2.65 * dt;
+          characterRoot.position.x += travel.x * 2.65 * dt;
+          characterRoot.position.z += travel.z * 2.65 * dt;
           const angle = Math.atan2(travel.x, travel.z);
-          const difference = angle - rig.rootGroup.rotation.y;
-          rig.rootGroup.rotation.y += Math.atan2(Math.sin(difference), Math.cos(difference)) * (1 - Math.exp(-10 * dt));
+          const difference = angle - characterRoot.rotation.y;
+          characterRoot.rotation.y += Math.atan2(Math.sin(difference), Math.cos(difference)) * (1 - Math.exp(-10 * dt));
         }
         const motion = actionTime > 0 ? dollAction : moving ? 'walk' : 'idle';
         character.update(dt, motion);
         actionTime = Math.max(0, actionTime - dt);
       }
-      const target = rig.rootGroup.position;
+      const target = characterRoot ? characterRoot.position : rig.position;
       ring.position.x = target.x;
       ring.position.z = target.z;
       if (cameraModeRef.current === 'third-person') {
@@ -333,6 +384,7 @@ export const Playtest: React.FC<PlaytestProps> = ({
     raf = requestAnimationFrame(animate);
 
     return () => {
+      cancelled = true;
       cancelAnimationFrame(raf); observer.disconnect();
       rigRef.current = null;
       faceRef.current = null;
@@ -345,7 +397,7 @@ export const Playtest: React.FC<PlaytestProps> = ({
       canvas.removeEventListener('pointercancel', onPointerEnd);
       canvas.removeEventListener('wheel', onWheel);
       canvas.removeEventListener('dblclick', onDoubleClick);
-      character.dispose();
+      character?.dispose();
       for (const { geometry, material } of resources) { geometry.dispose(); if (Array.isArray(material)) material.forEach(m => m.dispose()); else material.dispose(); }
       renderer.dispose(); renderer.domElement.remove();
     };
@@ -468,6 +520,14 @@ export const Playtest: React.FC<PlaytestProps> = ({
         </div>
       </div>}>
       <div ref={hostRef} className={`absolute inset-0 ${cameraMode === 'third-person' ? 'cursor-grab active:cursor-grabbing' : ''}`}>
+        {loadError && (
+          <div role="alert" className="absolute inset-0 z-10 grid place-items-center bg-zinc-950/80 p-4">
+            <div className="max-w-sm rounded-xl border border-rose-500/50 bg-zinc-900 p-4 text-xs text-rose-100 shadow-xl">
+              <div className="font-semibold text-rose-300">Could not launch Playtest</div>
+              <p className="mt-1 text-zinc-300">{loadError}</p>
+            </div>
+          </div>
+        )}
         {paused && <div className="pointer-events-none absolute inset-0 z-[1] grid place-items-center bg-black/25"><span className="rounded-xl border border-white/15 bg-zinc-950/80 px-6 py-3 text-lg font-bold tracking-widest shadow-xl">PAUSED</span></div>}
       </div>
     </GameShell>

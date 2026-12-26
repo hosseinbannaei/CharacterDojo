@@ -865,16 +865,18 @@ export function buildFittedScalpCapGeometry(
     const uY = (y - minY) / sizeY;
     const uZ = (z - minZ) / sizeZ;
 
-    const frontFactor = THREE.MathUtils.smoothstep(uZ, 0.38, 0.70);
+    const frontFactor = THREE.MathUtils.smoothstep(uZ, 0.34, 0.62);
     const minYForZ = THREE.MathUtils.lerp(backCutY, frontCutY, frontFactor);
     const hairlineKeep = (y - minYForZ) / sizeY;
 
+    // Pull scalp cap gently back above temples so zero dark corner protrudes past side-swept bangs
+    const templeBack = THREE.MathUtils.smoothstep(uX, 0.62, 0.88) * THREE.MathUtils.smoothstep(uZ, 0.45, 0.72) * 0.045;
     const eY = (uY - earCenterY) / earRadiusY;
     const eZ = (uZ - earCenterZ) / earRadiusZ;
     const eX = (earRootX - uX) / 0.10;
     const earKeep = Math.max(Math.hypot(eY, eZ) - 1.0, eX);
 
-    return Math.min(hairlineKeep, earKeep * 0.16);
+    return Math.min(hairlineKeep - templeBack, earKeep * 0.16);
   };
 
   interface CapVert {

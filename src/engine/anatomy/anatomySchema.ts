@@ -1,4 +1,9 @@
 import { z } from 'zod';
+import {
+  FaceDocumentSchema,
+  FaceExpressionPresetSchema,
+  validateFaceDocument,
+} from '../face/dynamicFaceSchema';
 
 export const AnatomyMorphsSchema = z.record(z.string(), z.number().finite().min(-1.5).max(2.0)).default({});
 export type AnatomyMorphs = z.infer<typeof AnatomyMorphsSchema>;
@@ -71,6 +76,41 @@ export const StudioLightingIdSchema = z.enum([
 ]);
 export type StudioLightingId = z.infer<typeof StudioLightingIdSchema>;
 
+export const GraphicLookIdSchema = z.enum([
+  'standard',
+  'crimson_ink',
+  'ink_portrait',
+  'eclipse',
+  'cut_ink',
+  'neon_rain',
+]);
+export type GraphicLookId = z.infer<typeof GraphicLookIdSchema>;
+
+export const GraphicLookControlsSchema = z.object({
+  facePlaneSimplify: z.number().finite().min(0).max(1).default(0.78),
+  bandThreshold: z.number().finite().min(-0.6).max(0.8).default(0.08),
+  edgeSharpness: z.number().finite().min(0.005).max(0.5).default(0.045),
+  shadowTint: z.string().default('#c47c72'),
+  rimAmount: z.number().finite().min(0).max(2.0).default(0.72),
+  inkDensity: z.number().finite().min(0).max(1.5).default(0.65),
+}).default({});
+export type GraphicLookControls = z.infer<typeof GraphicLookControlsSchema>;
+
+export const HeadLandmarkOverrideSchema = z.object({
+  baseQuadId: z.number().int().min(0),
+  u: z.number().finite().min(0).max(1),
+  v: z.number().finite().min(0).max(1),
+  normalOffset: z.number().finite().min(-0.05).max(0.05).optional(),
+  locked: z.boolean().optional(),
+});
+
+export const HeadLandmarkMapSchema = z.object({
+  version: z.number().int().min(1),
+  mode: z.enum(['generic', 'planar']),
+  topologySignature: z.string().min(1),
+  overrides: z.record(z.string(), HeadLandmarkOverrideSchema).default({}),
+});
+
 export const PartShaderOverrideSchema = z.object({
   preset: ShaderPresetIdSchema.default('noir_porcelain'),
   pattern: ProceduralPatternIdSchema.default('none'),
@@ -89,23 +129,48 @@ export type PartShaderOverride = z.infer<typeof PartShaderOverrideSchema>;
 export const AnatomyHeadParamsSchema = z.object({
   mode: z.enum(['generic', 'planar']).default('generic'),
   subdivLevel: z.number().int().min(-1).max(2).default(-1),
-  feminine: z.number().finite().min(0).max(1).default(0.62),
-  jawWidth: z.number().finite().min(0.75).max(1.25).default(0.98),
-  chinWidth: z.number().finite().min(0.65).max(1.3).default(0.94),
-  chinLength: z.number().finite().min(0.85).max(1.2).default(0.97),
-  cheekbone: z.number().finite().min(0.75).max(1.3).default(1.02),
-  noseScale: z.number().finite().min(0.7).max(1.35).default(0.94),
-  browRidge: z.number().finite().min(-0.5).max(1.0).default(-0.08),
-  lipFullness: z.number().finite().min(0.6).max(1.5).default(1.08),
-  craniumWidth: z.number().finite().min(0.85).max(1.2).default(0.97),
+  feminine: z.number().finite().min(0).max(1).default(0.80),
+  jawWidth: z.number().finite().min(0.75).max(1.25).default(0.96),
+  chinWidth: z.number().finite().min(0.65).max(1.3).default(0.86),
+  chinLength: z.number().finite().min(0.85).max(1.2).default(0.95),
+  cheekbone: z.number().finite().min(0.75).max(1.3).default(0.99),
+  noseScale: z.number().finite().min(0.7).max(1.35).default(0.86),
+  browRidge: z.number().finite().min(-0.5).max(1.0).default(-0.34),
+  lipFullness: z.number().finite().min(0.6).max(1.5).default(1.04),
+  craniumWidth: z.number().finite().min(0.85).max(1.2).default(1.03),
   craniumDepth: z.number().finite().min(0.85).max(1.2).default(0.99),
+  vLine: z.number().finite().min(0).max(1).default(0.72),
+  faceSmooth: z.number().finite().min(0).max(1).default(0.85),
+  landmarkMaps: z.object({
+    generic: HeadLandmarkMapSchema.optional(),
+    planar: HeadLandmarkMapSchema.optional(),
+  }).optional(),
 }).default({});
 export type AnatomyHeadParams = z.infer<typeof AnatomyHeadParamsSchema>;
+
+export const AnatomyDynamicFaceConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  presetId: z.string().min(1).default('vesper_comic'),
+  defaultExpression: FaceExpressionPresetSchema.default('neutral'),
+  document: FaceDocumentSchema.optional(),
+}).superRefine((val, ctx) => {
+  if (!val.document) return;
+  const issues = validateFaceDocument(val.document);
+  for (const issue of issues) {
+    if (issue.severity === 'error') {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `[dynamicFace:${issue.code}] ${issue.message}`,
+      });
+    }
+  }
+});
+export type AnatomyDynamicFaceConfig = z.infer<typeof AnatomyDynamicFaceConfigSchema>;
 
 export const AnatomyHairSchema = z.object({
   enabled: z.boolean().default(true),
   style: z.enum(['vesper_bob', 'none']).default('vesper_bob'),
-  source: z.enum(['hairmesh', 'shibu_cc0', 'procedural', 'off']).default('hairmesh'),
+  source: z.enum(['hairmesh', 'hairmesh_side', 'hairmesh_twins', 'hairmesh_violet', 'shibu_cc0', 'procedural', 'off']).default('shibu_cc0'),
   baseColor: z.string().default('#070b14'),
   highlightColor: z.string().default('#3b6a96'),
   secondaryHighlightColor: z.string().default('#7dd3fc'),
@@ -123,7 +188,7 @@ export type AnatomyHair = z.infer<typeof AnatomyHairSchema>;
 
 export const AnatomyOutfitSchema = z.object({
   enabled: z.boolean().default(true),
-  style: z.enum(['vesper_lacquer', 'none']).default('vesper_lacquer'),
+  style: z.enum(['vesper_lacquer', 'violet_harlequin', 'none']).default('vesper_lacquer'),
   baseColor: z.string().default('#24040c'),
   ridgeColor: z.string().default('#8c1028'),
   rimGlintColor: z.string().default('#ff2e58'),
@@ -159,8 +224,11 @@ export const AnatomyConfigSchema = z.object({
   noirMood: z.number().finite().min(0.0).max(1.0).default(0.88),
   pose: z.enum(['rest', 'contrapposto', 'vesper_cast']).default('vesper_cast'),
   lightingMood: z.enum(['studio', 'vesper_noir']).default('vesper_noir'),
-  studioLighting: StudioLightingIdSchema.default('midnight_noir'),
+  studioLighting: StudioLightingIdSchema.default('sculpt_studio'),
+  graphicLook: GraphicLookIdSchema.optional(),
+  lookControls: GraphicLookControlsSchema.optional(),
   head: AnatomyHeadParamsSchema.optional(),
+  dynamicFace: AnatomyDynamicFaceConfigSchema.optional(),
   partShaders: z.object({
     body: PartShaderOverrideSchema.optional(),
     head: PartShaderOverrideSchema.optional(),

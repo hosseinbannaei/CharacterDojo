@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import {
+  buildAlmondLashGeometry2D,
   buildPrimitiveGeometry2D,
+  buildSharedMouthLayer2D,
   buildWaveLineGeometry2D,
+  evaluateAlmondLidCurves,
   expandRepeatInstances,
   type EvaluatedFaceFrame,
   type EvaluatedPartState,
@@ -377,6 +380,9 @@ uniform float uProfileFadeEnd;
 uniform vec3 uKeyLightDir;
 uniform vec3 uKeyLightColor;
 uniform vec3 uRimLightColor;
+uniform float uEclipseMode;
+uniform float uMonochrome;
+uniform float uEclipsePartRole; // 0=normal/hide, 1=white eye opening, 2=subtle mouth accent
 
 // Up to 4 analytic SDF masks evaluated in OWNER face coordinates
 uniform int uMaskCount;
@@ -384,12 +390,21 @@ uniform int uMaskTypes[4];     // 0=none, 1=ellipse, 2=roundedRect, 3=aperture
 uniform int uMaskOps[4];       // 0=intersect, 1=subtract, 2=union
 uniform vec4 uMaskCenterRad[4];// cx, cy, rx, ry
 uniform vec4 uMaskParams[4];   // softness, cornerOrOpenness, lidSlope, lidCurvature
+uniform vec4 uMaskOwnerXform[4]; // px, py, rotRad, mirrorX
+uniform vec4 uMaskOwnerScale[4]; // sx, sy, isAlmond, upperPeak
+uniform vec4 uMaskEyeShape[4];   // upperArch, lowerArch, innerDrop, outerLift
 
 varying vec2 vLocalUV;
 varying vec2 vFacePos;
 varying vec3 vHeadNormal;
 varying vec3 vWorldNormal;
 varying vec3 vWorldPos;
+
+vec2 maskRot2(vec2 p, float a) {
+  float c = cos(a);
+  float s = sin(a);
+  return vec2(c * p.x - s * p.y, s * p.x + c * p.y);
+}
 
 float sdEllipse(vec2 p, vec2 r) {
   vec2 rr = max(r, vec2(0.0005));
@@ -411,17 +426,55 @@ float evalMask(int i, vec2 p) {
   } else if (t == 2) {
     return sdRoundBox(q, r, min(uMaskParams[i].y, min(r.x, r.y)));
   } else if (t == 3) {
-    // Dynamic eyelid aperture inside elliptical frame
+    // Closed eye: clip 100% cleanly with zero white/pupil/glint leak!
     float openH = clamp(uMaskParams[i].y, 0.0, 1.0);
+    if (openH <= 0.025) return 1.0;
+
+    // Transform face-space point into the controller eye's EXACT canonical local space
+    vec2 ox = uMaskOwnerXform[i].xy;
+    float oRot = uMaskOwnerXform[i].z;
+    float oMir = uMaskOwnerXform[i].w;
+    vec2 oScale = max(uMaskOwnerScale[i].xy, vec2(0.001));
+    float isAlmond = uMaskOwnerScale[i].z;
+    float upperPeak = uMaskOwnerScale[i].w;
+
+    vec2 ql = p - ox;
+    ql.x *= oMir;
+    ql = maskRot2(ql, -oRot);
+    ql /= oScale;
+
+    if (isAlmond > 0.5) {
+      float rx = r.x;
+      float ry = r.y;
+      if (abs(ql.x) > rx) return abs(ql.x) - rx;
+      float ca = clamp(ql.x / rx, -1.0, 1.0);
+      float u = (ca + 1.0) * 0.5;
+      vec4 sh = uMaskEyeShape[i];
+      float upperArch = sh.x;
+      float lowerArch = sh.y;
+      float innerDrop = sh.z;
+      float outerLift = sh.w;
+      float env = pow(max(0.0, 1.0 - ca * ca), 0.72);
+      float cornerBlend = innerDrop * (1.0 - u) + outerLift * u;
+      float peakShift = exp(-pow((u - upperPeak) / 0.32, 2.0)) * 0.32;
+      float openTop = cornerBlend * ry + upperArch * (0.85 + peakShift) * env * ry;
+      float openBot = cornerBlend * ry - lowerArch * env * ry;
+      float closedY = cornerBlend * ry - lowerArch * 0.42 * env * ry;
+      float topY = mix(closedY, openTop, openH);
+      float botY = mix(closedY, openBot, openH);
+      return max(ql.y - topY, botY - ql.y);
+    }
+
+    // Fallback analytic elliptical aperture (e.g. floating glass circles)
     float slope = uMaskParams[i].z;
     float curve = uMaskParams[i].w;
-    float nx = q.x / r.x;
-    float halfH = max(0.001, r.y * openH);
-    float arch = (1.0 - nx * nx) * curve * r.y * 0.35;
-    float topY = halfH + slope * q.x * 0.35 + arch;
+    float nx = ql.x / r.x;
+    float halfH = r.y * openH;
+    float arch = (1.0 - nx * nx) * curve * r.y * 0.35 * openH;
+    float topY = halfH + slope * ql.x * 0.35 * openH + arch;
     float botY = -halfH - arch * 0.45;
-    float dLids = max(q.y - topY, botY - q.y);
-    float dFrame = sdEllipse(q, r * vec2(1.06, 1.06));
+    float dLids = max(ql.y - topY, botY - ql.y);
+    float dFrame = sdEllipse(ql, r * vec2(1.04, 1.04));
     return max(dFrame, dLids);
   }
   return -1.0;
@@ -537,6 +590,22 @@ void main() {
   // Glass opacity boost along Fresnel edges so translucent visors read sharply
   float outAlpha = clamp(finalAlpha + uLightWeights.w * fresnel * 0.35 * uOpacity, 0.0, 1.0);
 
+  // R1 Center Eclipse mode: dark silhouette face with crisp luminous white almond eye openings
+  // (driven by exact lid apertures so blinks, winks & head turns stay live — zero bloom needed!)
+  if (uEclipseMode > 0.5) {
+    if (uEclipsePartRole > 0.5 && uEclipsePartRole < 1.5) {
+      lit = vec3(0.95, 0.95, 0.97);
+    } else if (uEclipsePartRole >= 1.5) {
+      lit = vec3(0.42, 0.42, 0.46);
+      outAlpha = clamp(finalAlpha * 0.72, 0.0, 1.0);
+    } else {
+      discard;
+    }
+  } else if (uMonochrome > 0.01) {
+    float luma = dot(lit, vec3(0.299, 0.587, 0.114));
+    lit = mix(lit, vec3(luma), uMonochrome);
+  }
+
   gl_FragColor = vec4(lit, outAlpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -556,12 +625,15 @@ interface RenderedPartInstance {
   scale: number;
   mirrorX: boolean;
   lastWaveSig: string;
+  lastDynamicSig: string;
 }
 
 export interface DynamicFaceView {
   group: THREE.Group;
   sync: (frame: EvaluatedFaceFrame, doc: FaceDocument, keyLightDir?: THREE.Vector3) => void;
   setDocument: (doc: FaceDocument) => void;
+  setLookOverrides?: (opts: { eclipseFace?: boolean; monochrome?: number }) => void;
+  setDiagnosticOverlay?: (enabled: boolean) => void;
   dispose: () => void;
   stats: () => { meshes: number; tris: number };
 }
@@ -589,6 +661,9 @@ function makeMaskUniforms(): {
   uMaskOps: THREE.IUniform<number[]>;
   uMaskCenterRad: THREE.IUniform<THREE.Vector4[]>;
   uMaskParams: THREE.IUniform<THREE.Vector4[]>;
+  uMaskOwnerXform: THREE.IUniform<THREE.Vector4[]>;
+  uMaskOwnerScale: THREE.IUniform<THREE.Vector4[]>;
+  uMaskEyeShape: THREE.IUniform<THREE.Vector4[]>;
 } {
   return {
     uMaskCount: { value: 0 },
@@ -596,6 +671,9 @@ function makeMaskUniforms(): {
     uMaskOps: { value: [0, 0, 0, 0] },
     uMaskCenterRad: { value: Array.from({ length: MAX_MASKS }, () => new THREE.Vector4()) },
     uMaskParams: { value: Array.from({ length: MAX_MASKS }, () => new THREE.Vector4()) },
+    uMaskOwnerXform: { value: Array.from({ length: MAX_MASKS }, () => new THREE.Vector4(0, 0, 0, 1)) },
+    uMaskOwnerScale: { value: Array.from({ length: MAX_MASKS }, () => new THREE.Vector4(1, 1, 0, 0.5)) },
+    uMaskEyeShape: { value: Array.from({ length: MAX_MASKS }, () => new THREE.Vector4(0.85, 0.55, -0.18, 0.22)) },
   };
 }
 
@@ -616,6 +694,9 @@ function resolveMaskUniforms(
   const ops = mat.uniforms.uMaskOps.value as number[];
   const cr = mat.uniforms.uMaskCenterRad.value as THREE.Vector4[];
   const pr = mat.uniforms.uMaskParams.value as THREE.Vector4[];
+  const ox = mat.uniforms.uMaskOwnerXform.value as THREE.Vector4[];
+  const os = mat.uniforms.uMaskOwnerScale.value as THREE.Vector4[];
+  const es = mat.uniforms.uMaskEyeShape.value as THREE.Vector4[];
 
   for (const ref of refs) {
     const mask: FaceMask | undefined = doc.masks[ref.maskId];
@@ -644,17 +725,32 @@ function resolveMaskUniforms(
       pr[count].set(mask.softness, mask.cornerRadius, 0, 0);
       count++;
     } else if (mask.type === 'aperture') {
+      const ctrlPart = doc.parts.find((p) => p.id === mask.controllerPartId);
       const ctrl = frame.parts.get(mask.controllerPartId);
       const openH = ctrl ? ctrl.aperture.openness : 1;
       const slope = ctrl ? ctrl.aperture.lidSlope : 0;
       const curve = ctrl ? ctrl.aperture.lidCurvature : 0.2;
       const cx = (ctrl ? ctrl.transform.position[0] : 0) + mask.center[0];
       const cy = (ctrl ? ctrl.transform.position[1] : 0) + mask.center[1];
-      const mx = (mask.mirrorX ? -1 : 1) * repeatMirrorX;
+      const ctrlMirrorX = (ctrl?.transform.mirrorX ? -1 : 1) * (mask.mirrorX ? -1 : 1) * repeatMirrorX;
+      const ctrlRotRad = ctrl ? (ctrl.transform.rotation * Math.PI) / 180 : 0;
+      const ctrlSx = ctrl ? ctrl.finalScale[0] : 1;
+      const ctrlSy = ctrl ? ctrl.finalScale[1] : 1;
+      const isAlmond = ctrlPart && ctrl?.primitive === 'almond' ? 1 : 0;
+      const rx = isAlmond && ctrlPart ? ctrlPart.primitiveParams.rx : mask.radius[0];
+      const ry = isAlmond && ctrlPart ? ctrlPart.primitiveParams.ry : mask.radius[1];
       types[count] = 3;
       ops[count] = opToInt(ref.operation);
-      cr[count].set(cx * (mask.mirrorX ? -1 : 1), cy, mask.radius[0], mask.radius[1]);
-      pr[count].set(mask.softness, openH, slope * mx, curve);
+      cr[count].set(cx * (mask.mirrorX ? -1 : 1), cy, rx, ry);
+      pr[count].set(mask.softness, openH, slope, curve);
+      ox[count].set(cx * (mask.mirrorX ? -1 : 1), cy, ctrlRotRad, ctrlMirrorX);
+      os[count].set(ctrlSx, ctrlSy, isAlmond, ctrlPart?.primitiveParams.upperPeak ?? 0.5);
+      if (ctrlPart) {
+        const pp = ctrlPart.primitiveParams;
+        es[count].set(pp.upperArch, pp.lowerArch, pp.innerDrop, pp.outerLift);
+      } else {
+        es[count].set(0.85, 0.55, -0.18, 0.22);
+      }
       count++;
     } else if (mask.type === 'window') {
       const ownerPart = doc.parts.find((p) => p.id === mask.ownerPartId);
@@ -701,7 +797,12 @@ export function attachDynamicFace(headMesh: THREE.Mesh, initialDoc: FaceDocument
 
     for (const part of doc.parts) {
       const prim = part.poses.neutral.primitiveId ?? part.primitive;
-      const baseGeo = buildPrimitiveGeometry2D(prim, part.primitiveParams, part.poses.neutral.waveform);
+      const baseGeo = buildPrimitiveGeometry2D(
+        prim,
+        part.primitiveParams,
+        part.poses.neutral.waveform,
+        part.poses.neutral.mouth,
+      );
       const repeats = expandRepeatInstances(part.repeat);
 
       repeats.forEach((rep, rIdx) => {
@@ -765,6 +866,16 @@ export function attachDynamicFace(headMesh: THREE.Mesh, initialDoc: FaceDocument
             uKeyLightDir: { value: tempKeyDir.clone() },
             uKeyLightColor: { value: new THREE.Vector3(1.0, 0.96, 0.94) },
             uRimLightColor: { value: new THREE.Vector3(0.45, 0.9, 1.0) },
+            uEclipseMode: { value: 0.0 },
+            uMonochrome: { value: 0.0 },
+            uEclipsePartRole: {
+              value:
+                part.role === 'eye_sclera'
+                  ? 1.0
+                  : part.role === 'mouth_line'
+                    ? 2.0
+                    : 0.0,
+            },
             ...makeMaskUniforms(),
           },
         });
@@ -789,15 +900,161 @@ export function attachDynamicFace(headMesh: THREE.Mesh, initialDoc: FaceDocument
           scale: rep.scale,
           mirrorX: rep.mirrorX,
           lastWaveSig: '',
+          lastDynamicSig: '',
         });
       });
     }
   };
 
+  let diagGroup: THREE.Group | null = null;
+  let diagEnabled = false;
+  let lastFrameRef: EvaluatedFaceFrame | null = null;
+  let lookEclipse = 0.0;
+  let lookMono = 0.0;
+
+  const rebuildDiag = (frame: EvaluatedFaceFrame, doc: FaceDocument) => {
+    if (diagGroup) {
+      diagGroup.traverse((o) => {
+        if (o instanceof THREE.Line || o instanceof THREE.Points) {
+          o.geometry.dispose();
+          if (o.material instanceof THREE.Material) o.material.dispose();
+        }
+      });
+      diagGroup.removeFromParent();
+      diagGroup = null;
+    }
+    if (!diagEnabled) return;
+    diagGroup = new THREE.Group();
+    diagGroup.name = 'dynamic_face_diag_overlay';
+    diagGroup.renderOrder = 200;
+
+    const toHeadLocal = (fx: number, fy: number, zOff = 0.004) =>
+      new THREE.Vector3(
+        doc.anchorOffset[0] + fx * doc.faceScale[0],
+        doc.anchorOffset[1] + fy * doc.faceScale[1],
+        doc.anchorOffset[2] + 0.012 + zOff,
+      );
+
+    const addLine = (pts: THREE.Vector3[], color: number) => {
+      const g = new THREE.BufferGeometry().setFromPoints(pts);
+      const m = new THREE.LineBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.9 });
+      const l = new THREE.Line(g, m);
+      l.renderOrder = 201;
+      diagGroup!.add(l);
+    };
+
+    // Midline X = 0 (cyan)
+    addLine([toHeadLocal(0, -1.0), toHeadLocal(0, 0.8)], 0x00ffff);
+
+    for (const part of doc.parts) {
+      const st = frame.parts.get(part.id);
+      if (!st || !st.visible) continue;
+      if (part.role === 'eye_sclera' && part.primitive === 'almond') {
+        const mx = st.transform.mirrorX ? -1 : 1;
+        const rot = (st.transform.rotation * Math.PI) / 180;
+        const cosR = Math.cos(rot);
+        const sinR = Math.sin(rot);
+        const toFace = (lx: number, ly: number): [number, number] => {
+          const sx = lx * st.finalScale[0];
+          const sy = ly * st.finalScale[1];
+          const rx = sx * cosR - sy * sinR;
+          const ry = sx * sinR + sy * cosR;
+          return [st.transform.position[0] + rx * mx, st.transform.position[1] + ry];
+        };
+        const upperPts: THREE.Vector3[] = [];
+        const lowerPts: THREE.Vector3[] = [];
+        for (let i = 0; i <= 20; i++) {
+          const s = evaluateAlmondLidCurves(i / 20, part.primitiveParams, st.aperture.openness);
+          const [ux, uy] = toFace(s.x, s.upperY);
+          const [lx, ly] = toFace(s.x, s.lowerY);
+          upperPts.push(toHeadLocal(ux, uy));
+          lowerPts.push(toHeadLocal(lx, ly));
+        }
+        addLine(upperPts, 0x00ff66);
+        addLine(lowerPts, 0xffaa00);
+        // Corner ticks
+        const inner = evaluateAlmondLidCurves(0, part.primitiveParams, st.aperture.openness);
+        const outer = evaluateAlmondLidCurves(1, part.primitiveParams, st.aperture.openness);
+        const [ix, iy] = toFace(inner.x, inner.upperY);
+        const [ox, oy] = toFace(outer.x, outer.upperY);
+        addLine([toHeadLocal(ix, iy - 0.04), toHeadLocal(ix, iy + 0.04)], 0xff00ff);
+        addLine([toHeadLocal(ox, oy - 0.04), toHeadLocal(ox, oy + 0.04)], 0xff00ff);
+      } else if (part.role === 'iris' || part.role === 'brow') {
+        const [px, py] = st.transform.position;
+        const col = part.role === 'iris' ? 0xff4444 : 0x66aaff;
+        addLine([toHeadLocal(px - 0.03, py), toHeadLocal(px + 0.03, py)], col);
+        addLine([toHeadLocal(px, py - 0.03), toHeadLocal(px, py + 0.03)], col);
+      }
+    }
+    group.add(diagGroup);
+  };
+
   buildFromDoc(initialDoc);
 
-  const syncPartGeometry = (inst: RenderedPartInstance, state: EvaluatedPartState) => {
+  const syncPartGeometry = (
+    inst: RenderedPartInstance,
+    state: EvaluatedPartState,
+    frame: EvaluatedFaceFrame,
+    doc: FaceDocument,
+  ) => {
     const needSwap = state.primitive !== inst.currentPrimitive;
+    const pp = inst.part.primitiveParams;
+
+    // 1. Synchronized lid-tracking lash/liner geometry
+    if (pp.lidControllerPartId && pp.lidEdge && state.primitive === 'browArc') {
+      const ctrlPart = doc.parts.find((p) => p.id === pp.lidControllerPartId);
+      const ctrlState = frame.parts.get(pp.lidControllerPartId);
+      if (ctrlPart && ctrlState) {
+        const sig = `lid|${pp.lidEdge}|${ctrlState.aperture.openness.toFixed(3)}`;
+        if (needSwap || sig !== inst.lastDynamicSig) {
+          const lashParams = {
+            ...ctrlPart.primitiveParams,
+            thickness: pp.thickness,
+            segments: pp.segments,
+          };
+          const g2d = buildAlmondLashGeometry2D(lashParams, pp.lidEdge, ctrlState.aperture.openness);
+          const newGeo = createBufferGeo(g2d);
+          inst.mesh.geometry = newGeo;
+          inst.geometry.dispose();
+          inst.geometry = newGeo;
+          inst.material.uniforms.uBoundsMin.value.set(g2d.bounds.minX, g2d.bounds.minY);
+          inst.material.uniforms.uBoundsMax.value.set(g2d.bounds.maxX, g2d.bounds.maxY);
+          inst.currentPrimitive = 'browArc';
+          inst.lastDynamicSig = sig;
+        }
+        return;
+      }
+    }
+
+    // 2. Shared-seam synchronized mouth layers
+    if (pp.mouthLayer && state.primitive === 'lipShape') {
+      const ctrlId = pp.mouthControllerPartId;
+      const ctrlState = ctrlId ? frame.parts.get(ctrlId) : state;
+      const ctrlPart = ctrlId ? doc.parts.find((p) => p.id === ctrlId) : inst.part;
+      const m = ctrlState?.mouth ?? state.mouth;
+      if (m && ctrlPart) {
+        const sig = `mouth|${pp.mouthLayer}|${m.openness.toFixed(3)}|${m.cornerLiftL.toFixed(3)}|${m.cornerLiftR.toFixed(3)}|${m.width.toFixed(3)}|${m.fullness.toFixed(3)}|${m.cupidBow.toFixed(3)}|${m.curveArch.toFixed(3)}`;
+        if (needSwap || sig !== inst.lastDynamicSig) {
+          const g2d = buildSharedMouthLayer2D(
+            ctrlPart.primitiveParams.rx,
+            ctrlPart.primitiveParams.ry,
+            m,
+            pp.mouthLayer,
+            ctrlPart.primitiveParams.segments,
+          );
+          const newGeo = createBufferGeo(g2d);
+          inst.mesh.geometry = newGeo;
+          inst.geometry.dispose();
+          inst.geometry = newGeo;
+          inst.material.uniforms.uBoundsMin.value.set(g2d.bounds.minX, g2d.bounds.minY);
+          inst.material.uniforms.uBoundsMax.value.set(g2d.bounds.maxX, g2d.bounds.maxY);
+          inst.currentPrimitive = 'lipShape';
+          inst.lastDynamicSig = sig;
+        }
+        return;
+      }
+    }
+
     if (state.primitive === 'waveLine') {
       const wf = state.waveform;
       const sig = `${wf.amplitude.toFixed(3)}|${wf.frequency.toFixed(2)}|${wf.phase.toFixed(2)}|${wf.thickness.toFixed(3)}|${wf.glitch.toFixed(2)}|${wf.arch.toFixed(2)}`;
@@ -815,7 +1072,12 @@ export function attachDynamicFace(headMesh: THREE.Mesh, initialDoc: FaceDocument
       return;
     }
     if (needSwap) {
-      const g2d = buildPrimitiveGeometry2D(state.primitive, inst.part.primitiveParams, state.waveform);
+      const g2d = buildPrimitiveGeometry2D(
+        state.primitive,
+        inst.part.primitiveParams,
+        state.waveform,
+        state.mouth,
+      );
       const newGeo = createBufferGeo(g2d);
       inst.mesh.geometry = newGeo;
       inst.geometry.dispose();
@@ -824,11 +1086,13 @@ export function attachDynamicFace(headMesh: THREE.Mesh, initialDoc: FaceDocument
       inst.material.uniforms.uBoundsMax.value.set(g2d.bounds.maxX, g2d.bounds.maxY);
       inst.currentPrimitive = state.primitive;
       inst.lastWaveSig = '';
+      inst.lastDynamicSig = '';
     }
   };
 
   const sync = (frame: EvaluatedFaceFrame, doc: FaceDocument, keyLightDir?: THREE.Vector3) => {
     if (doc !== activeDoc) activeDoc = doc;
+    lastFrameRef = frame;
     if (keyLightDir) tempKeyDir.copy(keyLightDir).normalize();
 
     for (const inst of instances) {
@@ -837,29 +1101,56 @@ export function attachDynamicFace(headMesh: THREE.Mesh, initialDoc: FaceDocument
         inst.mesh.visible = false;
         continue;
       }
+
+      const pp = inst.part.primitiveParams;
+      // Hide mouth interior when closed; fade seam cleanly when mouth opens so it never floats inside!
+      const mc = pp.mouthControllerPartId ? frame.parts.get(pp.mouthControllerPartId)?.mouth : undefined;
+      if (pp.mouthLayer === 'interior' && pp.mouthControllerPartId) {
+        if (!mc || mc.openness <= 0.025) {
+          inst.mesh.visible = false;
+          continue;
+        }
+      }
+      let mouthLayerAlpha = 1.0;
+      if (pp.mouthLayer === 'seam' && mc && mc.openness > 0.04) {
+        mouthLayerAlpha = Math.max(0, 1 - (mc.openness - 0.04) / 0.16);
+        if (mouthLayerAlpha <= 0.01) {
+          inst.mesh.visible = false;
+          continue;
+        }
+      } else if (pp.mouthLayer === 'highlight' && mc && mc.openness > 0.45) {
+        mouthLayerAlpha = Math.max(0.35, 1 - (mc.openness - 0.45) * 0.9);
+      }
+
+      // Sync transform directly from controller for linked mouth layers & lid-tracking lashes!
+      const mouthCtrl = pp.mouthControllerPartId ? frame.parts.get(pp.mouthControllerPartId) : undefined;
+      const lidCtrl = pp.lidControllerPartId ? frame.parts.get(pp.lidControllerPartId) : undefined;
+      const xfState = mouthCtrl ?? lidCtrl ?? st;
+
       inst.mesh.visible = true;
       inst.mesh.renderOrder = 20 + st.layer;
-      syncPartGeometry(inst, st);
+      syncPartGeometry(inst, st, frame, doc);
 
       const u = inst.material.uniforms;
       u.uFaceScale.value.set(doc.faceScale[0], doc.faceScale[1]);
       u.uSurfaceRadius.value.set(doc.surfaceRadius[0], doc.surfaceRadius[1]);
       u.uAnchorOffset.value.set(...doc.anchorOffset);
 
-      u.uPartPos.value.set(st.transform.position[0], st.transform.position[1]);
-      u.uPartPivot.value.set(st.transform.pivot[0], st.transform.pivot[1]);
-      u.uPartRot.value = (st.transform.rotation * Math.PI) / 180;
-      // Scale Y smoothly when a non-masked eye blinks so lidless digital/comic eyes blink nicely too!
+      u.uPartPos.value.set(xfState.transform.position[0], xfState.transform.position[1]);
+      u.uPartPivot.value.set(xfState.transform.pivot[0], xfState.transform.pivot[1]);
+      u.uPartRot.value = (xfState.transform.rotation * Math.PI) / 180;
+      // Lid-tracking lashes & aperture-masked eyes animate via openness contour (never squash!)
+      const isControlledLid = Boolean(lidCtrl) || (inst.part.role === 'eye_sclera' && inst.part.masks.length > 0);
       const blinkSquash =
-        inst.part.masks.length === 0 && inst.part.bindings.blink > 0
+        !isControlledLid && inst.part.masks.length === 0 && inst.part.bindings.blink > 0
           ? Math.max(0.08, 1 - st.appliedBlink * 0.92)
           : 1.0;
-      u.uPartScale.value.set(st.finalScale[0], st.finalScale[1] * blinkSquash);
-      u.uPartShear.value.set(st.transform.shear[0], st.transform.shear[1]);
-      u.uMirrorX.value = st.transform.mirrorX ? -1 : 1;
-      u.uMirrorY.value = st.transform.mirrorY ? -1 : 1;
+      u.uPartScale.value.set(xfState.finalScale[0], xfState.finalScale[1] * blinkSquash);
+      u.uPartShear.value.set(xfState.transform.shear[0], xfState.transform.shear[1]);
+      u.uMirrorX.value = xfState.transform.mirrorX ? -1 : 1;
+      u.uMirrorY.value = xfState.transform.mirrorY ? -1 : 1;
       u.uNormalOffset.value = st.transform.normalOffset;
-      u.uWrap.value = st.transform.wrap;
+      u.uWrap.value = xfState.transform.wrap;
       u.uAttachment.value = ATTACHMENT_INDEX[inst.part.attachment];
 
       const cage = u.uCage.value as THREE.Vector2[];
@@ -869,7 +1160,7 @@ export function attachDynamicFace(headMesh: THREE.Mesh, initialDoc: FaceDocument
 
       u.uTint.value.set(st.tint[0], st.tint[1], st.tint[2]);
       u.uSecondaryTint.value.set(st.secondaryTint[0], st.secondaryTint[1], st.secondaryTint[2]);
-      u.uOpacity.value = st.opacity;
+      u.uOpacity.value = st.opacity * mouthLayerAlpha;
       u.uCrop.value.set(st.crop.left, st.crop.right, st.crop.top, st.crop.bottom);
       u.uCropSoft.value = st.crop.softness;
       u.uCornerRadius.value = st.primitive === 'roundedRect'
@@ -895,16 +1186,42 @@ export function attachDynamicFace(headMesh: THREE.Mesh, initialDoc: FaceDocument
       u.uProfileFadeStart.value = doc.style.profileFadeStart;
       u.uProfileFadeEnd.value = doc.style.profileFadeEnd;
       u.uKeyLightDir.value.copy(tempKeyDir);
+      u.uEclipseMode.value = lookEclipse;
+      u.uMonochrome.value = lookMono;
 
       resolveMaskUniforms(inst.part, doc, frame, inst.material, inst.mirrorX ? -1 : 1);
     }
+
+    if (diagEnabled) rebuildDiag(frame, doc);
   };
 
   return {
     group,
     sync,
     setDocument: (doc: FaceDocument) => buildFromDoc(doc),
+    setLookOverrides: (opts: { eclipseFace?: boolean; monochrome?: number }) => {
+      lookEclipse = opts.eclipseFace ? 1.0 : 0.0;
+      lookMono = Math.max(0, Math.min(1, opts.monochrome ?? 0));
+      for (const inst of instances) {
+        if (inst.material.uniforms.uEclipseMode) inst.material.uniforms.uEclipseMode.value = lookEclipse;
+        if (inst.material.uniforms.uMonochrome) inst.material.uniforms.uMonochrome.value = lookMono;
+      }
+    },
+    setDiagnosticOverlay: (enabled: boolean) => {
+      diagEnabled = enabled;
+      if (lastFrameRef) rebuildDiag(lastFrameRef, activeDoc);
+    },
     dispose: () => {
+      if (diagGroup) {
+        diagGroup.traverse((o) => {
+          if (o instanceof THREE.Line || o instanceof THREE.Points) {
+            o.geometry.dispose();
+            if (o.material instanceof THREE.Material) o.material.dispose();
+          }
+        });
+        diagGroup.removeFromParent();
+        diagGroup = null;
+      }
       clearInstances();
       proxy.dispose();
       group.removeFromParent();

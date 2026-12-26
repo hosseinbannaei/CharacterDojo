@@ -3,12 +3,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
 import { createCanonicalRig } from '../rig/canonicalRig';
 import { CharacterProjectV1Schema } from '../schema/characterSchema';
 import { parseAnatomyBinary, setCachedAnatomyPack } from './anatomyData';
 import { evaluateAnatomy } from './anatomyBuilder';
 import { assembleAnatomyCharacter } from './anatomyRuntime';
 import { createVesperAnatomyConfig, createVesperAnatomyProject } from './vesperPreset';
+import { AnatomyConfigSchema } from './anatomySchema';
 
 const TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PACK_PATH = path.resolve(TEST_DIR, '../../../public/anatomy/mpfb_anatomy.cdmp');
@@ -75,13 +77,21 @@ describe('CC0 MPFB2 hybrid anatomy runtime', () => {
     const project = createVesperAnatomyProject();
     const parsed = CharacterProjectV1Schema.parse(JSON.parse(JSON.stringify(project)));
     expect(parsed.anatomy?.enabled).toBe(true);
+    expect(parsed.anatomy?.detailLevel).toBeCloseTo(0.92, 4);
+    expect(parsed.anatomy?.hair.source).toBe('hairmesh');
+    expect(parsed.anatomy?.elongation.headScale).toBeCloseTo(0.90, 4);
+    expect(parsed.anatomy?.elongation.legElongation).toBeCloseTo(1.11, 4);
+    expect(parsed.anatomy?.studioLighting).toBe('sculpt_studio');
+    expect(parsed.anatomy?.dynamicFace?.enabled).toBe(true);
+    expect(parsed.anatomy?.dynamicFace?.presetId).toBe('vesper_comic');
     expect(parsed.anatomy?.hair.style).toBe('vesper_bob');
     expect(parsed.anatomy?.outfit.style).toBe('vesper_lacquer');
 
     const rig = createCanonicalRig();
     const handle = assembleAnatomyCharacter(pack, parsed.anatomy!, rig, { overrideSubdiv: 0 });
     expect(handle.group.getObjectByName('anatomy_body')).toBeTruthy();
-    expect(handle.group.getObjectByName('vesper_hair_groom')).toBeTruthy();
+    // Skips wasted legacy groom build when shibu_cc0 is active
+    expect(handle.group.getObjectByName('vesper_hair_groom')).toBeFalsy();
     expect(handle.group.getObjectByName('vesper_bodysuit')).toBeTruthy();
     expect(handle.group.getObjectByName('vesper_opera_gloves')).toBeTruthy();
     expect(handle.group.getObjectByName('vesper_organic_ridges')).toBeTruthy();
@@ -89,6 +99,71 @@ describe('CC0 MPFB2 hybrid anatomy runtime', () => {
     handle.update(0.016, rig, 'walk');
     handle.update(0.016, rig, 'cast');
     handle.setPose('vesper_cast');
+    handle.dispose();
+
+    // Builds legacy procedural groom when explicitly requested
+    const procCfg = structuredClone(parsed.anatomy!);
+    procCfg.hair.source = 'procedural';
+    const handleProc = assembleAnatomyCharacter(pack, procCfg, rig, { overrideSubdiv: 0 });
+    expect(handleProc.group.getObjectByName('vesper_hair_groom')).toBeTruthy();
+    handleProc.dispose();
+  });
+
+  it('clones Vesper preset deeply so edits never leak between two projects', () => {
+    const a = createVesperAnatomyProject({ id: 'vesper_a' });
+    const b = createVesperAnatomyProject({ id: 'vesper_b' });
+    a.anatomy!.dynamicFace!.document!.parts[0].poses.neutral.transform.rotation = 12;
+    a.anatomy!.head!.jawWidth = 1.2;
+    expect(b.anatomy!.dynamicFace!.document!.parts[0].poses.neutral.transform.rotation).not.toBe(12);
+    expect(b.anatomy!.head!.jawWidth).not.toBe(1.2);
+  });
+
+  it('preserves older saves without dynamicFace or head and rejects broken face documents', () => {
+    const legacy = AnatomyConfigSchema.parse({
+      enabled: true,
+      faceStyle: 'sculpted_3d',
+      hair: { source: 'hairmesh_side' },
+    });
+    expect(legacy.dynamicFace).toBeUndefined();
+    expect(legacy.hair.source).toBe('hairmesh_side');
+
+    const bad = createVesperAnatomyConfig();
+    bad.dynamicFace!.document!.parts[0].masks.push({ maskId: 'missing_mask_id', operation: 'intersect' });
+    expect(() => AnatomyConfigSchema.parse(bad)).toThrow(/MISSING_MASK_REF/);
+  });
+
+  it('restores custom shader preset after toggling clay mode on and off', () => {
+    const pack = loadNodePack();
+    const cfg = createVesperAnatomyConfig();
+    cfg.partShaders = {
+      body: {
+        preset: 'ink_crosshatch',
+        pattern: 'halftone_dots',
+        patternColor: '#111622',
+        patternScale: 8,
+        patternStrength: 0.4,
+        outlineStrength: 0.3,
+        ditherStrength: 0,
+        rimColor: '#67e8f9',
+        rimIntensity: 1.0,
+        roughness: 0.5,
+        toonBands: 3,
+      },
+    };
+    const rig = createCanonicalRig();
+    const handle = assembleAnatomyCharacter(pack, cfg, rig, { overrideSubdiv: 0 });
+    const bodyMesh = handle.group.getObjectByName('anatomy_body') as THREE.Mesh;
+    const mat = bodyMesh.material as THREE.ShaderMaterial;
+    expect(mat.uniforms.uPreset.value).toBe(1); // ink_crosshatch
+    expect(mat.uniforms.uClayMode.value).toBe(0);
+
+    handle.setClayMode(true);
+    expect(mat.uniforms.uClayMode.value).toBe(1);
+    expect(mat.uniforms.uPreset.value).toBe(1); // preserved!
+
+    handle.setClayMode(false);
+    expect(mat.uniforms.uClayMode.value).toBe(0);
+    expect(mat.uniforms.uPreset.value).toBe(1); // restored!
     handle.dispose();
   });
 });

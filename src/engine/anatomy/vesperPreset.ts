@@ -1,6 +1,8 @@
 import { AnatomyConfigSchema, type AnatomyConfig } from './anatomySchema';
 import { CharacterProjectV1Schema, type CharacterProjectV1 } from '../schema/characterSchema';
 import { createRegularHumanPreset } from '../body/starters';
+import { createDefaultBlenderHeadParams } from '../head/blenderHeadRuntime';
+import { createVesperComicFaceDoc } from '../face/dynamicFacePresets';
 
 /**
  * Default Vesper character recipe built on CharacterDojo's CC0 MPFB2 hybrid
@@ -8,17 +10,50 @@ import { createRegularHumanPreset } from '../body/starters';
  * setting, garment cutout, lacquer tone, and pose remains 100% user-editable!
  */
 export function createVesperAnatomyConfig(): AnatomyConfig {
+  const defaultHead = createDefaultBlenderHeadParams();
   return AnatomyConfigSchema.parse({
     enabled: true,
     basePack: 'mpfb2_cc0_v1',
     subdivisionLevel: 0,
-    detailLevel: 0.50,
-    lowPolyFaceting: 0.18,
+    detailLevel: 0.92,
+    lowPolyFaceting: 0.04,
     faceStyle: 'doll_2d',
     dollSmoothness: 0.96,
     noirMood: 0.88,
     pose: 'vesper_cast',
     lightingMood: 'vesper_noir',
+    studioLighting: 'sculpt_studio',
+    graphicLook: 'crimson_ink',
+    lookControls: {
+      facePlaneSimplify: 0.88,
+      bandThreshold: 0.10,
+      edgeSharpness: 0.035,
+      shadowTint: '#c47c72',
+      rimAmount: 0.58,
+      inkDensity: 0.38,
+    },
+    head: {
+      mode: defaultHead.mode,
+      subdivLevel: -1,
+      feminine: defaultHead.feminine,
+      jawWidth: defaultHead.jawWidth,
+      chinWidth: defaultHead.chinWidth,
+      chinLength: defaultHead.chinLength,
+      cheekbone: defaultHead.cheekbone,
+      noseScale: defaultHead.noseScale,
+      browRidge: defaultHead.browRidge,
+      lipFullness: defaultHead.lipFullness,
+      craniumWidth: defaultHead.craniumWidth,
+      craniumDepth: defaultHead.craniumDepth,
+      vLine: defaultHead.vLine ?? 0.72,
+      faceSmooth: defaultHead.faceSmooth ?? 0.85,
+    },
+    dynamicFace: {
+      enabled: true,
+      presetId: 'vesper_comic',
+      defaultExpression: 'smirk',
+      document: structuredClone(createVesperComicFaceDoc()),
+    },
     morphs: {
       // Base adult female identity (CC0 MPFB2 blend)
       female_cau: 0.72,
@@ -99,25 +134,25 @@ export function createVesperAnatomyConfig(): AnatomyConfig {
       lowerlip_height_incr: 0.12,
     },
     elongation: {
-      legElongation: 1.09,
+      legElongation: 1.11,
       torsoElongation: 0.99,
-      waistCincher: 0.89,
-      hipFlare: 1.04,
+      waistCincher: 0.88,
+      hipFlare: 1.05,
       bustSculpt: 1.05,
-      shoulderSculpt: 0.98,
-      neckElongation: 1.06,
-      neckSlim: 0.93,
+      shoulderSculpt: 0.99,
+      neckElongation: 1.07,
+      neckSlim: 0.92,
       thighSculpt: 0.98,
       calfSculpt: 0.94,
-      headScale: 0.94,
+      headScale: 0.90,
       heelHeight: 0.092,
     },
     skin: {
-      baseColor: '#d9b5a6',
-      subsurfaceColor: '#b85a50',
-      blushColor: '#a84452',
-      rimColor: '#67e8f9',
-      rimIntensity: 1.40,
+      baseColor: '#f6c9b0',
+      subsurfaceColor: '#c47c72',
+      blushColor: '#b85a62',
+      rimColor: '#ffe3de',
+      rimIntensity: 0.72,
       lipColor: '#681024',
       lipGloss: 0.82,
       eyelinerColor: '#0c0612',
@@ -135,9 +170,10 @@ export function createVesperAnatomyConfig(): AnatomyConfig {
     hair: {
       enabled: true,
       style: 'vesper_bob',
-      baseColor: '#060a14',
-      highlightColor: '#366899',
-      secondaryHighlightColor: '#7dd3fc',
+      source: 'hairmesh',
+      baseColor: '#110d19',
+      highlightColor: '#3b2442',
+      secondaryHighlightColor: '#d7c8d6',
       length: 1.02,
       volume: 1.34,
       curlStrength: 1.08,

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  applyFaceExpressionPreset,
   blendAngleDeg,
   blendLogPositive,
   buildFFDMacro,
   buildPrimitiveGeometry2D,
+  buildSharedMouthLayer2D,
   buildWaveLineGeometry2D,
   checkFFDInversion,
   createEmotionWeights,
@@ -11,8 +13,10 @@ import {
   dampEmotionWeights,
   EMOTION_PAD_VERTICES,
   emotionWeightsToPad,
+  evaluateAlmondLidCurves,
   evaluateFaceFrame,
   evaluateFFD2D,
+  evaluateMouthContours,
   expandRepeatInstances,
   padToEmotionWeights,
   resolveShapeWithHysteresis,
@@ -204,5 +208,94 @@ describe('4x4 Bezier FFD & 2D primitive geometry', () => {
       expect(geo.indices.length).toBeGreaterThan(0);
       expect(geo.positions.every((n) => Number.isFinite(n))).toBe(true);
     }
+  });
+});
+
+describe('Vesper eye mirroring, lid closure & shared mouth seam regressions', () => {
+  it('mirrors left and right eye corner heights identically after rotation and mirrorX', () => {
+    const doc = DYNAMIC_FACE_PRESETS.find((p) => p.id === 'vesper_comic')!.create();
+    const state = createFaceRuntimeState(doc, 'neutral');
+    const frame = evaluateFaceFrame(
+      doc,
+      state,
+      { gazeX: 0, gazeY: 0, blinkLeft: 0, blinkRight: 0, viseme: 'rest', speechStrength: 0, scrubbing: true },
+      0,
+    );
+    const scL = doc.parts.find((p) => p.id === 'vesper_sclera_l')!;
+    const scR = doc.parts.find((p) => p.id === 'vesper_sclera_r')!;
+    const stL = frame.parts.get('vesper_sclera_l')!;
+    const stR = frame.parts.get('vesper_sclera_r')!;
+
+    const projectCorner = (part: typeof scR, st: typeof stR, u: number) => {
+      const c = evaluateAlmondLidCurves(u, part.primitiveParams, st.aperture.openness);
+      const rad = (st.transform.rotation * Math.PI) / 180;
+      const sx = c.x * st.finalScale[0];
+      const sy = c.upperY * st.finalScale[1];
+      const rx = sx * Math.cos(rad) - sy * Math.sin(rad);
+      const ry = sx * Math.sin(rad) + sy * Math.cos(rad);
+      const mx = st.transform.mirrorX ? -1 : 1;
+      return [st.transform.position[0] + rx * mx, st.transform.position[1] + ry] as const;
+    };
+
+    const innerL = projectCorner(scL, stL, 0);
+    const innerR = projectCorner(scR, stR, 0);
+    const outerL = projectCorner(scL, stL, 1);
+    const outerR = projectCorner(scR, stR, 1);
+
+    expect(innerL[0]).toBeCloseTo(-innerR[0], 5);
+    expect(innerL[1]).toBeCloseTo(innerR[1], 5);
+    expect(outerL[0]).toBeCloseTo(-outerR[0], 5);
+    expect(outerL[1]).toBeCloseTo(outerR[1], 5);
+    expect(outerR[1]).toBeGreaterThan(innerR[1]);
+  });
+
+  it('closes almond upper and lower lid curves together with zero gap when openness is 0', () => {
+    const doc = DYNAMIC_FACE_PRESETS.find((p) => p.id === 'vesper_comic')!.create();
+    const scR = doc.parts.find((p) => p.id === 'vesper_sclera_r')!;
+    for (let i = 0; i <= 10; i++) {
+      const c = evaluateAlmondLidCurves(i / 10, scR.primitiveParams, 0);
+      expect(c.upperY).toBeCloseTo(c.lowerY, 6);
+    }
+  });
+
+  it('keeps shared mouth inner edges coincident when closed and highlight inside lower lip when open', () => {
+    const closed = evaluateMouthContours(0.295, 0.095, {
+      openness: 0, cornerLiftL: 0.1, cornerLiftR: 0.1, width: 1, fullness: 1, cupidBow: 1, curveArch: 0.1,
+    });
+    for (let i = 0; i < closed.seam.length; i++) {
+      expect(closed.upperInner[i][1]).toBeCloseTo(closed.seam[i][1], 6);
+      expect(closed.lowerInner[i][1]).toBeCloseTo(closed.seam[i][1], 6);
+    }
+
+    const surpriseMouth = {
+      openness: 0.85, cornerLiftL: -0.05, cornerLiftR: -0.05, width: 0.72, fullness: 1.04, cupidBow: 1, curveArch: 0,
+    };
+    const open = evaluateMouthContours(0.295, 0.095, surpriseMouth);
+    const mid = Math.floor(open.seam.length / 2);
+    expect(open.upperInner[mid][1]).toBeGreaterThan(open.lowerInner[mid][1] + 0.04);
+
+    const hl = buildSharedMouthLayer2D(0.295, 0.095, surpriseMouth, 'highlight');
+    const maxLowerInnerY = open.lowerInner[mid][1];
+    const minLowerOuterY = open.lowerOuter[mid][1];
+    for (let i = 1; i < hl.positions.length; i += 2) {
+      expect(hl.positions[i]).toBeLessThanOrEqual(maxLowerInnerY + 1e-5);
+      expect(hl.positions[i]).toBeGreaterThanOrEqual(minLowerOuterY - 1e-5);
+    }
+  });
+
+  it('smirk lifts only the right corner distinctly from neutral and happy', () => {
+    const doc = DYNAMIC_FACE_PRESETS.find((p) => p.id === 'vesper_comic')!.create();
+    const state = createFaceRuntimeState(doc, 'neutral');
+    const neutral = evaluateFaceFrame(
+      doc, state, { gazeX: 0, gazeY: 0, blinkLeft: 0, blinkRight: 0, viseme: 'rest', speechStrength: 0, scrubbing: true }, 0,
+    );
+    applyFaceExpressionPreset(state, 'smirk', true);
+    const smirk = evaluateFaceFrame(
+      doc, state, { gazeX: 0, gazeY: 0, blinkLeft: 0, blinkRight: 0, viseme: 'rest', speechStrength: 0, scrubbing: true }, 0,
+    );
+    const nm = neutral.parts.get('vesper_lips')!.mouth!;
+    const sm = smirk.parts.get('vesper_lips')!.mouth!;
+    expect(sm.cornerLiftR - nm.cornerLiftR).toBeGreaterThan(0.45);
+    expect(Math.abs(sm.cornerLiftL - nm.cornerLiftL)).toBeLessThan(0.1);
   });
 });

@@ -1,5 +1,12 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import {
+  computeHeadTopologySignature,
+  createBaseCorrespondence,
+  HEAD_LANDMARK_MAP_VERSION,
+  propagateCorrespondenceSubdiv,
+  type HeadSurfaceMap,
+} from './headLandmarks';
 
 export interface BlenderHeadPack {
   license: string;
@@ -345,6 +352,7 @@ export interface BuiltBlenderHead {
   bounds: { min: THREE.Vector3; max: THREE.Vector3 };
   triCount: number;
   neckSeatY: number;
+  surfaceMap: HeadSurfaceMap;
 }
 
 export function buildBlenderHeadGeometry(
@@ -353,9 +361,13 @@ export function buildBlenderHeadGeometry(
 ): BuiltBlenderHead {
   const basePos = params.mode === 'planar' ? pack.planarPositions : pack.genericPositions;
   const baseQuads = params.mode === 'planar' ? pack.planarQuads : pack.quads;
+  const baseVertCount = basePos.length / 3;
+  const baseQuadCount = baseQuads.length / 4;
+  const topologySignature = computeHeadTopologySignature(params.mode, baseVertCount, baseQuads);
 
   let curPos = deformBlenderHead(basePos, params);
   let curQuads = baseQuads;
+  let corr = createBaseCorrespondence(baseQuadCount);
 
   // Selective cheek/socket Laplacian smoothing (irons out Blender's harsh zygomatic hollow while
   // keeping ears, nose tip, lips, jawline, and chin crisp!)
@@ -399,11 +411,12 @@ export function buildBlenderHeadGeometry(
     }
   }
 
-  const subdivs = params.mode === 'planar' ? Math.min(1, params.subdivLevel) : params.subdivLevel;
+  const subdivs = (params.mode === 'planar' ? Math.min(1, params.subdivLevel) : params.subdivLevel) as 0 | 1 | 2;
   for (let s = 0; s < subdivs; s++) {
     const next = subdivideQuadMesh(curPos, curQuads);
     curPos = next.pos;
     curQuads = next.quads;
+    corr = propagateCorrespondenceSubdiv(corr.parentQuadIds, corr.cornerUVs);
   }
 
   const numV = curPos.length / 3;
@@ -473,6 +486,21 @@ export function buildBlenderHeadGeometry(
   geo.computeBoundingBox();
   geo.computeBoundingSphere();
 
+  const surfaceMap: HeadSurfaceMap = {
+    version: HEAD_LANDMARK_MAP_VERSION,
+    mode: params.mode,
+    topologySignature,
+    baseVertCount,
+    baseQuadCount,
+    subdivLevel: subdivs,
+    quadCount: numQ,
+    parentQuadIds: corr.parentQuadIds,
+    cornerUVs: corr.cornerUVs,
+    triIndices: indices,
+    nonIndexed: facetMix > 0.04,
+  };
+  geo.userData.headSurfaceMap = surfaceMap;
+
   return {
     geometry: geo,
     bounds: {
@@ -481,5 +509,6 @@ export function buildBlenderHeadGeometry(
     },
     triCount: numQ * 2,
     neckSeatY: geo.boundingBox!.min.y + (geo.boundingBox!.max.y - geo.boundingBox!.min.y) * 0.14,
+    surfaceMap,
   };
 }

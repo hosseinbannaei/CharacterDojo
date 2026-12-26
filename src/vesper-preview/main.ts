@@ -24,6 +24,7 @@ import {
   STUDIO_LIGHTING_PRESETS,
 } from '../engine/anatomy/shaderLibrary';
 import {
+  applyFaceExpressionPreset,
   buildFFDMacro,
   checkFFDInversion,
   createEmotionWeights,
@@ -37,7 +38,7 @@ import {
   type FaceRuntimeState,
 } from '../engine/face/dynamicFaceCore';
 import { DYNAMIC_FACE_PRESETS } from '../engine/face/dynamicFacePresets';
-import { attachDynamicFace, type DynamicFaceView } from '../engine/face/dynamicFaceRenderer';
+import { type DynamicFaceView } from '../engine/face/dynamicFaceRenderer';
 import {
   createDefaultPose,
   createDefaultTransform,
@@ -46,6 +47,7 @@ import {
   VISEMES,
   type Emotion,
   type FaceDocument,
+  type FaceExpressionPreset,
   type FacePart,
   type FacePoseOverride,
   type PrimitiveKind,
@@ -67,8 +69,10 @@ declare global {
       getModes: () => string[];
       getStats: () => Record<string, unknown>;
       setFacePreset: (presetId: string) => void;
-      setFaceEmotion: (emotion: Emotion) => void;
+      setFaceEmotion: (emotion: FaceExpressionPreset) => void;
       setFaceControls: (patch: Partial<FaceControlInput>) => void;
+      setFaceDiagOverlay: (enabled: boolean) => void;
+      setFlatLighting: (flat: boolean) => void;
     };
   }
 }
@@ -303,7 +307,7 @@ let currentMode = 'vesper_ref_pose';
 let activeFaceView: DynamicFaceView | null = null;
 let activeFaceDoc: FaceDocument | null = null;
 let activeFaceState: FaceRuntimeState | null = null;
-let activeFaceEmotion: Emotion = 'neutral';
+let activeFaceEmotion: FaceExpressionPreset = 'neutral';
 let selectedFacePartId: string | null = null;
 const faceControls: FaceControlInput = {
   gazeX: 0,
@@ -315,7 +319,6 @@ const faceControls: FaceControlInput = {
   scrubbing: false,
 };
 const faceDocCache = new Map<string, FaceDocument>();
-const tempLightDir = new THREE.Vector3(0.45, 0.55, 0.7).normalize();
 let lastFrameTimeMs = performance.now();
 
 function getOrCreateFaceDoc(presetId: string): FaceDocument | null {
@@ -331,21 +334,13 @@ function getOrCreateFaceDoc(presetId: string): FaceDocument | null {
 }
 
 function mountFaceOnHandle(handle: AnatomyCharacterHandle, forceRebuild = false) {
-  if (activeFaceView) {
-    activeFaceView.dispose();
-    activeFaceView = null;
-  }
   const doc = getOrCreateFaceDoc(liveState.facePresetId);
   if (!doc) {
     activeFaceDoc = null;
     activeFaceState = null;
+    handle.face.dispose();
     return;
   }
-  const headBone = handle.anatomy.boneByName.get('head');
-  const headMesh = (headBone?.getObjectByName(`blender_cc0_head_${liveState.headPreset}`)
-    ?? handle.group.getObjectByName(`blender_cc0_head_${liveState.headPreset}`)) as THREE.Mesh | undefined;
-  if (!headMesh) return;
-
   const isSameDoc = activeFaceDoc === doc && !forceRebuild;
   activeFaceDoc = doc;
   if (!isSameDoc || !activeFaceState) {
@@ -354,10 +349,10 @@ function mountFaceOnHandle(handle: AnatomyCharacterHandle, forceRebuild = false)
       selectedFacePartId = doc.parts[0]?.id ?? null;
     }
   }
-  activeFaceView = attachDynamicFace(headMesh, doc);
-  tempLightDir.copy(keyLight.position).normalize();
-  const frame = evaluateFaceFrame(doc, activeFaceState, faceControls, 0);
-  activeFaceView.sync(frame, doc, tempLightDir);
+  // Delegate directly to the shared AnatomyCharacterHandle.face controller (no duplicate mount!)
+  handle.face.setDocument(doc, true);
+  handle.face.setExpressionPreset(activeFaceEmotion, true);
+  handle.face.setControls(faceControls);
 }
 
 let activeHandleRef: AnatomyCharacterHandle | null = null;
@@ -365,10 +360,10 @@ let uiWeightBarEls: Record<Emotion, HTMLElement> | null = null;
 let uiPadRedraw: (() => void) | null = null;
 
 function stepActiveFace(dt: number) {
-  if (!activeFaceView || !activeFaceDoc || !activeFaceState) return;
-  tempLightDir.copy(keyLight.position).normalize();
+  if (!activeHandleRef || !activeFaceDoc || !activeFaceState) return;
+  activeHandleRef.face.setControls(faceControls);
+  activeHandleRef.face.update(dt);
   const frame = evaluateFaceFrame(activeFaceDoc, activeFaceState, faceControls, dt);
-  activeFaceView.sync(frame, activeFaceDoc, tempLightDir);
   if (uiWeightBarEls) {
     for (let i = 0; i < EMOTIONS.length; i++) {
       const el = uiWeightBarEls[EMOTIONS[i]];
@@ -501,6 +496,7 @@ function mountAnatomy(options: {
     ...(liveState.headSubdivOverride >= 0 ? { subdivLevel: liveState.headSubdivOverride as 0 | 1 | 2 } : {}),
   };
 
+  const doc = !options.clay && !options.rawBase ? getOrCreateFaceDoc(liveState.facePresetId) : null;
   const handle = assembleAnatomyCharacter(pack, cfg, rig, {
     clayMode: Boolean(options.clay),
     headPreset: liveState.headPreset,
@@ -508,6 +504,8 @@ function mountAnatomy(options: {
     showHair: liveState.hairSource !== 'off' && !options.noHair,
     hairSource: liveState.hairSource,
     studioLighting: liveState.studioLighting,
+    dynamicFaceDoc: doc,
+    dynamicFaceExpression: activeFaceEmotion,
     partShaders: liveState.useCustomShaders ? liveState.partShaders : undefined,
   });
   if (options.motion && options.motion !== 'idle') {
@@ -527,8 +525,13 @@ function mountAnatomy(options: {
   scene.add(wrapper);
   activeGroup = wrapper;
   activeHandleRef = handle;
-  if (!options.clay && !options.rawBase) {
-    mountFaceOnHandle(handle);
+  if (doc) {
+    activeFaceDoc = doc;
+    activeFaceState = createFaceRuntimeState(doc, activeFaceEmotion);
+    if (!selectedFacePartId || !doc.parts.some((p) => p.id === selectedFacePartId)) {
+      selectedFacePartId = doc.parts[0]?.id ?? null;
+    }
+    handle.face.setControls(faceControls);
   }
   activeCleanup = () => {
     handle.dispose();
@@ -545,6 +548,10 @@ const MODES = [
   'vesper_profile',
   'vesper_rear',
   'vesper_face_closeup',
+  'vesper_face_straight',
+  'vesper_face_3q_l',
+  'vesper_face_3q_r',
+  'vesper_face_profile_r',
   'vesper_hair_closeup',
   'vesper_clay_front',
   'vesper_clay_face',
@@ -609,6 +616,42 @@ async function setView(mode: string, keepCamera = false) {
       const hp = new THREE.Vector3();
       headB.getWorldPosition(hp);
       frameCamera([hp.x + 0.05, hp.y + 0.02, hp.z + 0.80], [hp.x, hp.y + 0.005, hp.z + 0.02], 28);
+    }
+  } else if (mode === 'vesper_face_straight') {
+    applyStudioLighting(liveState.studioLighting);
+    handle = mountAnatomy({ pose: 'rest' });
+    if (!keepCamera) {
+      const hm = handle.group.getObjectByName(`blender_cc0_head_${liveState.headPreset}`)!;
+      const wp = new THREE.Vector3();
+      hm.getWorldPosition(wp);
+      frameCamera([wp.x, wp.y - 0.02, wp.z + 0.62], [wp.x, wp.y - 0.02, wp.z + 0.02], 26);
+    }
+  } else if (mode === 'vesper_face_3q_l') {
+    applyStudioLighting(liveState.studioLighting);
+    handle = mountAnatomy({ pose: 'rest' });
+    if (!keepCamera) {
+      const hm = handle.group.getObjectByName(`blender_cc0_head_${liveState.headPreset}`)!;
+      const wp = new THREE.Vector3();
+      hm.getWorldPosition(wp);
+      frameCamera([wp.x - 0.36, wp.y - 0.01, wp.z + 0.54], [wp.x, wp.y - 0.02, wp.z + 0.02], 26);
+    }
+  } else if (mode === 'vesper_face_3q_r') {
+    applyStudioLighting(liveState.studioLighting);
+    handle = mountAnatomy({ pose: 'rest' });
+    if (!keepCamera) {
+      const hm = handle.group.getObjectByName(`blender_cc0_head_${liveState.headPreset}`)!;
+      const wp = new THREE.Vector3();
+      hm.getWorldPosition(wp);
+      frameCamera([wp.x + 0.36, wp.y - 0.01, wp.z + 0.54], [wp.x, wp.y - 0.02, wp.z + 0.02], 26);
+    }
+  } else if (mode === 'vesper_face_profile_r') {
+    applyStudioLighting(liveState.studioLighting);
+    handle = mountAnatomy({ pose: 'rest' });
+    if (!keepCamera) {
+      const hm = handle.group.getObjectByName(`blender_cc0_head_${liveState.headPreset}`)!;
+      const wp = new THREE.Vector3();
+      hm.getWorldPosition(wp);
+      frameCamera([wp.x + 0.62, wp.y - 0.01, wp.z + 0.04], [wp.x, wp.y - 0.02, wp.z + 0.02], 26);
     }
   } else if (mode === 'vesper_hair_closeup') {
     applyStudioLighting(liveState.studioLighting);
@@ -1059,15 +1102,16 @@ if (toolbar && !isHeadless) {
 
         const selPart: FacePart | undefined = doc.parts.find((p) => p.id === selectedFacePartId) ?? doc.parts[0];
         if (selPart) {
+          const editEmotion: Emotion = activeFaceEmotion === 'smirk' ? 'neutral' : activeFaceEmotion;
           const ensurePoseOv = (): FacePoseOverride => {
-            if (activeFaceEmotion === 'neutral') return selPart.poses.neutral;
-            if (!selPart.poses[activeFaceEmotion]) selPart.poses[activeFaceEmotion] = {};
-            return selPart.poses[activeFaceEmotion]!;
+            if (editEmotion === 'neutral') return selPart.poses.neutral;
+            if (!selPart.poses[editEmotion]) selPart.poses[editEmotion] = {};
+            return selPart.poses[editEmotion]!;
           };
           const getBase = () => selPart.poses.neutral;
           const getPoseNum = (read: (p: FacePoseOverride) => number | undefined, fallback: number) => {
-            if (activeFaceEmotion === 'neutral') return read(getBase()) ?? fallback;
-            const ov = selPart.poses[activeFaceEmotion];
+            if (editEmotion === 'neutral') return read(getBase()) ?? fallback;
+            const ov = selPart.poses[editEmotion];
             return (ov && read(ov)) ?? read(getBase()) ?? fallback;
           };
           const setPoseTransform = (k: 'rotation' | 'stretch' | 'normalOffset', v: number) => {
@@ -1458,24 +1502,46 @@ if (toolbar && !isHeadless) {
         await setView(currentMode, false);
       },
       getModes: () => MODES,
-      getStats: () => ({ ...lastStats, face: activeFaceView?.stats() ?? null }),
+      getStats: () => ({ ...lastStats, face: activeHandleRef?.face.stats() ?? null }),
       setFacePreset: (presetId: string) => {
         liveState.facePresetId = presetId;
         if (activeHandleRef) mountFaceOnHandle(activeHandleRef, true);
         renderer.render(scene, camera);
       },
-      setFaceEmotion: (emotion: Emotion) => {
+      setFaceEmotion: (emotion: FaceExpressionPreset) => {
         activeFaceEmotion = emotion;
         if (activeFaceState) {
-          activeFaceState.weights = createEmotionWeights(emotion);
-          activeFaceState.targetWeights = createEmotionWeights(emotion);
-          stepActiveFace(0);
+          applyFaceExpressionPreset(activeFaceState, emotion, true);
         }
+        activeHandleRef?.face.setExpressionPreset(emotion, true);
         renderer.render(scene, camera);
       },
       setFaceControls: (patch: Partial<FaceControlInput>) => {
         Object.assign(faceControls, patch);
-        stepActiveFace(0);
+        activeHandleRef?.face.setControls(faceControls);
+        renderer.render(scene, camera);
+      },
+      setFaceDiagOverlay: (enabled: boolean) => {
+        activeHandleRef?.face.setDiagnosticOverlay(enabled);
+        renderer.render(scene, camera);
+      },
+      setFlatLighting: (flat: boolean) => {
+        if (flat) {
+          scene.background = new THREE.Color('#282e38');
+          keyLight.color.set('#ffffff');
+          keyLight.intensity = 1.0;
+          keyLight.position.set(0, 1.5, 4);
+          fillLight.color.set('#ffffff');
+          fillLight.intensity = 0.85;
+          fillLight.position.set(0, 0.5, 4);
+          rimLight.intensity = 0;
+          hemi.color.set('#ffffff');
+          hemi.groundColor.set('#cbd5e1');
+          hemi.intensity = 1.0;
+          renderer.toneMappingExposure = 1.0;
+        } else {
+          applyStudioLighting(liveState.studioLighting);
+        }
         renderer.render(scene, camera);
       },
     };

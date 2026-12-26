@@ -42,7 +42,9 @@ function bodysuitCoverage(
   const backCut = -0.028 * (1 - frontMask);
   const topLine = bustY + 0.048 + cupArch + centerDip + backCut - drop;
 
-  if (y > topLine) return -1;
+  // Expand extraction margin slightly above topLine so the per-pixel SDF cuts a razor-smooth neckline
+  // with ZERO stepped quad corners!
+  if (y > topLine + 0.036) return -1;
 
   // Exclude bottom-most sole if below ankle boot threshold (boot covers foot separately!)
   if (y < ankleY - 0.01) return 1;
@@ -103,6 +105,14 @@ function createVesperBodysuitMaterial(
     uniform vec3 uFillDir;
     uniform vec3 uRimDir;
     uniform float uClayMode;
+    uniform float uGraphicMode;
+    uniform float uFabricHalftone;
+    uniform float uEclipseMode;
+    uniform float uMonochrome;
+    uniform float uBandThreshold;
+    uniform float uEdgeSharpness;
+    uniform float uRimAmount;
+    uniform float uInkDensity;
     uniform float uCutoutScale;
     uniform float uCrotchY;
     uniform float uKneeY;
@@ -174,6 +184,42 @@ function createVesperBodysuitMaterial(
         return;
       }
 
+      if (uGraphicMode > 0.5) {
+        float ndlG = dot(N, L);
+        float ndvG = max(dot(N, V), 0.0);
+        float aa = max(fwidth(ndlG) * 1.2, max(0.010, uEdgeSharpness));
+        float band = smoothstep(uBandThreshold - aa, uBandThreshold + aa, ndlG);
+        float rimG = smoothstep(0.62, 0.84, 1.0 - ndvG) * smoothstep(-0.1, 0.8, dot(N, normalize(uRimDir)) * 0.8 + 0.35);
+        float sharpSpec = smoothstep(0.88, 0.95, max(dot(N, H), 0.0)) * uClearcoat;
+
+        vec3 col;
+        if (uEclipseMode > 0.5) {
+          col = mix(vec3(0.025, 0.025, 0.032), vec3(0.085, 0.085, 0.10), band * 0.48 + cutoutRim * 0.32);
+          col += vec3(0.92, 0.92, 0.96) * (rimG * 0.52 + sharpSpec * 0.68) * uRimAmount;
+        } else if (uFabricHalftone > 0.5) {
+          // R1 Right Cut Ink: bold solid black masses + crisp halftone midtone bands + sharp white specular slashes!
+          vec2 hg = (vRestPos.xy + vec2(vRestPos.z * 0.4, 0.0)) * vec2(74.0, 74.0);
+          float dotCell = length(fract(hg) - 0.5);
+          float midTone = smoothstep(0.18, 0.36, ndlG) * (1.0 - smoothstep(0.58, 0.74, ndlG));
+          float htDots = step(dotCell, 0.28 * uInkDensity) * midTone;
+          float whiteSlash = step(0.82, max(dot(N, H), 0.0)) * uClearcoat;
+          float rimSlash = smoothstep(0.68, 0.80, 1.0 - ndvG) * smoothstep(0.0, 0.65, ndlG + 0.3);
+          float inkWhite = clamp(htDots * 0.9 + whiteSlash + rimSlash * 0.85 * uRimAmount + step(0.82, ndlG) * 0.85, 0.0, 1.0);
+          col = mix(vec3(0.032, 0.032, 0.038), vec3(0.96, 0.95, 0.93), inkWhite);
+        } else {
+          vec3 core = uBaseColor * 0.34;
+          vec3 litC = mix(uBaseColor, uRidgeColor, 0.34 * cutoutRim + 0.28 * band);
+          col = mix(core, litC, band);
+          col += uRimGlintColor * (sharpSpec * 0.72 + cutoutRim * 0.55) + uRimLightColor * rimG * uRimAmount * 0.65;
+        }
+        if (uMonochrome > 0.01) {
+          float luma = dot(col, vec3(0.299, 0.587, 0.114));
+          col = mix(col, vec3(luma), uMonochrome);
+        }
+        gl_FragColor = vec4(clamp(col, vec3(0.0), vec3(1.0)), 1.0);
+        return;
+      }
+
       float ndl = dot(N, L);
       float ndl2 = dot(N, L2);
       float ndv = max(dot(N, V), 0.0);
@@ -193,24 +239,24 @@ function createVesperBodysuitMaterial(
       float sharpFresnel = pow(1.0 - ndv, 5.4);
       vec3 crimsonEdge = uRimGlintColor * (fresnel * 0.34 + sharpFresnel * 0.76 + cutoutRim * 0.65);
 
-      float roughPow = mix(200.0, 16.0, uRoughness * uRoughness);
+      float roughPow = mix(180.0, 18.0, uRoughness * uRoughness);
       float specMain = pow(max(dot(N, H), 0.0), roughPow);
-      float specCoat = pow(max(dot(N, H), 0.0), 130.0) * uClearcoat;
-      float specFill = pow(max(dot(N, H2), 0.0), 40.0) * uClearcoat;
+      float specCoat = pow(max(dot(N, H), 0.0), 110.0) * uClearcoat;
+      float specFill = pow(max(dot(N, H2), 0.0), 42.0) * uClearcoat;
 
-      float neonSky = smoothstep(0.08, 0.68, R.y) * smoothstep(-0.2, 0.65, -R.z * 0.5 + abs(R.x) * 0.6);
-      float neonStripL = smoothstep(0.78, 0.95, dot(R, normalize(vec3(-0.78, 0.38, 0.50))));
-      float neonStripR = smoothstep(0.80, 0.96, dot(R, normalize(vec3(0.75, 0.42, 0.52))));
-      vec3 envRefl = (uRimLightColor * neonSky * 0.28
-        + vec3(0.55, 0.88, 1.0) * neonStripL * 0.74
-        + vec3(1.0, 0.72, 0.80) * neonStripR * 0.34) * (0.28 + 0.72 * fresnel) * uClearcoat;
+      float neonSky = smoothstep(0.12, 0.72, R.y) * smoothstep(-0.2, 0.65, -R.z * 0.5 + abs(R.x) * 0.6);
+      float neonStripL = smoothstep(0.84, 0.97, dot(R, normalize(vec3(-0.78, 0.38, 0.50))));
+      float neonStripR = smoothstep(0.86, 0.97, dot(R, normalize(vec3(0.75, 0.42, 0.52))));
+      vec3 envRefl = (uRimLightColor * neonSky * 0.16
+        + vec3(0.55, 0.88, 1.0) * neonStripL * 0.28
+        + vec3(1.0, 0.72, 0.80) * neonStripR * 0.16) * (0.28 + 0.72 * fresnel) * uClearcoat;
 
-      vec3 specular = (uKeyColor * specMain * 0.48
-        + vec3(0.95, 0.97, 1.0) * specCoat * 1.15
-        + uRimLightColor * specFill * 0.52) * (0.32 + 0.68 * smoothstep(-0.22, 0.48, ndl));
+      vec3 specular = (uKeyColor * specMain * 0.38
+        + vec3(0.95, 0.97, 1.0) * specCoat * 0.56
+        + uRimLightColor * specFill * 0.22) * (0.32 + 0.68 * smoothstep(-0.22, 0.48, ndl));
 
       float rimBack = smoothstep(-0.15, 0.82, dot(N, normalize(uRimDir)) * 0.80 + 0.34);
-      vec3 coolRim = uRimLightColor * pow(1.0 - ndv, mix(3.2, 2.5, uNoirMood)) * rimBack * mix(0.50, 0.94, uNoirMood);
+      vec3 coolRim = uRimLightColor * pow(1.0 - ndv, mix(3.4, 2.8, uNoirMood)) * rimBack * mix(0.32, 0.62, uNoirMood);
 
       float microEdge = smoothstep(0.20, 0.04, ndv) * uNoirMood * 0.30;
       vec3 finalColor = mix(base + crimsonEdge * 0.68 + specular + envRefl + coolRim, vec3(0.015, 0.012, 0.03), microEdge);
@@ -234,7 +280,8 @@ function isGloveVertex(
   const absX = Math.abs(x);
   // In MPFB2 A-pose, shoulders sit around |x|=0.17, elbows ~0.31, wrists ~0.43, fingertips ~0.52
   const cuffStart = THREE.MathUtils.lerp(0.45, 0.23, outfit.gloveLength);
-  return absX > cuffStart && y > landmarks.hipY - 0.05 && y < landmarks.shoulderY + 0.02;
+  // Extract generous margin past cuff line so bent elbow & upper arm never expose a skin notch
+  return absX > cuffStart - 0.048 && y > landmarks.hipY - 0.05 && y < landmarks.shoulderY + 0.02;
 }
 
 /**
@@ -297,8 +344,8 @@ function extractOffsetBodyShell(
     const i2 = quads[q * 4 + 2];
     const i3 = quads[q * 4 + 3];
     const inside = vertMask[i0] + vertMask[i1] + vertMask[i2] + vertMask[i3];
-    // Include quads with at least 3 vertices inside for smooth organic silhouettes
-    if (inside >= 3) {
+    // Include quads with at least 2 vertices inside for seamless coverage around bent elbows & cuffs!
+    if (inside >= 2) {
       const a = getVert(i0);
       const b = getVert(i1);
       const c = getVert(i2);
@@ -485,40 +532,34 @@ function buildOrganicRidgesGeometry(
     [0.145, bustY + 0.015, -0.02],
   ], 0.012, 0.011, 'any', 42);
 
-  // --- Flowing diagonal bodice swirls across bust & waist ---
+  // --- R4 Primary uninterrupted diagonal sweep: high right hip -> waist -> left sweetheart crest ---
   appendRidge([
-    [-0.135, bustY + 0.04, 0.06],
-    [-0.045, bustY - 0.02, 0.155],
-    [0.045, waistY + 0.09, 0.12],
-    [0.115, waistY, 0.06],
-    [0.165, hipY + 0.02, 0.04],
-  ], 0.016, 0.013, 'any', 36);
+    [0.115, bustY + 0.068, 0.088],
+    [0.048, bustY - 0.005, 0.158],
+    [-0.042, waistY + 0.062, 0.125],
+    [-0.115, waistY - 0.032, 0.085],
+    [-0.172, hipY + 0.005, 0.062],
+    [-0.170, crotchY + 0.015, 0.048],
+  ], 0.015, 0.013, 'any', 42);
 
+  // --- Secondary delicate contour echo parallel to the main diagonal (no noisy X-crossing!) ---
   appendRidge([
-    [0.12, bustY + 0.06, 0.09],
-    [0.05, bustY - 0.01, 0.16],
-    [-0.055, waistY + 0.05, 0.12],
-    [-0.12, waistY - 0.04, 0.08],
-    [-0.175, crotchY + 0.02, 0.06],
-  ], 0.015, 0.013, 'any', 36);
-
-  appendRidge([
-    [-0.11, bustY - 0.04, 0.11],
-    [-0.01, waistY + 0.06, 0.13],
-    [0.09, waistY - 0.03, 0.11],
-    [0.165, hipY - 0.02, 0.07],
-    [0.16, crotchY - 0.06, 0.11],
-  ], 0.013, 0.011, 'any', 32);
+    [-0.085, bustY + 0.055, 0.08],
+    [-0.015, waistY + 0.088, 0.132],
+    [0.068, waistY - 0.018, 0.118],
+    [0.148, hipY - 0.005, 0.075],
+    [0.165, crotchY - 0.055, 0.10],
+  ], 0.010, 0.009, 'any', 34);
 
   // --- Dynamic hip flare ribbons framing the RIGHT hip/thigh cutout (viewer's left!) ---
   appendRidge([
     [-0.09, waistY - 0.03, 0.10],
-    [-0.16, hipY + 0.01, 0.06],
-    [-0.185, crotchY + 0.03, 0.02],
-    [-0.185, crotchY - 0.07, -0.02],
-    [-0.15, crotchY - 0.17, 0.06],
+    [-0.155, hipY + 0.01, 0.06],
+    [-0.172, crotchY + 0.03, 0.02],
+    [-0.172, crotchY - 0.07, -0.02],
+    [-0.145, crotchY - 0.17, 0.06],
     [-0.105, kneeY + 0.08, 0.09],
-  ], 0.016, 0.014, 'right', 38);
+  ], 0.011, 0.009, 'right', 38);
 
   appendRidge([
     [-0.03, waistY - 0.02, 0.12],
@@ -820,11 +861,16 @@ export function buildBloodEnergyVfx(): BloodVfxRuntime {
     });
   }
 
+  const handWorldPos = new THREE.Vector3();
   return {
     group,
     update(time: number, rightHandWorldBone?: THREE.Bone) {
       if (rightHandWorldBone) {
-        rightHandWorldBone.getWorldPosition(group.position);
+        rightHandWorldBone.getWorldPosition(handWorldPos);
+        if (group.parent) {
+          group.parent.worldToLocal(handWorldPos);
+        }
+        group.position.copy(handWorldPos);
       }
       for (const bl of blades) {
         bl.mesh.position.y = bl.basePos.y + Math.sin(time * 2.1 + bl.phase) * 0.016;

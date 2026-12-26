@@ -19,6 +19,8 @@ const EMPTY_WARDROBE: WardrobeLayer[] = [];
 
 export const WardrobePanel: React.FC = () => {
   const wardrobe = useCharacterStore((s) => s.project.proceduralBody.wardrobe) ?? EMPTY_WARDROBE;
+  const anatomy = useCharacterStore((s) => s.project.anatomy);
+  const commitAnatomy = useCharacterStore((s) => s.commitAnatomy);
   const updateBody = useCharacterStore((s) => s.updateProceduralBody);
   const selectedId = useCharacterStore((s) => s.wardrobeSelectedLayerId);
   const selectedRingId = useCharacterStore((s) => s.wardrobeSelectedRingId);
@@ -139,6 +141,45 @@ export const WardrobePanel: React.FC = () => {
         <Shirt className="h-3.5 w-3.5" />
         Wardrobe Layers (V1)
       </legend>
+
+      {anatomy?.enabled && (
+        <div className="flex items-center justify-between gap-2 rounded border border-zinc-700/80 bg-zinc-900/80 px-2.5 py-1.5 text-[11px]">
+          <div className="min-w-0">
+            <div className="font-semibold text-zinc-100">
+              Base Outfit:{' '}
+              <span className={anatomy.outfit.enabled && anatomy.outfit.style !== 'none' ? 'text-rose-300' : 'text-zinc-400'}>
+                {anatomy.outfit.enabled && anatomy.outfit.style !== 'none'
+                  ? (anatomy.outfit.style === 'violet_harlequin' ? 'Violet Harlequin' : 'Vesper Lacquer')
+                  : 'Replaced (bare base)'}
+              </span>
+            </div>
+            <div className="text-[10px] text-zinc-400">
+              {anatomy.outfit.enabled && anatomy.outfit.style !== 'none'
+                ? 'Layers below clear the base outfit envelope automatically.'
+                : 'Layers fit tightly onto the bare anatomy host.'}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              const latest = useCharacterStore.getState().project.anatomy;
+              if (!latest) return;
+              const nextEnabled = !(latest.outfit.enabled && latest.outfit.style !== 'none');
+              commitAnatomy({
+                ...latest,
+                outfit: {
+                  ...latest.outfit,
+                  enabled: nextEnabled,
+                  style: nextEnabled && latest.outfit.style === 'none' ? 'vesper_lacquer' : latest.outfit.style,
+                },
+              });
+            }}
+            className="shrink-0 rounded border border-amber-500/50 bg-amber-500/15 px-2 py-1 text-[10px] font-semibold text-amber-200 hover:bg-amber-500/25"
+          >
+            {anatomy.outfit.enabled && anatomy.outfit.style !== 'none' ? 'Replace Base' : 'Restore Base'}
+          </button>
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-2">

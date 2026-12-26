@@ -1,9 +1,24 @@
 import * as THREE from 'three';
 import type { AnatomyPack } from './anatomyData';
-import type { AnatomyConfig, PartShaderOverride, StudioLightingId } from './anatomySchema';
+import type { AnatomyConfig, GraphicLookControls, GraphicLookId, PartShaderOverride, StudioLightingId } from './anatomySchema';
 import { evaluateAnatomy, type EvaluatedAnatomy } from './anatomyBuilder';
+import { GRAPHIC_LOOKS, resolveEffectiveLookControls } from './graphicLooks';
+import { compileAnatomyWardrobeLayers, type CompiledAnatomyWardrobe } from './anatomyWardrobe';
+import { buildVioletHarlequinOutfit, type VioletHarlequinOutfitRuntime } from './violetHarlequinOutfit';
+import {
+  buildLandmarkOverlayGroup,
+  resolveHeadLandmarks,
+  type HeadLandmarkMapData,
+  type HeadLandmarkName,
+  type HeadSurfaceMap,
+} from '../head/headLandmarks';
+import {
+  bindFaceDocumentToHeadLandmarks,
+  type LandmarkPinRecord,
+} from '../face/dynamicFaceLandmarks';
 import { buildVesperBrowsAndLashes, buildVesperHairGroom } from './vesperHairGroom';
 import {
+  applyStudioLightingToShaderMaterial,
   createVesperEyeMaterial,
   createVesperHeadSkinMaterial,
   createVesperLashMaterial,
@@ -11,11 +26,22 @@ import {
 } from './vesperMaterials';
 import { createPartShaderMaterial, STUDIO_LIGHTING_PRESETS } from './shaderLibrary';
 import {
+  applyFaceExpressionPreset,
+  createFaceRuntimeState,
+  evaluateFaceFrame,
+  type FaceControlInput,
+  type FaceRuntimeState,
+} from '../face/dynamicFaceCore';
+import { DYNAMIC_FACE_PRESETS } from '../face/dynamicFacePresets';
+import { attachDynamicFace, type DynamicFaceView } from '../face/dynamicFaceRenderer';
+import type { FaceDocument, FaceExpressionPreset } from '../face/dynamicFaceSchema';
+import {
   buildFittedScalpCapGeometry,
   compileHairMeshProject,
   createSweptSideBobPreset,
   createTwinTailsPreset,
   createVesperBobHairMeshProject,
+  createVioletTwinTailsHairMeshProject,
   groupToBufferGeometry,
 } from '../hairmesh';
 import {
@@ -28,12 +54,37 @@ import {
 import { buildVesperOutfit } from './vesperOutfit';
 import { syncAnatomyFromCanonicalRig } from './vesperPose';
 import type { CanonicalRig } from '../rig/canonicalRig';
-import type { MotionState } from '../schema/characterSchema';
+import type { MotionState, WardrobeLayer } from '../schema/characterSchema';
+import type { ProceduralFaceHandle, ProceduralFaceStats } from '../procedural/face';
+import type { FaceExpressionState } from '../face/faceExpression';
+
+export interface AnatomyFaceController extends ProceduralFaceHandle {
+  group: THREE.Group;
+  setExpressionPreset: (preset: FaceExpressionPreset, immediate?: boolean) => void;
+  setExpressionWeight: (weight: number) => void;
+  setControls: (patch: Partial<FaceControlInput>) => void;
+  setDocument: (doc: FaceDocument, immediate?: boolean) => void;
+  setDiagnosticOverlay: (enabled: boolean) => void;
+  update: (dt: number) => void;
+  dispose: () => void;
+  stats: () => { meshes: number; tris: number } | null;
+}
 
 export interface AnatomyCharacterHandle {
   group: THREE.Group;
   anatomy: EvaluatedAnatomy;
+  headMesh: THREE.Mesh | null;
+  face: AnatomyFaceController;
   setClayMode(clay: boolean): void;
+  setHairVisible(visible: boolean): void;
+  setStudioLighting(id: StudioLightingId): void;
+  setGraphicLook(id: GraphicLookId, controls?: Partial<GraphicLookControls> | null): void;
+  setWardrobeLayers(layers: ReadonlyArray<WardrobeLayer> | undefined): void;
+  setLandmarkOverlay(enabled: boolean, selectedName?: HeadLandmarkName | null): void;
+  setLandmarkMap(map?: HeadLandmarkMapData | null): void;
+  getHeadSurfaceMap(): HeadSurfaceMap | null;
+  getHeadGeometry(): THREE.BufferGeometry | null;
+  getEvaluatedLandmarks(): LandmarkPinRecord | null;
   setPose(pose: 'rest' | 'contrapposto' | 'vesper_cast'): void;
   update(dt: number, rig: CanonicalRig, motionState?: MotionState): void;
   dispose(): void;
@@ -54,8 +105,14 @@ export function assembleAnatomyCharacter(
     headPreset?: 'generic' | 'planar';
     blenderHeadParams?: Partial<BlenderHeadParams>;
     showHair?: boolean;
-    hairSource?: 'hairmesh' | 'hairmesh_side' | 'hairmesh_twins' | 'procedural' | 'shibu_cc0' | 'off';
+    hairSource?: 'hairmesh' | 'hairmesh_side' | 'hairmesh_twins' | 'hairmesh_violet' | 'procedural' | 'shibu_cc0' | 'off';
     studioLighting?: StudioLightingId;
+    graphicLook?: GraphicLookId;
+    lookControls?: Partial<GraphicLookControls> | null;
+    wardrobeLayers?: ReadonlyArray<WardrobeLayer>;
+    dynamicFaceDoc?: FaceDocument | null;
+    dynamicFaceExpression?: FaceExpressionPreset;
+    landmarkMap?: HeadLandmarkMapData | null;
     partShaders?: {
       body?: PartShaderOverride;
       head?: PartShaderOverride;
@@ -92,6 +149,9 @@ export function assembleAnatomyCharacter(
         faceStyle: config.faceStyle ?? 'doll_2d',
         noirMood,
       });
+  if (!bodyShaderOverride) {
+    applyStudioLightingToShaderMaterial(skinMat, studioLighting, false);
+  }
   const eyeMatL = createVesperEyeMaterial(config.skin, anatomy.landmarks.eyeL, anatomy.landmarks.eyeRadius);
   const eyeMatR = createVesperEyeMaterial(config.skin, anatomy.landmarks.eyeR, anatomy.landmarks.eyeRadius);
   const lashMat = createVesperLashMaterial(config.skin.eyelinerColor);
@@ -102,6 +162,7 @@ export function assembleAnatomyCharacter(
 
   const allShaderMats: THREE.ShaderMaterial[] = [skinMat, eyeMatL, eyeMatR, lashMat];
   const allStdMats: THREE.Material[] = [teethMat, mouthInnerMat];
+  const savedStdColors = new Map<THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial, THREE.Color>();
 
   // 1. Primary anatomical body SkinnedMesh
   const bodyMesh = new THREE.SkinnedMesh(anatomy.bodyGeometry, skinMat);
@@ -112,7 +173,11 @@ export function assembleAnatomyCharacter(
   bodyMesh.bind(anatomy.skeleton, bodyMesh.matrixWorld);
   group.add(bodyMesh);
 
-  // 2. Interior & facial anatomy submeshes (hidden in doll_2d mode — 2D illustrated face replaces them!)
+  const blenderHeadPack = getCachedBlenderHeadPack();
+  const shibuHairTemplate = getCachedShibuHairTemplate();
+  const hasBlenderHead = Boolean(blenderHeadPack);
+
+  // 2. Interior & facial anatomy submeshes (always hide orphaned MPFB2 face parts when Blender head or doll_2d is active!)
   const submeshMeshes: THREE.SkinnedMesh[] = [];
   for (const [smName, smGeo] of anatomy.submeshGeometries.entries()) {
     let mat: THREE.Material = skinMat;
@@ -125,7 +190,7 @@ export function assembleAnatomyCharacter(
     const m = new THREE.SkinnedMesh(smGeo, mat);
     m.name = `anatomy_${smName}`;
     m.frustumCulled = false;
-    if (isDoll2D || smName === 'eyelash_l' || smName === 'eyelash_r') {
+    if (isDoll2D || hasBlenderHead || smName === 'eyelash_l' || smName === 'eyelash_r') {
       m.visible = false;
     }
     m.castShadow = false;
@@ -177,8 +242,6 @@ export function assembleAnatomyCharacter(
     neckRingCentroid.set(0, anatomy.landmarks.neckTopY, anatomy.landmarks.headCenter.z);
   }
 
-  const blenderHeadPack = getCachedBlenderHeadPack();
-  const shibuHairTemplate = getCachedShibuHairTemplate();
   const headMat = headShaderOverride
     ? createPartShaderMaterial({
         baseColor: config.skin.baseColor,
@@ -189,22 +252,47 @@ export function assembleAnatomyCharacter(
         isHair: false,
       })
     : createVesperHeadSkinMaterial(config.skin, noirMood);
+  if (!headShaderOverride) {
+    applyStudioLightingToShaderMaterial(headMat, studioLighting, true);
+  }
   allShaderMats.push(headMat);
 
   let headCenterWorld = neckRingCentroid.clone().add(new THREE.Vector3(0, 0.085, 0.015));
   let headHeightWorld = anatomy.landmarks.headHeight;
   let headGeoRef: THREE.BufferGeometry | null = null;
+  let headMeshRef: THREE.Mesh | null = null;
   let headScaleRef = 1;
   let headLocalPosRef = new THREE.Vector3();
 
   if (blenderHeadPack) {
     const activeDetail = config.detailLevel ?? 0.5;
     const defaultSubdiv: 0 | 1 | 2 = activeDetail < 0.25 ? 0 : activeDetail < 0.75 ? 1 : 2;
+    const savedHead = config.head;
+    const savedSubdiv =
+      savedHead && savedHead.subdivLevel >= 0 ? (savedHead.subdivLevel as 0 | 1 | 2) : undefined;
+    // Precedence: built-in defaults -> saved config.head -> explicit options override
     const hp: BlenderHeadParams = {
       ...createDefaultBlenderHeadParams(),
+      ...(savedHead
+        ? {
+            mode: savedHead.mode,
+            feminine: savedHead.feminine,
+            jawWidth: savedHead.jawWidth,
+            chinWidth: savedHead.chinWidth,
+            chinLength: savedHead.chinLength,
+            cheekbone: savedHead.cheekbone,
+            noseScale: savedHead.noseScale,
+            browRidge: savedHead.browRidge,
+            lipFullness: savedHead.lipFullness,
+            craniumWidth: savedHead.craniumWidth,
+            craniumDepth: savedHead.craniumDepth,
+            vLine: savedHead.vLine ?? 0.72,
+            faceSmooth: savedHead.faceSmooth ?? 0.85,
+          }
+        : {}),
       ...(options?.blenderHeadParams ?? {}),
-      mode: options?.headPreset ?? options?.blenderHeadParams?.mode ?? 'generic',
-      subdivLevel: options?.blenderHeadParams?.subdivLevel ?? defaultSubdiv,
+      mode: options?.headPreset ?? options?.blenderHeadParams?.mode ?? savedHead?.mode ?? 'generic',
+      subdivLevel: options?.blenderHeadParams?.subdivLevel ?? savedSubdiv ?? defaultSubdiv,
       faceting: options?.blenderHeadParams?.faceting ?? (config.lowPolyFaceting ?? 0),
     };
     const built = buildBlenderHeadGeometry(blenderHeadPack, hp);
@@ -221,6 +309,7 @@ export function assembleAnatomyCharacter(
     headMesh.castShadow = true;
     headMesh.receiveShadow = true;
     headMesh.scale.setScalar(scale);
+    headMeshRef = headMesh;
 
     // Seat the Blender head cleanly over MPFB2's exact 50-vertex neck ring!
     const headWorldPos = new THREE.Vector3(
@@ -236,36 +325,47 @@ export function assembleAnatomyCharacter(
     else group.add(headMesh);
   }
 
-  const hairRuntime = buildVesperHairGroom(
-    anatomy.landmarks,
-    config.hair,
-    headRestWorldPos,
-    noirMood,
-    config.detailLevel ?? 0.5,
-  );
-  allShaderMats.push(hairRuntime.material);
-
-  const browsRuntime = buildVesperBrowsAndLashes(anatomy.landmarks, config.skin, headRestWorldPos);
   const resolvedHairSource =
     options?.showHair === false
       ? 'off'
-      : (options?.hairSource ?? config.hair.source ?? 'hairmesh');
+      : (options?.hairSource ?? config.hair.source ?? 'shibu_cc0');
   const useShibu = resolvedHairSource === 'shibu_cc0' && Boolean(shibuHairTemplate);
   const useHairMesh =
     resolvedHairSource === 'hairmesh' ||
     resolvedHairSource === 'hairmesh_side' ||
-    resolvedHairSource === 'hairmesh_twins';
-  hairRuntime.group.visible = resolvedHairSource === 'procedural';
-  browsRuntime.group.visible = false;
-  allShaderMats.push(...browsRuntime.materials);
+    resolvedHairSource === 'hairmesh_twins' ||
+    resolvedHairSource === 'hairmesh_violet';
 
-  if (headBone) {
-    headBone.add(hairRuntime.group);
-    headBone.add(browsRuntime.group);
-  } else {
-    group.add(hairRuntime.group);
-    group.add(browsRuntime.group);
+  // Only build legacy procedural hair/brows when actually visible (saves assembly time & memory!)
+  const hairRuntime =
+    resolvedHairSource === 'procedural'
+      ? buildVesperHairGroom(
+          anatomy.landmarks,
+          config.hair,
+          headRestWorldPos,
+          noirMood,
+          config.detailLevel ?? 0.5,
+        )
+      : null;
+  if (hairRuntime) {
+    allShaderMats.push(hairRuntime.material);
+    if (headBone) headBone.add(hairRuntime.group);
+    else group.add(hairRuntime.group);
   }
+
+  const browsRuntime =
+    !hasBlenderHead && config.faceStyle === 'sculpted_3d'
+      ? buildVesperBrowsAndLashes(anatomy.landmarks, config.skin, headRestWorldPos)
+      : null;
+  if (browsRuntime) {
+    allShaderMats.push(...browsRuntime.materials);
+    if (headBone) headBone.add(browsRuntime.group);
+    else group.add(browsRuntime.group);
+  }
+
+  // Track hair objects so setHairVisible toggles cleanly without rebuilding body/head!
+  const hairObjects: THREE.Object3D[] = [];
+  if (hairRuntime) hairObjects.push(hairRuntime.group);
 
   // Fitted dark scalp cap seals bare forehead/temple gaps under both shibu_cc0 AND hairmesh!
   if ((useShibu || useHairMesh) && headGeoRef) {
@@ -276,29 +376,36 @@ export function assembleAnatomyCharacter(
       useShibu ? -0.062 : -0.056,
     );
     dollShellGeos.push(capGeo);
+    const capColor = useShibu ? '#111829' : (config.hair.baseColor || '#0f1422');
     const capMat = new THREE.MeshStandardMaterial({
-      color: useShibu ? '#111829' : (config.hair.baseColor || '#0f1422'),
+      color: capColor,
       roughness: 0.72,
       metalness: 0.08,
       side: THREE.DoubleSide,
     });
     allStdMats.push(capMat);
+    savedStdColors.set(capMat, new THREE.Color(capColor));
     const capMesh = new THREE.Mesh(capGeo, capMat);
     capMesh.name = 'hair_fitted_scalp_cap';
     capMesh.scale.setScalar(headScaleRef);
     capMesh.position.copy(headLocalPosRef);
+    hairObjects.push(capMesh);
     if (headBone) headBone.add(capMesh);
     else group.add(capMesh);
   }
 
   // Live clean-room HairMesh system mounted directly in Blender CC0 head space!
+  const hairMeshGroupMeshes: THREE.Mesh[] = [];
   if (useHairMesh && headGeoRef) {
     const hmProj =
       resolvedHairSource === 'hairmesh_side'
         ? createSweptSideBobPreset()
         : resolvedHairSource === 'hairmesh_twins'
           ? createTwinTailsPreset()
-          : createVesperBobHairMeshProject();
+          : resolvedHairSource === 'hairmesh_violet'
+            ? createVioletTwinTailsHairMeshProject()
+            : createVesperBobHairMeshProject();
+    const keepGroupColors = resolvedHairSource === 'hairmesh_violet';
     const compiled = compileHairMeshProject(hmProj);
     const hmGroup = new THREE.Group();
     hmGroup.name = `hairmesh_${resolvedHairSource}`;
@@ -307,10 +414,11 @@ export function assembleAnatomyCharacter(
     for (const g of compiled.groups) {
       const geo = groupToBufferGeometry(g);
       dollShellGeos.push(geo);
+      const groupColor = keepGroupColors ? g.color : (config.hair.baseColor || g.color);
       let mat: THREE.Material;
       if (hairShaderOverride) {
         const sm = createPartShaderMaterial({
-          baseColor: config.hair.baseColor || g.color,
+          baseColor: groupColor,
           secondaryColor: config.hair.highlightColor,
           override: hairShaderOverride,
           lighting: studioLighting,
@@ -323,17 +431,18 @@ export function assembleAnatomyCharacter(
         mat = sm;
       } else {
         const pm = new THREE.MeshPhysicalMaterial({
-          color: config.hair.baseColor || g.color,
-          roughness: 0.56,
-          metalness: 0.08,
-          clearcoat: 0.12,
-          clearcoatRoughness: 0.45,
-          sheen: 0.24,
+          color: groupColor,
+          roughness: keepGroupColors ? 0.68 : 0.72,
+          metalness: 0.04,
+          clearcoat: keepGroupColors ? 0.04 : 0.08,
+          clearcoatRoughness: 0.55,
+          sheen: keepGroupColors ? 0.14 : 0.22,
           sheenColor: new THREE.Color(config.hair.secondaryHighlightColor || '#7dd3fc'),
-          sheenRoughness: 0.58,
+          sheenRoughness: 0.62,
           side: THREE.DoubleSide,
         });
         allStdMats.push(pm);
+        savedStdColors.set(pm, pm.color.clone());
         mat = pm;
       }
       const m = new THREE.Mesh(geo, mat);
@@ -341,7 +450,9 @@ export function assembleAnatomyCharacter(
       m.castShadow = true;
       m.receiveShadow = true;
       hmGroup.add(m);
+      hairMeshGroupMeshes.push(m);
     }
+    hairObjects.push(hmGroup);
     if (headBone) headBone.add(hmGroup);
     else group.add(hmGroup);
   }
@@ -353,14 +464,11 @@ export function assembleAnatomyCharacter(
     shibuHairClone.name = 'darkness_shibu_cc0_bob_hair';
     const hairScale = headHeightWorld * 1.12;
     shibuHairClone.scale.setScalar(hairScale);
-    // Align VRoid beta bob bounds (Z=[-0.719..0.329], centered back at -0.195) forward over Blender head forehead!
-    // Subtle backward pitch seats the back bob closer to the nape without dropping front bangs into the eyes.
     shibuHairClone.rotation.x = -0.055;
     shibuHairClone.position
       .copy(headCenterWorld)
       .sub(headRestWorldPos)
       .add(new THREE.Vector3(0, headHeightWorld * 0.004, headHeightWorld * 0.160));
-    // Tint subtly to a rich midnight blue-charcoal bob so layered strands read cleanly against dark backdrops
     shibuHairClone.traverse((child) => {
       if (child instanceof THREE.Mesh) {
         child.castShadow = true;
@@ -369,7 +477,6 @@ export function assembleAnatomyCharacter(
         if (orig && 'color' in orig) {
           const cloned = orig.clone();
           const tint = new THREE.Color(config.hair.baseColor || '#141c2c');
-          // Lift near-black tints slightly so alpha-masked strand depth remains readable
           tint.lerp(new THREE.Color('#273959'), 0.42);
           cloned.color.copy(tint);
           cloned.roughness = 0.42;
@@ -378,24 +485,382 @@ export function assembleAnatomyCharacter(
           cloned.side = THREE.DoubleSide;
           child.material = cloned;
           allStdMats.push(cloned);
+          savedStdColors.set(cloned, cloned.color.clone());
         }
       }
     });
+    hairObjects.push(shibuHairClone);
     if (headBone) headBone.add(shibuHairClone);
     else group.add(shibuHairClone);
   }
 
-  // 4. Attach topology-derived glossy crimson outfit, organic ridges, gloves & stilettos
-  const outfitRuntime = buildVesperOutfit(
-    pack,
+  // 4. Mount shared DynamicFaceEngine directly on the built Blender head!
+  const keyLightDir = new THREE.Vector3(...studioLighting.keyDir).normalize();
+  const activeHeadMode: 'generic' | 'planar' = (headMeshRef?.name.endsWith('planar') ? 'planar' : 'generic');
+  let activeLandmarkMap: HeadLandmarkMapData | null | undefined =
+    options?.landmarkMap !== undefined
+      ? options.landmarkMap
+      : (config.head?.landmarkMaps?.[activeHeadMode] as HeadLandmarkMapData | undefined);
+
+  // Cache baseline rest landmark coordinates for this head mode so zero-override default keeps R4 exact pixels
+  let restLandmarks: LandmarkPinRecord | null = null;
+  let activeEvaluatedLandmarks: LandmarkPinRecord | null = null;
+  if (blenderHeadPack && headGeoRef) {
+    const restBuilt = buildBlenderHeadGeometry(blenderHeadPack, {
+      ...createDefaultBlenderHeadParams(),
+      mode: activeHeadMode,
+      subdivLevel: activeHeadMode === 'planar' ? 1 : 1,
+      faceting: 0,
+    });
+    const restRes = resolveHeadLandmarks(restBuilt.geometry, activeHeadMode, null);
+    restLandmarks = restRes.pins;
+    restBuilt.geometry.dispose();
+    activeEvaluatedLandmarks = resolveHeadLandmarks(headGeoRef, activeHeadMode, activeLandmarkMap).pins;
+  }
+
+  // Keep un-bound base document separate so re-binding when a pin moves never accumulates drift!
+  let baseFaceDoc: FaceDocument | null = null;
+  if (options?.dynamicFaceDoc !== undefined) {
+    baseFaceDoc = options.dynamicFaceDoc ? structuredClone(options.dynamicFaceDoc) : null;
+  } else if (config.dynamicFace) {
+    if (config.dynamicFace.enabled) {
+      if (config.dynamicFace.document) {
+        baseFaceDoc = structuredClone(config.dynamicFace.document);
+      } else {
+        const entry = DYNAMIC_FACE_PRESETS.find((p) => p.id === config.dynamicFace!.presetId);
+        baseFaceDoc = entry ? structuredClone(entry.create()) : null;
+      }
+    }
+  }
+
+  const bindDoc = (doc: FaceDocument | null): FaceDocument | null => {
+    if (!doc) return null;
+    if (activeEvaluatedLandmarks && restLandmarks) {
+      return bindFaceDocumentToHeadLandmarks(doc, activeEvaluatedLandmarks, restLandmarks).document;
+    }
+    return structuredClone(doc);
+  };
+  let activeFaceDoc: FaceDocument | null = bindDoc(baseFaceDoc);
+  const initialExpression: FaceExpressionPreset =
+    options?.dynamicFaceExpression ?? config.dynamicFace?.defaultExpression ?? 'neutral';
+
+  let faceView: DynamicFaceView | null = null;
+  let faceState: FaceRuntimeState | null = null;
+  const faceControls: FaceControlInput = {
+    gazeX: 0,
+    gazeY: 0,
+    blinkLeft: 0,
+    blinkRight: 0,
+    viseme: 'rest',
+    speechStrength: 0.75,
+    scrubbing: false,
+  };
+  let isClayActive = Boolean(options?.clayMode);
+
+  if (headMeshRef && activeFaceDoc) {
+    faceState = createFaceRuntimeState(activeFaceDoc, initialExpression);
+    faceView = attachDynamicFace(headMeshRef, activeFaceDoc);
+    const frame0 = evaluateFaceFrame(activeFaceDoc, faceState, faceControls, 0);
+    faceView.sync(frame0, activeFaceDoc, keyLightDir);
+    faceView.group.visible = !isClayActive;
+  }
+
+  let facePaused = false;
+  let lastFaceUpdateMs = 0;
+
+  const faceController: AnatomyFaceController = {
+    group: faceView?.group ?? new THREE.Group(),
+    setExpression(state: Partial<FaceExpressionState>) {
+      if (state.blinkL !== undefined) faceControls.blinkLeft = state.blinkL;
+      if (state.blinkR !== undefined) faceControls.blinkRight = state.blinkR;
+      if (state.gazeX !== undefined) faceControls.gazeX = state.gazeX;
+      if (state.gazeY !== undefined) faceControls.gazeY = state.gazeY;
+      if (state.expression !== undefined && faceState) {
+        const w = Number.isFinite(state.expression) ? Math.max(0, Math.min(1, state.expression)) : 0;
+        faceState.targetSmirkWeight = w;
+        faceState.smirkWeight = w;
+      }
+      if (faceState && activeFaceDoc && faceView) {
+        const fr = evaluateFaceFrame(activeFaceDoc, faceState, faceControls, 0);
+        faceView.sync(fr, activeFaceDoc, keyLightDir);
+      }
+    },
+    setExpressionPreset(preset: FaceExpressionPreset, immediate = false) {
+      if (!faceState || !activeFaceDoc || !faceView) return;
+      applyFaceExpressionPreset(faceState, preset, immediate);
+      const fr = evaluateFaceFrame(activeFaceDoc, faceState, faceControls, 0);
+      faceView.sync(fr, activeFaceDoc, keyLightDir);
+    },
+    setExpressionWeight(weight: number) {
+      if (!faceState || !activeFaceDoc || !faceView) return;
+      const w = Number.isFinite(weight) ? Math.max(0, Math.min(1, weight)) : 0;
+      faceState.targetSmirkWeight = w;
+      faceState.smirkWeight = w;
+      const fr = evaluateFaceFrame(activeFaceDoc, faceState, faceControls, 0);
+      faceView.sync(fr, activeFaceDoc, keyLightDir);
+    },
+    resetExpression() {
+      faceControls.blinkLeft = 0;
+      faceControls.blinkRight = 0;
+      faceControls.gazeX = 0;
+      faceControls.gazeY = 0;
+      faceController.setExpressionPreset(initialExpression, true);
+    },
+    setPaused(paused: boolean) {
+      facePaused = paused;
+    },
+    setTime(timeSeconds: number) {
+      if (!faceState || !activeFaceDoc || !faceView) return;
+      faceState.time = Math.max(0, timeSeconds);
+      const fr = evaluateFaceFrame(activeFaceDoc, faceState, faceControls, 0);
+      faceView.sync(fr, activeFaceDoc, keyLightDir);
+    },
+    getExpression(): Readonly<FaceExpressionState> {
+      return {
+        blinkL: faceControls.blinkLeft,
+        blinkR: faceControls.blinkRight,
+        gazeX: faceControls.gazeX,
+        gazeY: faceControls.gazeY,
+        expression: faceState?.smirkWeight ?? 0,
+      };
+    },
+    getStats(): ProceduralFaceStats {
+      return {
+        meshCount: faceView?.stats().meshes ?? 0,
+        lastUpdateMs: lastFaceUpdateMs,
+        animated: !facePaused && Boolean(faceView),
+      };
+    },
+    setControls(patch: Partial<FaceControlInput>) {
+      Object.assign(faceControls, patch);
+      if (faceState && activeFaceDoc && faceView) {
+        const fr = evaluateFaceFrame(activeFaceDoc, faceState, faceControls, 0);
+        faceView.sync(fr, activeFaceDoc, keyLightDir);
+      }
+    },
+    setDocument(doc: FaceDocument, immediate = true) {
+      baseFaceDoc = structuredClone(doc);
+      activeFaceDoc = bindDoc(baseFaceDoc);
+      if (!headMeshRef || !activeFaceDoc) return;
+      if (!faceView) {
+        faceView = attachDynamicFace(headMeshRef, activeFaceDoc);
+        faceController.group = faceView.group;
+      } else {
+        faceView.setDocument(activeFaceDoc);
+      }
+      if (!faceState) {
+        faceState = createFaceRuntimeState(activeFaceDoc, initialExpression);
+      }
+      if (immediate) {
+        const fr = evaluateFaceFrame(activeFaceDoc, faceState, faceControls, 0);
+        faceView.sync(fr, activeFaceDoc, keyLightDir);
+      }
+      faceView.group.visible = !isClayActive;
+    },
+    setDiagnosticOverlay(enabled: boolean) {
+      faceView?.setDiagnosticOverlay?.(enabled);
+    },
+    update(dt: number) {
+      if (facePaused || !faceView || !activeFaceDoc || !faceState || isClayActive) return;
+      const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
+      const fr = evaluateFaceFrame(activeFaceDoc, faceState, faceControls, dt);
+      faceView.sync(fr, activeFaceDoc, keyLightDir);
+      if (typeof performance !== 'undefined') lastFaceUpdateMs = performance.now() - t0;
+    },
+    dispose() {
+      faceView?.dispose();
+      faceView = null;
+      faceState = null;
+    },
+    stats() {
+      return faceView?.stats() ?? null;
+    },
+  };
+
+  // 5. Attach character outfit: Violet Harlequin (R2) OR Vesper glossy crimson lacquer (R3/R4)
+  const useVioletOutfit = config.outfit.enabled && config.outfit.style === 'violet_harlequin';
+  const violetOutfitRuntime: VioletHarlequinOutfitRuntime | null = useVioletOutfit
+    ? buildVioletHarlequinOutfit(pack, anatomy, {
+        diamondDarkColor: config.outfit.baseColor,
+        diamondLightColor: config.outfit.ridgeColor,
+        accentVioletColor: config.outfit.rimGlintColor,
+        heelHeight: config.outfit.heelHeight,
+      })
+    : null;
+  if (violetOutfitRuntime) {
+    group.add(violetOutfitRuntime.group);
+  }
+
+  const outfitRuntime = useVioletOutfit
+    ? null
+    : buildVesperOutfit(
+        pack,
+        anatomy,
+        config.outfit,
+        noirMood,
+        config.detailLevel ?? 0.5,
+      );
+  if (outfitRuntime) {
+    for (const m of outfitRuntime.materials) {
+      applyStudioLightingToShaderMaterial(m, studioLighting, false);
+    }
+    allShaderMats.push(...outfitRuntime.materials);
+    group.add(outfitRuntime.group);
+    group.add(outfitRuntime.vfx.group);
+  }
+
+  // 6. Compile shared editable WardrobePanel layers directly onto the anatomy skeleton!
+  let wardrobeRuntime: CompiledAnatomyWardrobe = compileAnatomyWardrobeLayers(
+    options?.wardrobeLayers,
     anatomy,
-    config.outfit,
-    noirMood,
-    config.detailLevel ?? 0.5,
+    pack,
+    {
+      baseOutfitEnabled: config.outfit.enabled && config.outfit.style !== 'none',
+      baseOutfitStyle: config.outfit.style,
+    },
   );
-  allShaderMats.push(...outfitRuntime.materials);
-  group.add(outfitRuntime.group);
-  group.add(outfitRuntime.vfx.group);
+  group.add(wardrobeRuntime.group);
+
+  let landmarkOverlayGroup: THREE.Group | null = null;
+  let overlayEnabled = false;
+  let overlaySelectedPin: HeadLandmarkName | null | undefined = undefined;
+  const setLandmarkOverlay = (enabled: boolean, selectedName?: HeadLandmarkName | null) => {
+    overlayEnabled = enabled;
+    overlaySelectedPin = selectedName;
+    if (landmarkOverlayGroup) {
+      landmarkOverlayGroup.traverse((o) => {
+        if (o instanceof THREE.Mesh || o instanceof THREE.Line) {
+          o.geometry.dispose();
+          if (o.material instanceof THREE.Material) o.material.dispose();
+        }
+      });
+      landmarkOverlayGroup.removeFromParent();
+      landmarkOverlayGroup = null;
+    }
+    if (!enabled || !headMeshRef || !headGeoRef) return;
+    const resolved = resolveHeadLandmarks(headGeoRef, activeHeadMode, activeLandmarkMap);
+    activeEvaluatedLandmarks = resolved.pins;
+    landmarkOverlayGroup = buildLandmarkOverlayGroup(resolved.pins, selectedName);
+    headMeshRef.add(landmarkOverlayGroup);
+  };
+
+  const setLandmarkMap = (map?: HeadLandmarkMapData | null) => {
+    activeLandmarkMap = map;
+    if (!headGeoRef) return;
+    activeEvaluatedLandmarks = resolveHeadLandmarks(headGeoRef, activeHeadMode, activeLandmarkMap).pins;
+    if (baseFaceDoc) {
+      activeFaceDoc = bindDoc(baseFaceDoc);
+      if (faceView && activeFaceDoc) {
+        faceView.setDocument(activeFaceDoc);
+        const def = GRAPHIC_LOOKS[activeGraphicLook] ?? GRAPHIC_LOOKS.standard;
+        faceView.setLookOverrides?.({
+          eclipseFace: def.palette.eclipseFace,
+          monochrome: def.palette.monochrome,
+        });
+        if (faceState) {
+          const fr = evaluateFaceFrame(activeFaceDoc, faceState, faceControls, 0);
+          faceView.sync(fr, activeFaceDoc, keyLightDir);
+        }
+      }
+    }
+    if (overlayEnabled) {
+      setLandmarkOverlay(true, overlaySelectedPin);
+    }
+  };
+
+  let activeGraphicLook: GraphicLookId =
+    options?.graphicLook ?? config.graphicLook ?? 'standard';
+  let activeLookControls: Partial<GraphicLookControls> | null | undefined =
+    options?.lookControls ?? config.lookControls;
+
+  const applyGraphicLook = (lookId: GraphicLookId, controlsPatch?: Partial<GraphicLookControls> | null) => {
+    activeGraphicLook = lookId;
+    if (controlsPatch !== undefined) activeLookControls = controlsPatch;
+    const def = GRAPHIC_LOOKS[lookId] ?? GRAPHIC_LOOKS.standard;
+    const eff = resolveEffectiveLookControls(lookId, activeLookControls);
+    const isGraphic = lookId !== 'standard';
+    const p = def.palette;
+
+    // Apply head & body skin graphic uniforms (preserve authored charcoal skin on Violet Harlequin & dark skins!)
+    const skinLuma = new THREE.Color(config.skin.baseColor).getHSL({ h: 0, s: 0, l: 0 }).l;
+    const preserveOwnSkin =
+      Boolean(p.preserveCharSkin) &&
+      (config.outfit.style === 'violet_harlequin' || skinLuma < 0.50);
+    const litHex = preserveOwnSkin ? config.skin.baseColor : p.litSkin;
+    const shadowHex = preserveOwnSkin
+      ? (activeLookControls?.shadowTint ?? '#2f2f3d')
+      : (activeLookControls?.shadowTint ?? p.shadowSkin);
+
+    const setSkinLook = (mat: THREE.ShaderMaterial, isHead: boolean) => {
+      const u = mat.uniforms;
+      if (u.uGraphicMode) u.uGraphicMode.value = isGraphic ? 1.0 : 0.0;
+      if (u.uLitColor) (u.uLitColor.value as THREE.Color).set(litHex);
+      if (u.uShadowColor) (u.uShadowColor.value as THREE.Color).set(shadowHex);
+      if (u.uRimColor) (u.uRimColor.value as THREE.Color).set(p.rimColor);
+      if (u.uBandThreshold) u.uBandThreshold.value = eff.bandThreshold;
+      if (u.uEdgeSharpness) u.uEdgeSharpness.value = eff.edgeSharpness;
+      if (u.uRimAmount) u.uRimAmount.value = eff.rimAmount;
+      if (u.uEclipseMode) u.uEclipseMode.value = p.eclipseFace ? 1.0 : 0.0;
+      if (u.uMonochrome) u.uMonochrome.value = p.monochrome;
+      if (u.uKeyDir && isGraphic) (u.uKeyDir.value as THREE.Vector3).set(...p.keyDir).normalize();
+      if (isHead && u.uFacePlaneSimplify) u.uFacePlaneSimplify.value = eff.facePlaneSimplify;
+    };
+    if (!headShaderOverride) setSkinLook(headMat, true);
+    if (!bodyShaderOverride) setSkinLook(skinMat, false);
+
+    // Apply outfit graphic uniforms
+    if (outfitRuntime) {
+      for (const m of outfitRuntime.materials) {
+        const u = m.uniforms;
+        if (u.uGraphicMode) u.uGraphicMode.value = isGraphic ? 1.0 : 0.0;
+        if (u.uFabricHalftone) u.uFabricHalftone.value = p.fabricHalftone;
+        if (u.uEclipseMode) u.uEclipseMode.value = p.eclipseFace ? 1.0 : 0.0;
+        if (u.uMonochrome) u.uMonochrome.value = p.monochrome;
+        if (u.uBandThreshold) u.uBandThreshold.value = eff.bandThreshold;
+        if (u.uEdgeSharpness) u.uEdgeSharpness.value = eff.edgeSharpness;
+        if (u.uRimAmount) u.uRimAmount.value = eff.rimAmount;
+        if (u.uInkDensity) u.uInkDensity.value = eff.inkDensity;
+        if (u.uKeyDir && isGraphic) (u.uKeyDir.value as THREE.Vector3).set(...p.keyDir).normalize();
+        if (isGraphic && u.uBaseColor && u.uIsRidge?.value < 0.5) {
+          (u.uBaseColor.value as THREE.Color).set(p.outfitBase);
+        }
+        if (isGraphic && u.uRidgeColor) (u.uRidgeColor.value as THREE.Color).set(p.outfitRidge);
+        if (isGraphic && u.uRimGlintColor) (u.uRimGlintColor.value as THREE.Color).set(p.outfitGlint);
+        if (isGraphic && u.uRimLightColor) (u.uRimLightColor.value as THREE.Color).set(p.rimColor);
+      }
+    }
+
+    // Apply hair color/rim adjustment for R1 monochrome looks without destroying saved hair color!
+    if (hairMeshGroupMeshes.length > 0 && resolvedHairSource !== 'hairmesh_violet') {
+      for (const hm of hairMeshGroupMeshes) {
+        const mat = hm.material;
+        if (mat instanceof THREE.MeshPhysicalMaterial) {
+          const baseCol = isGraphic ? new THREE.Color(p.hairBase) : (savedStdColors.get(mat) ?? new THREE.Color(config.hair.baseColor));
+          mat.color.copy(baseCol);
+          mat.sheenColor.set(p.hairRim);
+          mat.clearcoat = Math.min(0.18, p.hairGlintSharp * 0.22);
+        }
+      }
+    }
+
+    // Drive DynamicFaceEngine Eclipse white almond openings / Monochrome ink values live!
+    if (faceView) {
+      faceView.setLookOverrides?.({
+        eclipseFace: p.eclipseFace,
+        monochrome: p.monochrome,
+      });
+      if (isGraphic) keyLightDir.set(...p.keyDir).normalize();
+      if (faceState && activeFaceDoc) {
+        const fr = evaluateFaceFrame(activeFaceDoc, faceState, faceControls, 0);
+        faceView.sync(fr, activeFaceDoc, keyLightDir);
+      }
+    }
+  };
+
+  // Apply initial graphic look immediately!
+  if (activeGraphicLook !== 'standard') {
+    applyGraphicLook(activeGraphicLook, activeLookControls);
+  }
 
   let currentPose: 'rest' | 'contrapposto' | 'vesper_cast' = config.pose;
   let elapsed = 0;
@@ -403,23 +868,64 @@ export function assembleAnatomyCharacter(
   const rightHandBone = anatomy.boneByName.get('hand_r');
 
   const setClayMode = (clay: boolean) => {
+    isClayActive = clay;
     const val = clay ? 1.0 : 0.0;
     for (const m of allShaderMats) {
       if (m.uniforms.uClayMode) m.uniforms.uClayMode.value = val;
-      if (clay && m.uniforms.uPreset) m.uniforms.uPreset.value = 5; // clay_sculpt
     }
     teethMat.color.set(clay ? '#9a9a9e' : '#e6ddd4');
     mouthInnerMat.color.set(clay ? '#66666a' : '#3b0e18');
+    for (const [mat, origCol] of savedStdColors.entries()) {
+      mat.color.copy(clay ? new THREE.Color('#6f7178') : origCol);
+    }
+    if (faceView) faceView.group.visible = !clay;
+    if (!clay && activeGraphicLook !== 'standard') {
+      applyGraphicLook(activeGraphicLook, activeLookControls);
+    }
+  };
+
+  const setHairVisible = (visible: boolean) => {
+    for (const obj of hairObjects) obj.visible = visible;
+  };
+
+  const setStudioLighting = (id: StudioLightingId) => {
+    const cfg = STUDIO_LIGHTING_PRESETS[id] ?? STUDIO_LIGHTING_PRESETS.sculpt_studio;
+    keyLightDir.set(...cfg.keyDir).normalize();
+    if (!bodyShaderOverride) applyStudioLightingToShaderMaterial(skinMat, cfg, false);
+    if (!headShaderOverride) applyStudioLightingToShaderMaterial(headMat, cfg, true);
+    if (outfitRuntime) {
+      for (const m of outfitRuntime.materials) {
+        applyStudioLightingToShaderMaterial(m, cfg, false);
+      }
+    }
+    if (activeGraphicLook !== 'standard') {
+      applyGraphicLook(activeGraphicLook, activeLookControls);
+    }
+    if (faceView && activeFaceDoc && faceState) {
+      const fr = evaluateFaceFrame(activeFaceDoc, faceState, faceControls, 0);
+      faceView.sync(fr, activeFaceDoc, keyLightDir);
+    }
+  };
+
+  const setWardrobeLayers = (layers: ReadonlyArray<WardrobeLayer> | undefined) => {
+    wardrobeRuntime.dispose();
+    wardrobeRuntime = compileAnatomyWardrobeLayers(layers, anatomy, pack, {
+      baseOutfitEnabled: config.outfit.enabled && config.outfit.style !== 'none',
+      baseOutfitStyle: config.outfit.style,
+    });
+    group.add(wardrobeRuntime.group);
   };
 
   if (options?.clayMode) setClayMode(true);
 
   // Apply initial pose immediately so single-frame captures match the pose on frame 0!
   syncAnatomyFromCanonicalRig(anatomy, rig, heelH, 'idle', currentPose, 0);
-  outfitRuntime.vfx.setVisible(
-    config.outfit.enabled && config.outfit.showBloodVfx && currentPose === 'vesper_cast',
-  );
-  outfitRuntime.vfx.update(0, rightHandBone);
+  if (outfitRuntime) {
+    outfitRuntime.vfx.setVisible(
+      config.outfit.enabled && config.outfit.showBloodVfx && currentPose === 'vesper_cast',
+    );
+    outfitRuntime.vfx.update(0, rightHandBone);
+  }
 
   // Head-velocity secondary hair motion state
   const prevHeadPos = new THREE.Vector3();
@@ -430,51 +936,73 @@ export function assembleAnatomyCharacter(
   return {
     group,
     anatomy,
+    headMesh: headMeshRef,
+    face: faceController,
     setClayMode,
+    setHairVisible,
+    setStudioLighting,
+    setGraphicLook: applyGraphicLook,
+    setWardrobeLayers,
+    setLandmarkOverlay,
+    setLandmarkMap,
+    getHeadSurfaceMap: () => (headGeoRef?.userData.headSurfaceMap as HeadSurfaceMap | undefined) ?? null,
+    getHeadGeometry: () => headGeoRef,
+    getEvaluatedLandmarks: () => activeEvaluatedLandmarks,
     setPose(pose) {
       currentPose = pose;
       syncAnatomyFromCanonicalRig(anatomy, rig, heelH, 'idle', currentPose, elapsed);
-      outfitRuntime.vfx.setVisible(
-        config.outfit.enabled && config.outfit.showBloodVfx && currentPose === 'vesper_cast',
-      );
-      outfitRuntime.vfx.update(elapsed, rightHandBone);
+      if (outfitRuntime) {
+        outfitRuntime.vfx.setVisible(
+          config.outfit.enabled && config.outfit.showBloodVfx && currentPose === 'vesper_cast',
+        );
+        outfitRuntime.vfx.update(elapsed, rightHandBone);
+      }
     },
     update(dt: number, activeRig: CanonicalRig, motionState: MotionState = 'idle') {
       if (Number.isFinite(dt) && dt > 0) elapsed += dt;
       syncAnatomyFromCanonicalRig(anatomy, activeRig, heelH, motionState, currentPose, elapsed);
-      const showVfx =
-        config.outfit.enabled &&
-        config.outfit.showBloodVfx &&
-        (currentPose === 'vesper_cast' || motionState === 'cast');
-      outfitRuntime.vfx.setVisible(showVfx);
-      if (showVfx) {
-        outfitRuntime.vfx.update(elapsed, rightHandBone);
+      faceController.update(dt);
+      if (outfitRuntime) {
+        const showVfx =
+          config.outfit.enabled &&
+          config.outfit.showBloodVfx &&
+          (currentPose === 'vesper_cast' || motionState === 'cast');
+        outfitRuntime.vfx.setVisible(showVfx);
+        if (showVfx) {
+          outfitRuntime.vfx.update(elapsed, rightHandBone);
+        }
       }
 
-      // Update hair sway from head motion
-      hairRuntime.material.uniforms.uSwayTime.value = elapsed;
-      if (headBone && dt > 1e-4) {
-        headBone.getWorldPosition(curHeadPos);
-        if (hasPrevHead) {
-          const vx = (curHeadPos.x - prevHeadPos.x) / dt;
-          const vz = (curHeadPos.z - prevHeadPos.z) / dt;
-          const speed = Math.min(1.5, Math.hypot(vx, vz) * 0.28) * config.hair.physicsStrength;
-          swaySmoothed = THREE.MathUtils.lerp(swaySmoothed, speed, Math.min(1, dt * 8));
-          hairRuntime.material.uniforms.uSwayAmount.value = swaySmoothed * 0.028;
-          hairRuntime.material.uniforms.uSwayDir.value.set(-vx * 0.08, -vz * 0.08);
+      // Update hair sway from head motion (only when legacy procedural groom is built)
+      if (hairRuntime) {
+        hairRuntime.material.uniforms.uSwayTime.value = elapsed;
+        if (headBone && dt > 1e-4) {
+          headBone.getWorldPosition(curHeadPos);
+          if (hasPrevHead) {
+            const vx = (curHeadPos.x - prevHeadPos.x) / dt;
+            const vz = (curHeadPos.z - prevHeadPos.z) / dt;
+            const speed = Math.min(1.5, Math.hypot(vx, vz) * 0.28) * config.hair.physicsStrength;
+            swaySmoothed = THREE.MathUtils.lerp(swaySmoothed, speed, Math.min(1, dt * 8));
+            hairRuntime.material.uniforms.uSwayAmount.value = swaySmoothed * 0.028;
+            hairRuntime.material.uniforms.uSwayDir.value.set(-vx * 0.08, -vz * 0.08);
+          }
+          prevHeadPos.copy(curHeadPos);
+          hasPrevHead = true;
         }
-        prevHeadPos.copy(curHeadPos);
-        hasPrevHead = true;
       }
     },
     dispose() {
       group.removeFromParent();
+      setLandmarkOverlay(false);
+      wardrobeRuntime.dispose();
+      violetOutfitRuntime?.dispose();
+      faceController.dispose();
       anatomy.bodyGeometry.dispose();
       for (const g of anatomy.submeshGeometries.values()) g.dispose();
       for (const g of dollShellGeos) g.dispose();
-      hairRuntime.dispose();
-      browsRuntime.dispose();
-      outfitRuntime.dispose();
+      hairRuntime?.dispose();
+      browsRuntime?.dispose();
+      outfitRuntime?.dispose();
       for (const m of allShaderMats) m.dispose();
       for (const m of allStdMats) m.dispose();
       anatomy.skeleton.dispose();

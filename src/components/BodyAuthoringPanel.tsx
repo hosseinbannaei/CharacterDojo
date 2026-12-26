@@ -22,6 +22,7 @@ import {
   createLowPolyMidnightDuchessProject,
 } from '../engine/procedural/lowPolyProjects';
 import { createVesperAnatomyProject } from '../engine/anatomy/vesperPreset';
+import { createVioletHarlequinProject } from '../engine/anatomy/violetHarlequinPreset';
 import { AnatomyCustomizerPanel } from './AnatomyCustomizerPanel';
 import type { ProportionsConfig } from '../engine/schema/characterSchema';
 import { MATERIAL_PRESETS } from '../engine/shaders/noirToonMaterial';
@@ -230,12 +231,24 @@ export function BodyAuthoringPanel() {
           onClick={() => {
             loadProject(createVesperAnatomyProject({ id: project.id }));
             setCameraPreset('front');
-            setStatusMessage('Loaded Vesper (CC0 MPFB2 hybrid anatomy, Catmull-Clark subdiv, GroomLab bob, crimson lacquer outfit & stiletto boots).');
+            setStatusMessage('Loaded Vesper (CC0 MPFB2 hybrid anatomy, R4 minimal face, graphic lighting & crimson lacquer outfit).');
             setIsError(false);
           }}
           className="rounded border border-amber-400/70 bg-amber-950/40 px-2.5 py-1 font-semibold text-amber-100 hover:bg-amber-900/50"
         >
           Vesper
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            loadProject(createVioletHarlequinProject({ id: project.id }));
+            setCameraPreset('front');
+            setStatusMessage('Loaded Violet Harlequin (R2 charcoal skin, violet star eyes, ivory forelock twin-tails & diamond costume).');
+            setIsError(false);
+          }}
+          className="rounded border border-purple-400/70 bg-purple-950/50 px-2.5 py-1 font-semibold text-purple-100 hover:bg-purple-900/60"
+        >
+          Violet Harlequin
         </button>
         <button
           type="button"

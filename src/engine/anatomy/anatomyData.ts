@@ -311,16 +311,20 @@ export async function loadAnatomyPack(url = '/anatomy/mpfb_anatomy.cdmp'): Promi
   if (cachedPack) return cachedPack;
   if (loadPromise) return loadPromise;
   loadPromise = (async () => {
-    const res = await fetch(url);
-    if (!res.ok) {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) {
+        throw new Error(`Failed to fetch anatomy pack from ${url}: ${res.status} ${res.statusText}`);
+      }
+      const raw = await res.arrayBuffer();
+      const inflated = await gunzipBuffer(raw);
+      const pack = parseAnatomyBinary(inflated);
+      cachedPack = pack;
+      return pack;
+    } catch (err) {
       loadPromise = null;
-      throw new Error(`Failed to fetch anatomy pack from ${url}: ${res.status} ${res.statusText}`);
+      throw err;
     }
-    const raw = await res.arrayBuffer();
-    const inflated = await gunzipBuffer(raw);
-    const pack = parseAnatomyBinary(inflated);
-    cachedPack = pack;
-    return pack;
   })();
   return loadPromise;
 }

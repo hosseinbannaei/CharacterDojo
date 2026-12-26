@@ -454,6 +454,7 @@ uniform float uHemiIntensity;
 
 uniform int uPreset;
 uniform int uPattern;
+uniform float uClayMode;
 uniform float uPatternScale;
 uniform float uPatternStrength;
 uniform float uOutlineStrength;
@@ -515,7 +516,8 @@ void main() {
   vec3 keyTint = mix(vec3(1.0), uKeyColor, 0.35);
   float keyBoost = clamp(0.68 + 0.26 * uKeyIntensity, 0.72, 1.18);
 
-  if (uPreset == 0) {
+  int effectivePreset = uClayMode > 0.5 ? 5 : uPreset;
+  if (effectivePreset == 0) {
     // noir_porcelain
     float shade = smoothstep(0.18, 0.82, ndl);
     vec3 shadowTint = mix(vec3(0.06, 0.06, 0.16), base * 0.32, 0.48);
@@ -524,7 +526,7 @@ void main() {
     color += ambient * base * 0.30;
     color += vec3(0.86, 0.94, 1.0) * spec * (1.0 - uRoughness * 0.70) * 0.38;
     color += rimTint * fresnel * rimAmt * 0.58;
-  } else if (uPreset == 1) {
+  } else if (effectivePreset == 1) {
     // ink_crosshatch (clean lit ivory + crisp diagonal ink hatching inside shadows!)
     float cel = smoothstep(0.36, 0.44, ndl);
     float hatch = patternCrosshatch(gl_FragCoord.xy / 8.5, 1.0);
@@ -533,7 +535,7 @@ void main() {
     color = mix(shadowCol, base * keyTint * 1.05, cel);
     color = mix(color, vec3(0.04, 0.04, 0.07), hatch * shadowMask * 0.68);
     color += rimTint * smoothstep(0.58, 0.84, fresnel) * rimAmt * 0.38;
-  } else if (uPreset == 2) {
+  } else if (effectivePreset == 2) {
     // anime_cel (luminous pale ivory + soft rose-cool shadow band like portrait.png!)
     float cel = smoothstep(0.42, 0.49, ndl);
     vec3 coolShadow = base * vec3(0.80, 0.72, 0.78);
@@ -541,7 +543,7 @@ void main() {
     color = mix(coolShadow, litBase, cel);
     color += rimTint * smoothstep(0.66, 0.86, fresnel) * rimAmt * 0.28;
     color += vec3(1.0, 0.99, 0.97) * smoothstep(0.58, 0.66, spec) * 0.18;
-  } else if (uPreset == 3) {
+  } else if (effectivePreset == 3) {
     // retro_ps1
     float q = floor(ndl * max(2.0, bands)) / max(2.0, bands);
     vec3 lit = base * (ambient * 0.55 + keyTint * keyBoost * (0.25 + 0.75 * q) + uFillColor * fillRaw * uFillIntensity * 0.22);
@@ -549,20 +551,20 @@ void main() {
     float levels = 14.0;
     float bayer = (bayer4x4(gl_FragCoord.xy) - 0.5) * (0.06 + uDitherStrength * 0.20);
     color = floor((lit + bayer) * levels + 0.5) / levels;
-  } else if (uPreset == 4) {
+  } else if (effectivePreset == 4) {
     // graphic_shadow
     float cut = step(0.46, ndlRaw + fillRaw * 0.18);
     color = mix(vec3(0.03, 0.03, 0.05), base * keyTint * 1.08, cut);
     color += rimTint * smoothstep(0.54, 0.72, fresnel) * rimAmt * 1.05;
   } else {
-    // clay_sculpt
+    // clay_sculpt (non-destructive uClayMode override preserves uPreset & pattern!)
     float lambert = ndlRaw * uKeyIntensity * 0.62 + fillRaw * uFillIntensity * 0.28;
-    color = mix(vec3(0.60, 0.61, 0.64), base, 0.22) * (ambient * 0.65 + lambert * keyTint);
+    color = mix(vec3(0.60, 0.61, 0.64), base, uClayMode > 0.5 ? 0.0 : 0.22) * (ambient * 0.65 + lambert * keyTint);
     color += vec3(0.95) * fresnel * 0.12;
   }
 
   // Soft horizontal anime angel-ring highlight for hair (no vertical laser seam!)
-  if (uIsHair > 0.5) {
+  if (uIsHair > 0.5 && uClayMode < 0.5) {
     float bandY = vUv.y;
     float ringA = exp(-pow((bandY - 0.34) / 0.10, 2.0));
     float ringB = exp(-pow((bandY - 0.56) / 0.07, 2.0)) * 0.45;
@@ -572,13 +574,13 @@ void main() {
   }
 
   // Optional Bayer 4x4 dithering across any preset
-  if (uDitherStrength > 0.001 && uPreset != 3) {
+  if (uDitherStrength > 0.001 && effectivePreset != 3 && uClayMode < 0.5) {
     float b = bayer4x4(gl_FragCoord.xy) - 0.5;
     color += b * uDitherStrength * 0.09;
   }
 
   // Ink Fresnel contour outline
-  if (uOutlineStrength > 0.001) {
+  if (uOutlineStrength > 0.001 && uClayMode < 0.5) {
     float edgeStart = mix(0.95, 0.62, clamp(uOutlineStrength, 0.0, 1.0));
     float contour = smoothstep(edgeStart, edgeStart + 0.16, 1.0 - ndv);
     color = mix(color, vec3(0.02, 0.02, 0.04), contour * clamp(uOutlineStrength * 1.25, 0.0, 1.0));
@@ -628,6 +630,7 @@ export function createPartShaderMaterial(options: CreatePartShaderOptions): THRE
     uHemiIntensity: { value: lighting.hemiIntensity },
     uPreset: { value: PRESET_TO_INT[override.preset] },
     uPattern: { value: PATTERN_TO_INT[override.pattern] },
+    uClayMode: { value: 0.0 },
     uPatternScale: { value: override.patternScale },
     uPatternStrength: { value: override.patternStrength },
     uOutlineStrength: { value: override.outlineStrength },

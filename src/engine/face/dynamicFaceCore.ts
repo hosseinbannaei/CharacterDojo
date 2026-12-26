@@ -1,4 +1,5 @@
 import {
+  createDefaultMouthState,
   EMOTIONS,
   resolvePartPose,
   type CageOffsets,
@@ -6,11 +7,14 @@ import {
   type FaceAperture,
   type FaceCrop,
   type FaceDocument,
+  type FaceExpressionPreset,
   type FaceLighting,
+  type FaceMouthState,
   type FacePose,
   type FaceRepeat,
   type FaceTransform,
   type FaceWaveform,
+  type MouthLayer,
   type PrimitiveKind,
   type PrimitiveParams,
   type Vec2,
@@ -471,6 +475,9 @@ export interface FaceControlInput {
 export interface FaceRuntimeState {
   weights: EmotionWeights;
   targetWeights: EmotionWeights;
+  /** Optional named expression override weight for asymmetric presets like 'smirk' (0..1). */
+  smirkWeight: number;
+  targetSmirkWeight: number;
   time: number;
   blinkTimer: number;
   blinkDuration: number;
@@ -495,6 +502,7 @@ export interface EvaluatedPartState {
   cageOffsets: CageOffsets;
   aperture: FaceAperture;
   waveform: FaceWaveform;
+  mouth?: FaceMouthState;
   layer: number;
   lighting: FaceLighting;
   /** Resolved blink closure applied to this part (0..1). */
@@ -520,15 +528,22 @@ const VISEME_MOD: Record<Viseme, { open: number; wide: number }> = {
   L: { open: 0.5, wide: 0.05 },
 };
 
-export function createFaceRuntimeState(doc: FaceDocument, initialEmotion: Emotion = 'neutral'): FaceRuntimeState {
+export function createFaceRuntimeState(
+  doc: FaceDocument,
+  initialEmotion: FaceExpressionPreset = 'neutral',
+): FaceRuntimeState {
   const activeShapes = new Map<string, PrimitiveKind>();
   for (const part of doc.parts) {
     activeShapes.set(part.id, part.poses.neutral.primitiveId ?? part.primitive);
   }
   const rng = mulberry32(doc.style.seed);
+  const isSmirk = initialEmotion === 'smirk';
+  const baseEmotion: Emotion = isSmirk ? 'neutral' : initialEmotion;
   return {
-    weights: createEmotionWeights(initialEmotion),
-    targetWeights: createEmotionWeights(initialEmotion),
+    weights: createEmotionWeights(baseEmotion),
+    targetWeights: createEmotionWeights(baseEmotion),
+    smirkWeight: isSmirk ? 1 : 0,
+    targetSmirkWeight: isSmirk ? 1 : 0,
     time: 0,
     blinkTimer: -1,
     blinkDuration: 0.15,
@@ -538,6 +553,29 @@ export function createFaceRuntimeState(doc: FaceDocument, initialEmotion: Emotio
     activeShapes,
     lastFrame: null,
   };
+}
+
+/** Apply a canonical 7-emotion or named asymmetric preset ('smirk') to runtime state. */
+export function applyFaceExpressionPreset(
+  state: FaceRuntimeState,
+  preset: FaceExpressionPreset,
+  immediate = false,
+): void {
+  if (preset === 'smirk') {
+    state.targetWeights = createEmotionWeights('neutral');
+    state.targetSmirkWeight = 1;
+    if (immediate) {
+      state.weights = createEmotionWeights('neutral');
+      state.smirkWeight = 1;
+    }
+  } else {
+    state.targetWeights = createEmotionWeights(preset);
+    state.targetSmirkWeight = 0;
+    if (immediate) {
+      state.weights = createEmotionWeights(preset);
+      state.smirkWeight = 0;
+    }
+  }
 }
 
 function clamp01(v: number): number {
@@ -575,9 +613,16 @@ export function evaluateFaceFrame(
     state.steppedAccum = 0;
   }
 
-  // Time-domain damping on 7D emotion weights
+  // Time-domain damping on 7D emotion weights + optional smirk preset weight
   const tau = input.scrubbing ? 0 : doc.style.dampingTau;
   dampEmotionWeights(state.weights, state.targetWeights, safeDt, tau);
+  if (tau <= 1e-5 || safeDt <= 0) {
+    state.smirkWeight = state.targetSmirkWeight;
+  } else {
+    const a = 1 - Math.exp(-Math.max(0, safeDt) / tau);
+    state.smirkWeight += (state.targetSmirkWeight - state.smirkWeight) * a;
+  }
+  const smirk = clamp01(state.smirkWeight);
 
   // Automatic procedural blink state machine
   if (doc.style.autoBlink && !input.scrubbing) {
@@ -643,6 +688,14 @@ export function evaluateFaceFrame(
     let wGlitch = 0;
     let wDash = 0;
     let wArch = 0;
+    let hasMouth = false;
+    let mOpen = 0;
+    let mLiftL = 0;
+    let mLiftR = 0;
+    let mWidth = 0;
+    let mFull = 0;
+    let mCupid = 0;
+    let mArch = 0;
     let l0 = 0;
     let l1 = 0;
     let l2 = 0;
@@ -712,6 +765,17 @@ export function evaluateFaceFrame(
       wDash += p.waveform.dash * wi;
       wArch += p.waveform.arch * wi;
 
+      if (p.mouth) {
+        hasMouth = true;
+        mOpen += p.mouth.openness * wi;
+        mLiftL += p.mouth.cornerLiftL * wi;
+        mLiftR += p.mouth.cornerLiftR * wi;
+        mWidth += p.mouth.width * wi;
+        mFull += p.mouth.fullness * wi;
+        mCupid += p.mouth.cupidBow * wi;
+        mArch += p.mouth.curveArch * wi;
+      }
+
       const lw = p.lighting.weights;
       l0 += lw[0] * wi;
       l1 += lw[1] * wi;
@@ -770,13 +834,49 @@ export function evaluateFaceFrame(
 
     // Layer 4: Speech / visemes (mouths & talking visor waves)
     const sp = part.bindings.speech * speechAmt;
-    if (sp > 1e-4) {
+    let resolvedMouth: FaceMouthState | undefined;
+    if (hasMouth) {
+      resolvedMouth = {
+        openness: clamp01(mOpen),
+        cornerLiftL: mLiftL,
+        cornerLiftR: mLiftR,
+        width: Math.max(0.4, mWidth || 1.0),
+        fullness: Math.max(0.3, mFull || 1.0),
+        cupidBow: Math.max(0, mCupid),
+        curveArch: mArch,
+      };
+      // Apply subtle asymmetric smirk override (one lifted corner, quiet smile arch)
+      if (smirk > 1e-4 && part.role === 'mouth') {
+        resolvedMouth.cornerLiftL += 0.04 * smirk;
+        resolvedMouth.cornerLiftR += 0.68 * smirk;
+        resolvedMouth.curveArch += 0.16 * smirk;
+        resolvedMouth.width *= 1 + 0.06 * smirk;
+      }
+      if (sp > 1e-4) {
+        const openAdd = visMod.open > 0 ? visMod.open * 0.65 * sp : visMod.open * 0.5 * sp;
+        resolvedMouth.openness = clamp01(resolvedMouth.openness + openAdd);
+        resolvedMouth.width = Math.max(0.45, Math.min(1.8, resolvedMouth.width * (1 + visMod.wide * 0.22 * sp)));
+      }
+    } else if (sp > 1e-4) {
       const scaleYAdd = Math.max(-0.55, visMod.open * 0.72 * sp);
       const scaleXAdd = visMod.wide * 0.25 * sp;
       sy = Math.max(0.18, sy * (1 + scaleYAdd));
       sx = Math.max(0.35, sx * (1 + scaleXAdd));
       if (part.primitive === 'waveLine') {
         wAmp = Math.max(wAmp, Math.abs(visMod.open) * 0.16 * sp);
+      }
+    }
+
+    // Subtle composed smirk tweaks: slight lower-lid rise & minimal brow poise
+    if (smirk > 1e-4) {
+      if (part.role === 'eye_sclera') {
+        apOpen = clamp01(apOpen - (part.id.endsWith('_r') ? 0.11 : 0.06) * smirk);
+        py += 0.004 * smirk;
+      } else if (part.role === 'brow') {
+        py += (part.id.endsWith('_r') ? 0.020 : -0.006) * smirk;
+        // minimal brow poise
+      } else if (part.role === 'mouth') {
+        py += 0.008 * smirk;
       }
     }
 
@@ -839,6 +939,7 @@ export function evaluateFaceFrame(
         segments: poses[0].waveform.segments,
         roundCaps: poses[0].waveform.roundCaps,
       },
+      mouth: resolvedMouth,
       layer: bestLayer,
       lighting: {
         weights: [l0 * invL, l1 * invL, l2 * invL, l3 * invL],
@@ -885,6 +986,7 @@ function finalizeRadialGrid(
   contourFn: (angle: number) => Vec2,
   segments: number,
   rings: number,
+  centerY = 0,
 ): FaceGeometry2D {
   const seg = Math.max(8, segments);
   const rCount = Math.max(1, rings);
@@ -898,13 +1000,13 @@ function finalizeRadialGrid(
   let maxY = -Infinity;
 
   positions[0] = 0;
-  positions[1] = 0;
+  positions[1] = centerY;
   minX = 0;
   maxX = 0;
-  minY = 0;
-  maxY = 0;
+  minY = centerY;
+  maxY = centerY;
 
-  // Precompute contour ring
+  // Precompute contour ring relative to (0, centerY)
   const ringPts: Vec2[] = [];
   for (let s = 0; s < seg; s++) {
     ringPts.push(contourFn((s / seg) * Math.PI * 2));
@@ -915,7 +1017,7 @@ function finalizeRadialGrid(
     for (let s = 0; s < seg; s++) {
       const idx = 1 + (ri - 1) * seg + s;
       const x = ringPts[s][0] * t;
-      const y = ringPts[s][1] * t;
+      const y = centerY + (ringPts[s][1] - centerY) * t;
       positions[idx * 2] = x;
       positions[idx * 2 + 1] = y;
       if (x < minX) minX = x;
@@ -1115,11 +1217,252 @@ export function buildWaveLineGeometry2D(
   return buildRibbonStrip(pts, halfWidths);
 }
 
+/**
+ * Shared canonical almond eye upper & lower lid curve evaluator (u in [0, 1] from inner -X to outer +X).
+ * Guarantees sclera, aperture mask, upper lashline, and lower lid accent share the exact same contour!
+ */
+export function evaluateAlmondLidCurves(
+  u: number,
+  params: Pick<PrimitiveParams, 'rx' | 'ry' | 'upperArch' | 'lowerArch' | 'upperPeak' | 'innerDrop' | 'outerLift'>,
+  openness = 1.0,
+): { x: number; upperY: number; lowerY: number; closedY: number } {
+  const clampedU = clamp01(u);
+  const ca = clampedU * 2 - 1;
+  const env = Math.pow(Math.max(0, 1 - ca * ca), 0.72);
+  const cornerBlend = params.innerDrop * (1 - clampedU) + params.outerLift * clampedU;
+  const peakShift = Math.exp(-Math.pow((clampedU - params.upperPeak) / 0.32, 2)) * 0.32;
+  const openY = cornerBlend * params.ry + params.upperArch * (0.85 + peakShift) * env * params.ry;
+  const lowerOpenY = cornerBlend * params.ry - params.lowerArch * env * params.ry;
+  // Closed lashline gently bows slightly downward like a relaxed closed eyelid
+  const closedY = cornerBlend * params.ry - params.lowerArch * 0.42 * env * params.ry;
+  const op = clamp01(openness);
+  return {
+    x: ca * params.rx,
+    upperY: closedY + (openY - closedY) * op,
+    lowerY: closedY + (lowerOpenY - closedY) * op,
+    closedY,
+  };
+}
+
+/** Build a tapered upper eyeliner (with subtle sleek wing) or delicate lower lid sliver tracking the exact almond contour. */
+export function buildAlmondLashGeometry2D(
+  params: Pick<PrimitiveParams, 'rx' | 'ry' | 'upperArch' | 'lowerArch' | 'upperPeak' | 'innerDrop' | 'outerLift' | 'thickness' | 'segments'>,
+  edge: 'upper' | 'lower',
+  openness = 1.0,
+): FaceGeometry2D {
+  const seg = Math.max(16, params.segments);
+  const pts: Vec2[] = [];
+  const halfWidths: number[] = [];
+  const baseT = Math.max(0.012, params.thickness * 0.5);
+
+  if (edge === 'upper') {
+    for (let i = 0; i <= seg; i++) {
+      const t = i / seg;
+      const sample = evaluateAlmondLidCurves(t, params, openness);
+      pts.push([sample.x, sample.upperY + baseT * 0.36]);
+      // R4 hierarchy: ultra-fine tear duct -> emphatic outer-third mass -> sharp crisp wing
+      const innerFade = Math.pow(Math.min(1, t * 2.8), 1.35);
+      const outerMass = 0.42 + 1.05 * Math.exp(-Math.pow((t - 0.78) / 0.28, 2));
+      const wingTaper = 1 - 0.48 * Math.pow(Math.max(0, (t - 0.84) / 0.16), 1.5);
+      halfWidths.push(Math.max(0.0025, baseT * innerFade * outerMass * wingTaper));
+    }
+    // Sharp graphic outward wing flick continuing from the outer third
+    const outerPt = evaluateAlmondLidCurves(1, params, openness);
+    const prevPt = evaluateAlmondLidCurves(0.90, params, openness);
+    const wLen = params.rx * 0.28;
+    const dx = outerPt.x - prevPt.x;
+    const dy = (outerPt.upperY - prevPt.upperY) * 0.35 + (openness < 0.2 ? -0.003 : 0.010);
+    const dLen = Math.hypot(dx, dy) || 1;
+    const ux = dx / dLen;
+    const uy = Math.max(-0.20, Math.min(0.48, dy / dLen + (openness > 0.25 ? 0.32 : 0.04)));
+    pts.push([outerPt.x + ux * wLen * 0.52, outerPt.upperY + baseT * 0.38 + uy * wLen * 0.52]);
+    halfWidths.push(baseT * 0.58);
+    pts.push([outerPt.x + ux * wLen, outerPt.upperY + baseT * 0.44 + uy * wLen]);
+    halfWidths.push(0.002);
+  } else {
+    // R4 hierarchy: break lower contour — delicate outer-third accent only, inner edge vanishes!
+    for (let i = 0; i <= seg; i++) {
+      const t = 0.54 + (i / seg) * 0.44;
+      const sample = evaluateAlmondLidCurves(t, params, openness);
+      pts.push([sample.x, sample.lowerY - baseT * 0.16]);
+      const env = Math.sin((i / seg) * Math.PI);
+      halfWidths.push(Math.max(0.0015, baseT * 0.30 * env));
+    }
+  }
+  return buildRibbonStrip(pts, halfWidths);
+}
+
+export interface SharedMouthContours {
+  seam: Vec2[];
+  upperInner: Vec2[];
+  lowerInner: Vec2[];
+  upperOuter: Vec2[];
+  lowerOuter: Vec2[];
+  openness: number;
+}
+
+/**
+ * Compute synchronized upper lip, lower lip, mouth interior, and parting seam
+ * from ONE shared corner-to-corner parting curve.
+ * When openness === 0, upperInner and lowerInner are identically coincident with seam!
+ */
+export function evaluateMouthContours(
+  rx: number,
+  ry: number,
+  mouth: FaceMouthState,
+  segments = 28,
+): SharedMouthContours {
+  const seg = Math.max(12, Math.min(64, Math.floor(segments)));
+  const halfW = rx * Math.max(0.4, mouth.width);
+  const full = Math.max(0.3, mouth.fullness);
+  const open = clamp01(mouth.openness);
+  const bow = Math.max(0, mouth.cupidBow);
+
+  const seam: Vec2[] = [];
+  const upperInner: Vec2[] = [];
+  const lowerInner: Vec2[] = [];
+  const upperOuter: Vec2[] = [];
+  const lowerOuter: Vec2[] = [];
+
+  for (let i = 0; i <= seg; i++) {
+    const t = i / seg;
+    const u = t * 2 - 1; // -1 = viewer left, +1 = viewer right
+    const absU = Math.abs(u);
+    const x = u * halfW;
+
+    // Asymmetric corner lift blends smoothly across center (0 at center, full at outer corners)
+    const cornerW = Math.pow(absU, 1.85);
+    const cornerLift = (u < 0 ? mouth.cornerLiftL : mouth.cornerLiftR) * cornerW * ry * 0.58;
+    // Gentle mid-seam smile/frown curve
+    const archY = mouth.curveArch * (u * u - 0.35) * ry * 0.34;
+    // Subtle natural Cupid's dip at midline on the parting curve
+    const midDip = -Math.exp(-Math.pow(u / 0.22, 2)) * 0.08 * bow * ry;
+    const seamY = cornerLift + archY + midDip;
+
+    // Smooth opening profile (zero at corners, maximum near center)
+    const env = Math.pow(Math.max(0, 1 - u * u), 0.72);
+    const gap = open * ry * 0.92 * env;
+    const uInY = seamY + gap * 0.42;
+    const lInY = seamY - gap * 0.58;
+
+    // Upper lip outer contour: refined M-shaped Cupid's bow, tapering cleanly to corners
+    const cupidDip = Math.exp(-Math.pow(u / 0.16, 2)) * bow * 0.26;
+    const cupidLobe = Math.exp(-Math.pow((absU - 0.24) / 0.22, 2)) * bow * 0.24;
+    const upperThick = env * ry * full * (0.52 + cupidLobe - cupidDip);
+    // Lower lip outer contour: slightly fuller plush center, tapering cleanly to corners
+    const lowerThick = env * ry * full * (0.68 + 0.10 * Math.exp(-Math.pow(u / 0.42, 2)));
+
+    seam.push([x, seamY]);
+    upperInner.push([x, uInY]);
+    lowerInner.push([x, lInY]);
+    upperOuter.push([x, uInY + Math.max(0, upperThick)]);
+    lowerOuter.push([x, lInY - Math.max(0, lowerThick)]);
+  }
+
+  return { seam, upperInner, lowerInner, upperOuter, lowerOuter, openness: open };
+}
+
+function buildBandGeometry2D(topPts: Vec2[], bottomPts: Vec2[]): FaceGeometry2D {
+  const n = Math.max(2, Math.min(topPts.length, bottomPts.length));
+  const vertCount = n * 2;
+  const positions = new Float32Array(vertCount * 2);
+  const localUV = new Float32Array(vertCount * 2);
+  const cageUV = new Float32Array(vertCount * 2);
+  const indices: number[] = [];
+
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+
+  for (let i = 0; i < n; i++) {
+    const tp = topPts[i];
+    const bp = bottomPts[i];
+    positions[i * 4] = tp[0];
+    positions[i * 4 + 1] = tp[1];
+    positions[i * 4 + 2] = bp[0];
+    positions[i * 4 + 3] = bp[1];
+    const u = i / (n - 1);
+    localUV[i * 4] = u;
+    localUV[i * 4 + 1] = 1;
+    localUV[i * 4 + 2] = u;
+    localUV[i * 4 + 3] = 0;
+    minX = Math.min(minX, tp[0], bp[0]);
+    maxX = Math.max(maxX, tp[0], bp[0]);
+    minY = Math.min(minY, tp[1], bp[1]);
+    maxY = Math.max(maxY, tp[1], bp[1]);
+  }
+  for (let i = 0; i < n - 1; i++) {
+    const a = i * 2;
+    const b = a + 1;
+    const c = a + 2;
+    const d = a + 3;
+    indices.push(a, b, d, a, d, c);
+  }
+  const spanX = Math.max(1e-5, maxX - minX);
+  const spanY = Math.max(1e-5, maxY - minY);
+  for (let i = 0; i < vertCount; i++) {
+    cageUV[i * 2] = (positions[i * 2] - minX) / spanX;
+    cageUV[i * 2 + 1] = (positions[i * 2 + 1] - minY) / spanY;
+  }
+  return {
+    positions,
+    localUV,
+    cageUV,
+    indices: new Uint16Array(indices),
+    bounds: { minX, maxX, minY, maxY },
+  };
+}
+
+/** Build any synchronized layer of a shared-seam mouth from ONE FaceMouthState. */
+export function buildSharedMouthLayer2D(
+  rx: number,
+  ry: number,
+  mouth: FaceMouthState,
+  layer: MouthLayer,
+  segments = 28,
+): FaceGeometry2D {
+  const c = evaluateMouthContours(rx, ry, mouth, segments);
+  switch (layer) {
+    case 'upperLip':
+      return buildBandGeometry2D(c.upperOuter, c.upperInner);
+    case 'lowerLip':
+      return buildBandGeometry2D(c.lowerInner, c.lowerOuter);
+    case 'interior':
+      return buildBandGeometry2D(c.upperInner, c.lowerInner);
+    case 'seam': {
+      // Razor-thin seam tucked strictly inside [0.04..0.96] of the shared parting curve
+      const start = 1;
+      const end = c.seam.length - 1;
+      const subPts = c.seam.slice(start, end);
+      const subW = subPts.map((_, idx) => {
+        const t = idx / Math.max(1, subPts.length - 1);
+        const taper = Math.sin(t * Math.PI);
+        return Math.max(0.0018, ry * 0.055 * Math.pow(taper, 0.55));
+      });
+      return buildRibbonStrip(subPts, subW);
+    }
+    case 'highlight': {
+      // Restrained soft gloss ellipse seated cleanly inside the lower lip body (never stretches into open mouth!)
+      const midIdx = Math.floor(c.lowerInner.length / 2);
+      const lipThick = Math.abs(c.lowerInner[midIdx][1] - c.lowerOuter[midIdx][1]);
+      const cy = (c.lowerInner[midIdx][1] + c.lowerOuter[midIdx][1]) * 0.5;
+      const halfH = Math.max(0.003, Math.min(lipThick * 0.22, ry * 0.14));
+      const halfW = rx * mouth.width * 0.30;
+      return finalizeRadialGrid((a) => [Math.cos(a) * halfW, cy + Math.sin(a) * halfH], 16, 2, cy);
+    }
+    case 'full':
+    default:
+      return buildBandGeometry2D(c.upperOuter, c.lowerOuter);
+  }
+}
+
 /** Generate clean deformation-ready 2D geometry for any primitive kind. */
 export function buildPrimitiveGeometry2D(
   kind: PrimitiveKind,
   params: PrimitiveParams,
   waveform?: FaceWaveform,
+  mouth?: FaceMouthState,
 ): FaceGeometry2D {
   const { rx, ry, segments, rings } = params;
 
@@ -1193,27 +1536,21 @@ export function buildPrimitiveGeometry2D(
     }
 
     case 'almond': {
-      // Stylized anime / comic-noir eye contour with asymmetric peak, inner drop & outer wing lift
-      const { upperArch, lowerArch, upperPeak, innerDrop, outerLift } = params;
+      // Stylized anime / comic-noir eye contour derived from evaluateAlmondLidCurves
+      const { segments, rings } = params;
       return finalizeRadialGrid((a) => {
         const ca = Math.cos(a);
         const sa = Math.sin(a);
         const u = (ca + 1) * 0.5; // 0 = inner, 1 = outer
-        const skew = ca * rx;
-        const cornerBlend = innerDrop * (1 - u) + outerLift * u;
-        const envelope = Math.pow(Math.max(0, 1 - ca * ca), 0.72);
-        let y: number;
-        if (sa >= 0) {
-          const peakShift = Math.exp(-Math.pow((u - upperPeak) / 0.32, 2)) * 0.32;
-          y = cornerBlend * ry + (upperArch * (0.85 + peakShift) * envelope) * ry;
-        } else {
-          y = cornerBlend * ry - (lowerArch * envelope) * ry;
-        }
-        return [skew, y];
+        const sample = evaluateAlmondLidCurves(u, params, 1.0);
+        return [sample.x, sa >= 0 ? sample.upperY : sample.lowerY];
       }, Math.max(28, segments), Math.max(2, rings));
     }
 
     case 'browArc': {
+      if (params.lidEdge === 'upper' || params.lidEdge === 'lower') {
+        return buildAlmondLashGeometry2D(params, params.lidEdge, 1.0);
+      }
       const seg = Math.max(12, segments);
       const pts: Vec2[] = [];
       const halfWidths: number[] = [];
@@ -1233,6 +1570,15 @@ export function buildPrimitiveGeometry2D(
     }
 
     case 'lipShape': {
+      if (params.mouthLayer) {
+        return buildSharedMouthLayer2D(
+          rx,
+          ry,
+          mouth ?? createDefaultMouthState({ cupidBow: params.cupidBow }),
+          params.mouthLayer,
+          segments,
+        );
+      }
       const seg = Math.max(20, segments);
       const { upperArch, lowerArch, cupidBow } = params;
       return finalizeRadialGrid((a) => {
@@ -1254,15 +1600,13 @@ export function buildPrimitiveGeometry2D(
     }
 
     case 'noseShadow': {
-      // Minimalist comic-noir wedge shadow under the nose tip
+      // Minimalist R4 directional wedge shadow on the side of the nose tip (zero horizontal bar!)
       const poly: Vec2[] = [
-        [0, ry * 0.9],
-        [rx * 0.55, ry * 0.05],
-        [rx * 0.92, -ry * 0.42],
-        [rx * 0.22, -ry * 0.85],
-        [-rx * 0.22, -ry * 0.85],
-        [-rx * 0.92, -ry * 0.42],
-        [-rx * 0.55, ry * 0.05],
+        [rx * 0.10, ry * 0.92],
+        [rx * 0.62, ry * 0.18],
+        [rx * 0.42, -ry * 0.62],
+        [-rx * 0.08, -ry * 0.88],
+        [rx * 0.08, -ry * 0.22],
       ];
       return buildPolygonGeometry2D(poly, rings);
     }

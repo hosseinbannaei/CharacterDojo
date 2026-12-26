@@ -93,15 +93,12 @@ export function assembleProceduralCharacter(
         overrideSubdiv: project.proceduralBody.detail === 'isometric' ? 0 : project.anatomy.subdivisionLevel,
         clayMode: bundle.primary.uniforms?.uClayMode?.value > 0.5,
         silhouetteMode,
+        wardrobeLayers: project.proceduralBody.wardrobe,
       });
       rig.rootGroup.add(anatomyHandle.group);
       return {
-        face: {
-          group: new THREE.Group(),
-          setExpression: () => {},
-          update: () => {},
-          dispose: () => {},
-        },
+        face: anatomyHandle.face,
+        anatomyHandle,
         syncLighting() {
           const isClay = Boolean(bundle.primary.uniforms?.uClayMode && bundle.primary.uniforms.uClayMode.value > 0.5);
           anatomyHandle.setClayMode(isClay);

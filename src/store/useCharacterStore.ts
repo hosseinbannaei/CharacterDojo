@@ -27,6 +27,8 @@ import {
   type WardrobeHistoryState,
 } from '../engine/procedural/wardrobeAuthoring';
 import type { WardrobeLayer } from '../engine/schema/characterSchema';
+import type { AnatomyConfig } from '../engine/anatomy/anatomySchema';
+import type { FaceExpressionPreset } from '../engine/face/dynamicFaceSchema';
 
 export interface PartTransform {
   position: [number, number, number];
@@ -77,7 +79,7 @@ export function getCoveredSlotOwners(
 export type AppMode = 'forge' | 'assets';
 export type AssetPoseMode = 'a_pose' | 'idle';
 export type WizardStep = 1 | 2 | 3 | 4 | 5;
-export type CameraPreset = 'isometric' | 'third_person' | 'front' | 'profile' | 'three_quarter' | 'hair';
+export type CameraPreset = 'isometric' | 'third_person' | 'front' | 'profile' | 'three_quarter' | 'hair' | 'face';
 
 export interface ArchetypePreset {
   id: string;
@@ -199,11 +201,20 @@ interface CharacterStore {
   manifestDirty: boolean;
   activeStep: WizardStep;
   cameraPreset: CameraPreset;
+  previousCameraPreset: CameraPreset | null;
   lightingMode: ViewportLightingMode;
   showSkeleton: boolean;
   wireframeMode: boolean;
   duchessPreview: boolean;
   expressionWeight: number;
+  anatomyHairVisible: boolean;
+  anatomyPreviewExpression: FaceExpressionPreset | null;
+  anatomyGazePreview: { x: number; y: number };
+  anatomyBlinkPreview: { left: number; right: number };
+  anatomyDiagOverlay: boolean;
+  anatomyUndoStack: AnatomyConfig[];
+  anatomyRedoStack: AnatomyConfig[];
+  commandPaletteOpen: boolean;
   hairSelectedGuideId: string | null;
   hairDragPlane: 'front' | 'side' | 'depth';
   hairHistory: HairHistoryState;
@@ -225,11 +236,23 @@ interface CharacterStore {
   selectDollArm: (side: 'L' | 'R' | null) => void;
   setStep: (step: WizardStep) => void;
   setCameraPreset: (preset: CameraPreset) => void;
+  toggleFaceCloseupCamera: () => void;
+  restorePreviousCamera: () => void;
   setLightingMode: (mode: ViewportLightingMode) => void;
   setShowSkeleton: (v: boolean) => void;
   setWireframeMode: (v: boolean) => void;
   setDuchessPreview: (v: boolean) => void;
   setExpressionWeight: (weight: number) => void;
+  setAnatomyHairVisible: (v: boolean) => void;
+  setAnatomyPreviewExpression: (expr: FaceExpressionPreset | null) => void;
+  setAnatomyGazePreview: (gaze: { x: number; y: number }) => void;
+  setAnatomyBlinkPreview: (blink: { left: number; right: number }) => void;
+  setAnatomyDiagOverlay: (v: boolean) => void;
+  resetAnatomyPreviewState: () => void;
+  commitAnatomy: (next: AnatomyConfig, recordUndo?: boolean) => void;
+  undoAnatomy: () => boolean;
+  redoAnatomy: () => boolean;
+  setCommandPaletteOpen: (open: boolean) => void;
   setHairSelectedGuideId: (id: string | null) => void;
   setHairDragPlane: (plane: 'front' | 'side' | 'depth') => void;
   commitHairRecipe: (next: HairRecipe) => void;
@@ -287,11 +310,20 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
   manifestDirty: false,
   activeStep: 1,
   cameraPreset: 'isometric',
+  previousCameraPreset: null,
   lightingMode: 'dusk_arena',
   showSkeleton: false,
   wireframeMode: false,
   duchessPreview: false,
   expressionWeight: 0,
+  anatomyHairVisible: true,
+  anatomyPreviewExpression: null,
+  anatomyGazePreview: { x: 0, y: 0 },
+  anatomyBlinkPreview: { left: 0, right: 0 },
+  anatomyDiagOverlay: false,
+  anatomyUndoStack: [],
+  anatomyRedoStack: [],
+  commandPaletteOpen: false,
   hairSelectedGuideId: null,
   hairDragPlane: 'front',
   hairHistory: createHairHistory(30),
@@ -337,13 +369,85 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
   setCameraPreset: (cameraPreset) =>
     set((s) => ({
       cameraPreset,
+      previousCameraPreset: cameraPreset === 'face' && s.cameraPreset !== 'face' ? s.cameraPreset : s.previousCameraPreset,
       wardrobeRingEditMode: cameraPreset === 'hair' ? false : s.wardrobeRingEditMode,
+    })),
+  toggleFaceCloseupCamera: () =>
+    set((s) => {
+      if (s.cameraPreset === 'face') {
+        return {
+          cameraPreset: s.previousCameraPreset ?? 'front',
+          previousCameraPreset: null,
+        };
+      }
+      return {
+        previousCameraPreset: s.cameraPreset,
+        cameraPreset: 'face',
+        wardrobeRingEditMode: false,
+      };
+    }),
+  restorePreviousCamera: () =>
+    set((s) => ({
+      cameraPreset: s.previousCameraPreset ?? 'front',
+      previousCameraPreset: null,
     })),
   setLightingMode: (lightingMode) => set({ lightingMode }),
   setShowSkeleton: (showSkeleton) => set({ showSkeleton }),
   setWireframeMode: (wireframeMode) => set({ wireframeMode }),
   setDuchessPreview: (duchessPreview) => set({ duchessPreview, ...(duchessPreview ? {} : { expressionWeight: 0 }) }),
   setExpressionWeight: (weight) => set({ expressionWeight: Number.isFinite(weight) ? Math.max(0, Math.min(1, weight)) : 0 }),
+  setAnatomyHairVisible: (anatomyHairVisible) => set({ anatomyHairVisible }),
+  setAnatomyPreviewExpression: (anatomyPreviewExpression) => set({ anatomyPreviewExpression }),
+  setAnatomyGazePreview: (anatomyGazePreview) => set({ anatomyGazePreview }),
+  setAnatomyBlinkPreview: (anatomyBlinkPreview) => set({ anatomyBlinkPreview }),
+  setAnatomyDiagOverlay: (anatomyDiagOverlay) => set({ anatomyDiagOverlay }),
+  resetAnatomyPreviewState: () =>
+    set({
+      anatomyHairVisible: true,
+      anatomyPreviewExpression: null,
+      anatomyGazePreview: { x: 0, y: 0 },
+      anatomyBlinkPreview: { left: 0, right: 0 },
+      anatomyDiagOverlay: false,
+    }),
+  commitAnatomy: (next, recordUndo = true) =>
+    set((s) => {
+      const prev = s.project.anatomy;
+      const undoStack =
+        recordUndo && prev
+          ? [...s.anatomyUndoStack.slice(-29), structuredClone(prev)]
+          : s.anatomyUndoStack;
+      return {
+        anatomyUndoStack: undoStack,
+        anatomyRedoStack: recordUndo ? [] : s.anatomyRedoStack,
+        project: {
+          ...s.project,
+          anatomy: structuredClone(next),
+        },
+      };
+    }),
+  undoAnatomy: () => {
+    const s = get();
+    if (s.anatomyUndoStack.length === 0 || !s.project.anatomy) return false;
+    const prev = s.anatomyUndoStack[s.anatomyUndoStack.length - 1];
+    set({
+      anatomyUndoStack: s.anatomyUndoStack.slice(0, -1),
+      anatomyRedoStack: [...s.anatomyRedoStack.slice(-29), structuredClone(s.project.anatomy)],
+      project: { ...s.project, anatomy: structuredClone(prev) },
+    });
+    return true;
+  },
+  redoAnatomy: () => {
+    const s = get();
+    if (s.anatomyRedoStack.length === 0 || !s.project.anatomy) return false;
+    const next = s.anatomyRedoStack[s.anatomyRedoStack.length - 1];
+    set({
+      anatomyRedoStack: s.anatomyRedoStack.slice(0, -1),
+      anatomyUndoStack: [...s.anatomyUndoStack.slice(-29), structuredClone(s.project.anatomy)],
+      project: { ...s.project, anatomy: structuredClone(next) },
+    });
+    return true;
+  },
+  setCommandPaletteOpen: (commandPaletteOpen) => set({ commandPaletteOpen }),
   setHairSelectedGuideId: (hairSelectedGuideId) => set({ hairSelectedGuideId }),
   setHairDragPlane: (hairDragPlane) => set({ hairDragPlane }),
   commitHairRecipe: (next) =>
@@ -617,7 +721,7 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
     })),
 
   loadProject: (project) => set({
-    project,
+    project: structuredClone(project),
     selectedDollArm: null,
     silhouetteParts: null,
     transitionSource: null,
@@ -629,6 +733,13 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
     wardrobeSelectedRingId: null,
     wardrobeSelectedPointId: null,
     wardrobeRingEditMode: false,
+    anatomyHairVisible: true,
+    anatomyPreviewExpression: null,
+    anatomyGazePreview: { x: 0, y: 0 },
+    anatomyBlinkPreview: { left: 0, right: 0 },
+    anatomyDiagOverlay: false,
+    anatomyUndoStack: [],
+    anatomyRedoStack: [],
   }),
   setTransitionSource: (transitionSource) => set({ transitionSource, transitionProgress: 1 }),
   setTransitionProgress: (transitionProgress) => set({

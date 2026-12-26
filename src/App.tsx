@@ -10,6 +10,8 @@ import {
   Wrench,
   Sparkles,
   Play,
+  Command,
+  PanelLeftOpen,
 } from 'lucide-react';
 import type { CanonicalRig } from './engine/rig/canonicalRig';
 import { useCharacterStore, type WizardStep } from './store/useCharacterStore';
@@ -20,7 +22,16 @@ import { Step2FaceMask } from './components/steps/Step2FaceMask';
 import { Step3ShaderStyle } from './components/steps/Step3ShaderStyle';
 import { Step4Motion } from './components/steps/Step4Motion';
 import { Step5BehaviorExport } from './components/steps/Step5BehaviorExport';
-import { GameButton, GameUIProvider, THEMES, useThemeStore, type ThemeTokens } from 'wrench-gui';
+import {
+  CollapsiblePane,
+  CommandPalette,
+  GameButton,
+  GameUIProvider,
+  THEMES,
+  useCommandStore,
+  useThemeStore,
+  type ThemeTokens,
+} from 'wrench-gui';
 
 const Playtest = React.lazy(() => import('./components/Playtest').then(({ Playtest }) => ({ default: Playtest })));
 const WrenchStudio = React.lazy(() => import('./studio/WrenchStudio').then(({ WrenchStudio }) => ({ default: WrenchStudio })));
@@ -78,6 +89,128 @@ function AppWorkspace() {
   const [playtesting, setPlaytesting] = useState(false);
   const [studioOpen, setStudioOpen] = useState(false);
   const [studioPlaytestDoc, setStudioPlaytestDoc] = useState<import('./engine/project/projectSchema').WrenchProjectDocument | null>(null);
+  const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [inspectorWidth, setInspectorWidth] = useState(395);
+  const prevLightRef = React.useRef<import('./engine/shaders/noirToonMaterial').ViewportLightingMode>('dusk_arena');
+
+  // Register editor-scoped commands for WrenchGUI CommandPalette (protected from text inputs & playtest!)
+  useEffect(() => {
+    const store = useCommandStore.getState();
+    store.registerCommands([
+      {
+        id: 'dojo.frameFace',
+        label: 'Frame Face',
+        description: 'Focus camera straight onto the character face or restore previous view.',
+        group: 'Camera',
+        shortcuts: ['Mod+Shift+F'],
+        keywords: ['face', 'camera', 'closeup', 'zoom'],
+        when: () => !playtesting && !studioPlaytestDoc && appMode === 'forge',
+        execute: () => useCharacterStore.getState().toggleFaceCloseupCamera(),
+      },
+      {
+        id: 'dojo.toggleClay',
+        label: 'Toggle Clay Mode',
+        description: 'Switch viewport between neutral clay sculpt and active shaders.',
+        group: 'Viewport',
+        shortcuts: ['Mod+Shift+C'],
+        keywords: ['clay', 'sculpt', 'shader', 'lighting'],
+        when: () => !playtesting && !studioPlaytestDoc && appMode === 'forge',
+        execute: () => {
+          const s = useCharacterStore.getState();
+          if (s.lightingMode === 'neutral_clay') {
+            s.setLightingMode(prevLightRef.current);
+          } else {
+            prevLightRef.current = s.lightingMode;
+            s.setLightingMode('neutral_clay');
+          }
+        },
+      },
+      {
+        id: 'dojo.resetExpression',
+        label: 'Reset Expression',
+        description: 'Return temporary expression, gaze, and blink previews to saved defaults.',
+        group: 'Face',
+        keywords: ['face', 'expression', 'neutral', 'reset', 'smirk'],
+        when: () => !playtesting && !studioPlaytestDoc,
+        execute: () => {
+          const s = useCharacterStore.getState();
+          s.resetAnatomyPreviewState();
+          s.setExpressionWeight(0);
+        },
+      },
+      {
+        id: 'dojo.toggleHairPreview',
+        label: 'Toggle Hair Preview',
+        description: 'Temporarily hide or show hair without changing the saved project.',
+        group: 'Face',
+        keywords: ['hair', 'hide', 'show', 'preview'],
+        when: () => !playtesting && !studioPlaytestDoc,
+        execute: () => {
+          const s = useCharacterStore.getState();
+          s.setAnatomyHairVisible(!s.anatomyHairVisible);
+        },
+      },
+      {
+        id: 'dojo.undoAnatomy',
+        label: 'Undo Character Edit',
+        description: 'Undo the last anatomy, head, hair, or face edit.',
+        group: 'Edit',
+        keywords: ['undo', 'revert'],
+        when: () => !playtesting && useCharacterStore.getState().anatomyUndoStack.length > 0,
+        execute: () => {
+          useCharacterStore.getState().undoAnatomy();
+        },
+      },
+      {
+        id: 'dojo.redoAnatomy',
+        label: 'Redo Character Edit',
+        description: 'Redo the previously undone anatomy edit.',
+        group: 'Edit',
+        keywords: ['redo'],
+        when: () => !playtesting && useCharacterStore.getState().anatomyRedoStack.length > 0,
+        execute: () => {
+          useCharacterStore.getState().redoAnatomy();
+        },
+      },
+    ]);
+    return () => {
+      for (const id of [
+        'dojo.frameFace',
+        'dojo.toggleClay',
+        'dojo.resetExpression',
+        'dojo.toggleHairPreview',
+        'dojo.undoAnatomy',
+        'dojo.redoAnatomy',
+      ]) {
+        store.unregisterCommand(id);
+      }
+    };
+  }, [playtesting, studioPlaytestDoc, appMode]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (playtesting || studioPlaytestDoc) return;
+      const tag = (e.target as HTMLElement | null)?.tagName ?? '';
+      const isEditingText =
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        Boolean((e.target as HTMLElement | null)?.isContentEditable);
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        useCommandStore.getState().togglePalette();
+        return;
+      }
+      if (useCommandStore.getState().paletteOpen) return;
+      const match = useCommandStore.getState().findMatchingCommand(e, { isEditingText });
+      if (match) {
+        e.preventDefault();
+        void match.execute();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [playtesting, studioPlaytestDoc]);
 
   useEffect(() => {
     if (appMode !== 'assets' && buildMode !== 'modular') return;
@@ -171,6 +304,17 @@ function AppWorkspace() {
         </div>
 
         <div className="flex items-center gap-2">
+          <GameButton
+            id="dojo-command-palette"
+            ariaLabel="Open Command Palette (Ctrl+K)"
+            title="Command Palette (Ctrl+K)"
+            icon={<Command className="h-3.5 w-3.5" />}
+            onActivate={() => useCommandStore.getState().setPaletteOpen(true)}
+            variant="ghost"
+            className="min-h-9 px-2.5 py-1 text-xs"
+          >
+            Commands
+          </GameButton>
           {appMode === 'forge' && buildMode === 'procedural' && (
             <>
               <GameButton
@@ -248,79 +392,101 @@ function AppWorkspace() {
           <AssetManagerView />
         </div>
       ) : (
-        <div className="dojo-workspace flex min-h-0 flex-1">
-          {/* Left Focused Wizard Panel */}
-          <aside className="dojo-step-panel flex h-full w-[395px] shrink-0 flex-col border-r bg-zinc-950">
-            {/* Clean Stepper Rail */}
-            <div className="dojo-step-rail grid grid-cols-5 gap-1 border-b px-3 py-2">
-              {WIZARD_STEPS.map((s) => {
-                const active = s.step === activeStep;
-                const done = s.step < activeStep;
-                return (
-                  <GameButton
-                    key={s.step}
-                    id={`dojo-step-${s.step}`}
-                    onActivate={() => setStep(s.step)}
-                    title={`${s.step}. ${s.title}`}
-                    ariaLabel={`${s.step}. ${s.title}: ${s.subtitle}`}
-                    ariaCurrent={active ? 'step' : undefined}
-                    active={active}
-                    variant={active ? 'primary' : 'default'}
-                    icon={s.icon}
-                    className={`w-full flex-col items-center justify-center gap-1 py-2 text-[10px] ${done ? 'opacity-90' : ''}`}
-                  >
-                    {s.step}
-                  </GameButton>
-                );
-              })}
-            </div>
-
-            {/* Active Step Title */}
-            <div className="flex items-center justify-between border-b border-zinc-800/60 px-5 py-3">
-              <div>
-                <h2 className="text-sm font-semibold text-zinc-100">{currentMeta.title}</h2>
-                <p className="text-xs text-zinc-500">{currentMeta.subtitle}</p>
-              </div>
-              <span className="rounded-md bg-zinc-900 px-2 py-1 font-mono text-[11px] text-zinc-400">
+        <div className="dojo-workspace relative flex min-h-0 flex-1">
+          {!inspectorOpen && (
+            <button
+              type="button"
+              onClick={() => setInspectorOpen(true)}
+              aria-label="Open character inspector"
+              className="absolute top-3 left-3 z-20 flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900/90 px-2.5 py-1.5 text-xs font-medium text-zinc-200 shadow-lg backdrop-blur-md hover:border-amber-400 hover:text-amber-200"
+            >
+              <PanelLeftOpen className="h-3.5 w-3.5" />
+              Inspector
+            </button>
+          )}
+          {/* Left Focused Wizard Panel via WrenchGUI CollapsiblePane */}
+          <CollapsiblePane
+            id="dojo-inspector-pane"
+            title={currentMeta.title}
+            subtitle={currentMeta.subtitle}
+            side="left"
+            open={inspectorOpen}
+            onOpenChange={setInspectorOpen}
+            mode="docked"
+            sizePx={inspectorWidth}
+            defaultSizePx={395}
+            minPx={300}
+            maxPx={540}
+            onSizeChange={setInspectorWidth}
+            glass
+            headerRight={
+              <span className="rounded-md bg-zinc-900 px-2 py-0.5 font-mono text-[10px] text-zinc-400">
                 {activeStep}/5
               </span>
-            </div>
+            }
+            className="dojo-step-panel h-full shrink-0 border-r bg-zinc-950"
+          >
+            <div className="flex h-full min-h-0 flex-col">
+              {/* Clean Stepper Rail */}
+              <div className="dojo-step-rail grid grid-cols-5 gap-1 border-b px-3 py-2">
+                {WIZARD_STEPS.map((s) => {
+                  const active = s.step === activeStep;
+                  const done = s.step < activeStep;
+                  return (
+                    <GameButton
+                      key={s.step}
+                      id={`dojo-step-${s.step}`}
+                      onActivate={() => setStep(s.step)}
+                      title={`${s.step}. ${s.title}`}
+                      ariaLabel={`${s.step}. ${s.title}: ${s.subtitle}`}
+                      ariaCurrent={active ? 'step' : undefined}
+                      active={active}
+                      variant={active ? 'primary' : 'default'}
+                      icon={s.icon}
+                      className={`w-full flex-col items-center justify-center gap-1 py-2 text-[10px] ${done ? 'opacity-90' : ''}`}
+                    >
+                      {s.step}
+                    </GameButton>
+                  );
+                })}
+              </div>
 
-            {/* Focused Step Content */}
-            <div className="flex-1 overflow-y-auto px-5 py-4">
-              {activeStep === 1 && <Step1Body />}
-              {activeStep === 2 && <Step2FaceMask />}
-              {activeStep === 3 && <Step3ShaderStyle />}
-              {activeStep === 4 && <Step4Motion />}
-              {activeStep === 5 && <Step5BehaviorExport rig={rig} />}
-            </div>
+              {/* Focused Step Content */}
+              <div className="flex-1 overflow-y-auto px-5 py-4">
+                {activeStep === 1 && <Step1Body />}
+                {activeStep === 2 && <Step2FaceMask />}
+                {activeStep === 3 && <Step3ShaderStyle />}
+                {activeStep === 4 && <Step4Motion />}
+                {activeStep === 5 && <Step5BehaviorExport rig={rig} />}
+              </div>
 
-            {/* Wizard Footer Navigation */}
-            <div className="flex items-center justify-between border-t border-zinc-800/80 px-5 py-3">
-              <GameButton
-                id="dojo-step-back"
-                disabled={activeStep === 1}
-                onActivate={() => setStep((activeStep - 1) as WizardStep)}
-                variant="ghost"
-                icon={<ChevronLeft className="h-4 w-4" />}
-                className="min-h-10 px-3 py-1.5 text-xs"
-              >
-                Back
-              </GameButton>
-
-              {activeStep < 5 && (
+              {/* Wizard Footer Navigation */}
+              <div className="flex items-center justify-between border-t border-zinc-800/80 px-5 py-3">
                 <GameButton
-                  id="dojo-step-next"
-                  onActivate={() => setStep((activeStep + 1) as WizardStep)}
-                  variant="primary"
-                  className="min-h-10 px-4 py-1.5 text-xs"
+                  id="dojo-step-back"
+                  disabled={activeStep === 1}
+                  onActivate={() => setStep((activeStep - 1) as WizardStep)}
+                  variant="ghost"
+                  icon={<ChevronLeft className="h-4 w-4" />}
+                  className="min-h-10 px-3 py-1.5 text-xs"
                 >
-                  Next: {WIZARD_STEPS[activeStep].title}
-                  <ChevronRight className="h-4 w-4" />
+                  Back
                 </GameButton>
-              )}
+
+                {activeStep < 5 && (
+                  <GameButton
+                    id="dojo-step-next"
+                    onActivate={() => setStep((activeStep + 1) as WizardStep)}
+                    variant="primary"
+                    className="min-h-10 px-4 py-1.5 text-xs"
+                  >
+                    Next: {WIZARD_STEPS[activeStep].title}
+                    <ChevronRight className="h-4 w-4" />
+                  </GameButton>
+                )}
+              </div>
             </div>
-          </aside>
+          </CollapsiblePane>
 
           {/* Right 3D Viewport */}
           <main className="dojo-world h-full flex-1">
@@ -328,6 +494,7 @@ function AppWorkspace() {
           </main>
         </div>
       )}
+      <CommandPalette placeholder="Search commands (Frame Face, Toggle Clay, Reset Expression)…" />
     </div>
   );
 }

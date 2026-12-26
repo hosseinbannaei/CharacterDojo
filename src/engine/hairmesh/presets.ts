@@ -243,17 +243,89 @@ function addSmoothFringe(
 }
 
 /**
- * 1. Vesper Noir Bob — sleek full seamless bob with smooth overlapping forehead bangs.
+ * 1. Vesper Noir Bob (R3/R4) — lifted crown, S-curve cheek framing with flipped wavy tips,
+ *    and broken tapered side-swept locks leaving the near eye & brow cleanly readable!
  */
 export function createVesperBobHairMeshProject(): HairMeshProject {
   const b = createBuilder();
-  const apex = addSeamlessShell(b, 'bob_shell', -0.112, 0.0);
-  addSmoothFringe(b, 'bob_bangs', apex, 0.004);
+  // Gently flared hem + lifted crown curve replaces the blunt vertical helmet
+  const apex = addSeamlessShell(b, 'bob_shell', -0.106, 0.016);
+
+  // Soft continuous under-fringe curtain closing any bare forehead/scalp gap behind the swept locks
+  const underFringe = [
+    { a: [-0.068, 0.096, 0.064], mid: [-0.058, 0.056, 0.092], tip: [-0.044, 0.036, 0.090] },
+    { a: [-0.028, 0.104, 0.084], mid: [-0.016, 0.060, 0.100], tip: [0.000, 0.038, 0.096] },
+    { a: [0.018, 0.104, 0.084], mid: [0.034, 0.060, 0.100], tip: [0.048, 0.034, 0.094] },
+    { a: [0.056, 0.098, 0.072], mid: [0.070, 0.054, 0.088], tip: [0.076, 0.024, 0.080] },
+  ] as Array<{ a: Vec3; mid: Vec3; tip: Vec3 }>;
+  for (let i = 0; i < underFringe.length - 1; i++) {
+    const s0 = underFringe[i];
+    const s1 = underFringe[i + 1];
+    const cA = b.addCurve(`ves_uf_${i}_a`, 'bob_bangs', [apex, b.addAnchor(`ufa_${i}`, s0.a, 1), b.addAnchor(`ufm_${i}`, s0.mid, 1), b.addAnchor(`uft_${i}`, s0.tip, 1)], 1);
+    const cB = b.addCurve(`ves_uf_${i}_b`, 'bob_bangs', [apex, b.addAnchor(`ufb_${i}`, s1.a, 1), b.addAnchor(`ufn_${i}`, s1.mid, 1), b.addAnchor(`ufu_${i}`, s1.tip, 1)], 1);
+    b.addWall(`ves_uf_${i}_w`, 'bob_bangs', cA.id, cB.id, 0.0028, 3, 0.18);
+  }
+
+  // Broken side-swept tapered locks (parted slightly left-of-center so viewer-right brow/eye stays open!)
+  const sweptLocks: Array<{ id: string; a: Vec3[]; b: Vec3[]; bulge: number; taper: number }> = [
+    // Swept right curtain lock grazing outer temple (leaves eye fully readable!)
+    {
+      id: 'ves_sweep_r1',
+      a: [[0.002, 0.106, 0.090], [0.034, 0.058, 0.106], [0.062, 0.018, 0.096], [0.074, -0.028, 0.082]],
+      b: [[0.034, 0.102, 0.082], [0.066, 0.050, 0.096], [0.086, 0.006, 0.084], [0.090, -0.048, 0.068]],
+      bulge: 0.0040,
+      taper: 0.78,
+    },
+    // Inner broken tapered wisp arching gracefully toward the bridge/brow peak
+    {
+      id: 'ves_sweep_r2',
+      a: [[-0.018, 0.106, 0.090], [0.002, 0.060, 0.106], [0.022, 0.028, 0.100]],
+      b: [[0.014, 0.104, 0.088], [0.038, 0.054, 0.102], [0.054, 0.020, 0.095]],
+      bulge: 0.0036,
+      taper: 0.80,
+    },
+    // Left parted eyebrow-grazing lock sweeping across left temple
+    {
+      id: 'ves_sweep_l1',
+      a: [[-0.064, 0.098, 0.064], [-0.088, 0.048, 0.078], [-0.092, -0.006, 0.078], [-0.082, -0.062, 0.070]],
+      b: [[-0.026, 0.104, 0.088], [-0.048, 0.056, 0.102], [-0.058, 0.014, 0.096], [-0.062, -0.036, 0.082]],
+      bulge: 0.0042,
+      taper: 0.78,
+    },
+    // Short feathered lock right beside the part (creates dynamic asymmetry vs blunt straight bangs!)
+    {
+      id: 'ves_sweep_l2',
+      a: [[-0.040, 0.104, 0.085], [-0.044, 0.060, 0.101], [-0.030, 0.028, 0.098]],
+      b: [[-0.012, 0.106, 0.090], [-0.012, 0.062, 0.104], [0.000, 0.032, 0.099]],
+      bulge: 0.0034,
+      taper: 0.80,
+    },
+    // Wavy cheek-framing S-curve tips flanking jaw (left & right)
+    {
+      id: 'ves_flip_l',
+      a: [[-0.076, 0.086, 0.048], [-0.098, 0.022, 0.058], [-0.090, -0.056, 0.062], [-0.106, -0.108, 0.054]],
+      b: [[-0.062, 0.092, 0.060], [-0.080, 0.028, 0.072], [-0.074, -0.048, 0.074], [-0.086, -0.102, 0.064]],
+      bulge: 0.0042,
+      taper: 0.62,
+    },
+    {
+      id: 'ves_flip_r',
+      a: [[0.062, 0.092, 0.060], [0.080, 0.028, 0.072], [0.074, -0.048, 0.074], [0.086, -0.102, 0.064]],
+      b: [[0.076, 0.086, 0.048], [0.098, 0.022, 0.058], [0.090, -0.056, 0.062], [0.106, -0.108, 0.054]],
+      bulge: 0.0042,
+      taper: 0.62,
+    },
+  ];
+  for (const lk of sweptLocks) {
+    const cA = b.addCurve(`${lk.id}_a`, 'bob_bangs', [apex, ...lk.a.map((p) => b.addAnchor(`${lk.id}_a`, p, 1))], 1);
+    const cB = b.addCurve(`${lk.id}_b`, 'bob_bangs', [apex, ...lk.b.map((p) => b.addAnchor(`${lk.id}_b`, p, 1))], 1);
+    b.addWall(`${lk.id}_w`, 'bob_bangs', cA.id, cB.id, lk.bulge, 4, lk.taper);
+  }
 
   return {
     version: 1,
-    id: 'vesper_bob_hairmesh_v3',
-    name: 'Vesper Noir Bob (Editable HairMesh)',
+    id: 'vesper_bob_hairmesh_v4',
+    name: 'Vesper Swept Bob (Editable HairMesh)',
     headRef: 'blender_generic',
     headCenter: [0, 0.012, -0.008],
     scalpCap: {
@@ -261,29 +333,29 @@ export function createVesperBobHairMeshProject(): HairMeshProject {
       offset: 0.0014,
       frontCutY: 0.066,
       backCutY: -0.052,
-      color: '#101522',
+      color: '#101018',
     },
     groups: [
       {
         id: 'bob_shell',
-        name: 'Seamless Bob Shell',
+        name: 'Wavy Bob Shell',
         visible: true,
         color: '#141a2a',
         symmetryX: true,
-        loopStep: 0.020,
+        loopStep: 0.012,
         relaxIterations: 2,
-        faceting: 0.04,
+        faceting: 0.0,
         weldThreshold: 0.0005,
       },
       {
         id: 'bob_bangs',
-        name: 'Layered Smooth Bangs',
+        name: 'Swept Tapered Locks',
         visible: true,
         color: '#182034',
         symmetryX: false,
-        loopStep: 0.018,
+        loopStep: 0.009,
         relaxIterations: 1,
-        faceting: 0.04,
+        faceting: 0.0,
         weldThreshold: 0.0003,
       },
     ],
@@ -468,6 +540,191 @@ export function createTwinTailsPreset(): HairMeshProject {
         relaxIterations: 0,
         faceting: 0.06,
         weldThreshold: 0.0004,
+      },
+    ],
+    anchors: b.anchors,
+    curves: b.curves,
+    walls: b.walls,
+    profiles: b.profiles,
+  };
+}
+
+/**
+ * 4. Violet Harlequin Twin Tails (R2) — fitted dark crown cap, bold ivory-white
+ *    face-framing front locks splitting from the center part, and high tied
+ *    voluminous sweeping twin tails with flared wispy ends!
+ */
+export function createVioletTwinTailsHairMeshProject(): HairMeshProject {
+  const b = createBuilder();
+  const apex = addSeamlessShell(b, 'vh_cap', -0.056, -0.004);
+
+  // Signature stark white face-framing forelocks parting sharply at the brow (R2!)
+  const whiteLocks: Array<{ id: string; a: Vec3[]; b: Vec3[] }> = [
+    {
+      id: 'vh_fore_r',
+      a: [[0.008, 0.106, 0.088], [0.032, 0.052, 0.104], [0.056, -0.018, 0.092], [0.066, -0.086, 0.066]],
+      b: [[0.032, 0.102, 0.080], [0.062, 0.044, 0.092], [0.082, -0.024, 0.080], [0.080, -0.092, 0.056]],
+    },
+    {
+      id: 'vh_fore_mid_r',
+      a: [[0.018, 0.104, 0.086], [0.046, 0.048, 0.100], [0.068, -0.030, 0.088], [0.068, -0.105, 0.060]],
+      b: [[0.040, 0.098, 0.078], [0.072, 0.036, 0.086], [0.090, -0.042, 0.072], [0.084, -0.112, 0.048]],
+    },
+  ];
+  for (const lk of whiteLocks) {
+    const cA = b.addCurve(`${lk.id}_a`, 'vh_white_locks', [apex, ...lk.a.map((p) => b.addAnchor(`${lk.id}_a`, p, 1))]);
+    const cB = b.addCurve(`${lk.id}_b`, 'vh_white_locks', [apex, ...lk.b.map((p) => b.addAnchor(`${lk.id}_b`, p, 1))]);
+    b.addWall(`${lk.id}_w`, 'vh_white_locks', cA.id, cB.id, 0.0046, 3, 0.36);
+  }
+
+  // High tied sweeping primary twin tail + secondary fanned flare strands (mirrored by symmetryX!)
+  const mainTail = b.addCurve('vh_tail_main', 'vh_tails', [
+    b.addAnchor('vht', [0.086, 0.092, -0.014], 1),
+    b.addAnchor('vht', [0.138, 0.128, -0.028], 1),
+    b.addAnchor('vht', [0.194, 0.084, -0.048], 1),
+    b.addAnchor('vht', [0.222, -0.028, -0.062], 1),
+    b.addAnchor('vht', [0.205, -0.168, -0.056], 1),
+    b.addAnchor('vht', [0.168, -0.295, -0.030], 0.8),
+  ]);
+  b.addProfile({
+    id: 'vh_tail_main_prof',
+    groupId: 'vh_tails',
+    curveId: mainTail.id,
+    enabled: true,
+    shape: 'quad',
+    customProfile: [
+      [0.0, 1.0],
+      [-0.82, 0.45],
+      [-1.0, -0.26],
+      [-0.38, -0.84],
+      [0.38, -0.84],
+      [1.0, -0.26],
+      [0.82, 0.45],
+    ],
+    startRadius: 0.022,
+    midRadius: 0.038,
+    endRadius: 0.004,
+    aspect: 1.32,
+    startRotDeg: 0,
+    midRotDeg: 14,
+    endRotDeg: 32,
+    collapseTip: true,
+    curlAmp: 0.016,
+    curlFreq: 1.8,
+    twistDeg: 26,
+    lengthSegmentsOverride: 18,
+  });
+
+  // High spiky crown flick for energetic jester silhouette!
+  const sideTail = b.addCurve('vh_tail_flick', 'vh_tails', [
+    b.addAnchor('vhf', [0.092, 0.094, -0.018], 1),
+    b.addAnchor('vhf', [0.156, 0.145, -0.042], 1),
+    b.addAnchor('vhf', [0.226, 0.118, -0.072], 1),
+    b.addAnchor('vhf', [0.258, 0.018, -0.088], 1),
+    b.addAnchor('vhf', [0.242, -0.105, -0.078], 0.8),
+  ]);
+  b.addProfile({
+    id: 'vh_tail_flick_prof',
+    groupId: 'vh_tails',
+    curveId: sideTail.id,
+    enabled: true,
+    shape: 'quad',
+    startRadius: 0.014,
+    midRadius: 0.022,
+    endRadius: 0.003,
+    aspect: 1.15,
+    startRotDeg: 0,
+    midRotDeg: -10,
+    endRotDeg: -20,
+    collapseTip: true,
+    curlAmp: 0.010,
+    curlFreq: 1.4,
+    twistDeg: -16,
+    lengthSegmentsOverride: 12,
+  });
+
+  // Violet elastic hair ties marking the high twin-tail roots
+  const tie = b.addCurve('vh_tie', 'vh_ties', [
+    b.addAnchor('vhtie', [0.084, 0.088, -0.014], 1),
+    b.addAnchor('vhtie', [0.102, 0.102, -0.020], 1),
+  ]);
+  b.addProfile({
+    id: 'vh_tie_prof',
+    groupId: 'vh_ties',
+    curveId: tie.id,
+    enabled: true,
+    shape: 'circle',
+    startRadius: 0.024,
+    midRadius: 0.026,
+    endRadius: 0.024,
+    aspect: 1.0,
+    startRotDeg: 0,
+    midRotDeg: 0,
+    endRotDeg: 0,
+    collapseTip: false,
+    curlAmp: 0,
+    curlFreq: 0,
+    twistDeg: 0,
+    lengthSegmentsOverride: 4,
+  });
+
+  return {
+    version: 1,
+    id: 'violet_twin_tails_v1',
+    name: 'Violet Harlequin Twin Tails',
+    headRef: 'blender_generic',
+    headCenter: [0, 0.012, -0.008],
+    scalpCap: {
+      enabled: true,
+      offset: 0.0014,
+      frontCutY: 0.068,
+      backCutY: -0.052,
+      color: '#101016',
+    },
+    groups: [
+      {
+        id: 'vh_cap',
+        name: 'Dark Crown Cap',
+        visible: true,
+        color: '#111117',
+        symmetryX: true,
+        loopStep: 0.020,
+        relaxIterations: 2,
+        faceting: 0.04,
+        weldThreshold: 0.0005,
+      },
+      {
+        id: 'vh_white_locks',
+        name: 'Ivory Forelocks',
+        visible: true,
+        color: '#ececf2',
+        symmetryX: true,
+        loopStep: 0.007,
+        relaxIterations: 2,
+        faceting: 0.0,
+        weldThreshold: 0.0003,
+      },
+      {
+        id: 'vh_tails',
+        name: 'Sweeping Twin Tails',
+        visible: true,
+        color: '#14131c',
+        symmetryX: true,
+        loopStep: 0.010,
+        relaxIterations: 1,
+        faceting: 0.0,
+        weldThreshold: 0.0004,
+      },
+      {
+        id: 'vh_ties',
+        name: 'Violet Hair Ties',
+        visible: true,
+        color: '#7c3aed',
+        symmetryX: true,
+        loopStep: 0.016,
+        relaxIterations: 0,
+        faceting: 0.04,
+        weldThreshold: 0.0003,
       },
     ],
     anchors: b.anchors,

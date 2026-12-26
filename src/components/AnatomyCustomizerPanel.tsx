@@ -12,6 +12,11 @@ import {
   SHADER_PRESET_META,
   STUDIO_LIGHTING_PRESETS,
 } from '../engine/anatomy/shaderLibrary';
+import {
+  GRAPHIC_LOOK_ORDER,
+  GRAPHIC_LOOKS,
+  resolveEffectiveLookControls,
+} from '../engine/anatomy/graphicLooks';
 import { useCharacterStore } from '../store/useCharacterStore';
 
 type PanelTab = 'body' | 'head' | 'hair' | 'shaders' | 'studio' | 'outfit';
@@ -33,7 +38,10 @@ const POSES: ReadonlyArray<{ id: AnatomyConfig['pose']; label: string }> = [
 ];
 
 const HAIR_SOURCES: ReadonlyArray<{ id: AnatomyConfig['hair']['source']; label: string }> = [
-  { id: 'hairmesh', label: 'HairMesh' },
+  { id: 'hairmesh', label: 'HairMesh Bob' },
+  { id: 'hairmesh_side', label: 'Side Bob' },
+  { id: 'hairmesh_twins', label: 'Twin Tails' },
+  { id: 'hairmesh_violet', label: 'Violet Twin Tails' },
   { id: 'shibu_cc0', label: 'Shibu CC0' },
   { id: 'procedural', label: 'Procedural' },
   { id: 'off', label: 'Off' },
@@ -55,16 +63,18 @@ const SHADER_PARTS: ReadonlyArray<{ id: ShaderPart; label: string }> = [
 const DEFAULT_HEAD: AnatomyHeadParams = {
   mode: 'generic',
   subdivLevel: -1,
-  feminine: 0.62,
-  jawWidth: 0.98,
-  chinWidth: 0.94,
-  chinLength: 0.97,
-  cheekbone: 1.02,
-  noseScale: 0.94,
-  browRidge: -0.08,
-  lipFullness: 1.08,
-  craniumWidth: 0.97,
+  feminine: 0.80,
+  jawWidth: 0.96,
+  chinWidth: 0.86,
+  chinLength: 0.95,
+  cheekbone: 0.99,
+  noseScale: 0.86,
+  browRidge: -0.34,
+  lipFullness: 1.04,
+  craniumWidth: 1.03,
   craniumDepth: 0.99,
+  vLine: 0.72,
+  faceSmooth: 0.85,
 };
 
 const DEFAULT_PART_SHADER: PartShaderOverride = {
@@ -273,7 +283,7 @@ export function AnatomyCustomizerPanel() {
   const [activeTab, setActiveTab] = useState<PanelTab>('body');
   const [activePart, setActivePart] = useState<ShaderPart>('body');
   const project = useCharacterStore((s) => s.project);
-  const loadProject = useCharacterStore((s) => s.loadProject);
+  const commitAnatomy = useCharacterStore((s) => s.commitAnatomy);
 
   const anatomy = project.anatomy;
   if (!anatomy || !anatomy.enabled) return null;
@@ -285,7 +295,7 @@ export function AnatomyCustomizerPanel() {
   };
 
   const updateAnatomy = (nextAnatomy: AnatomyConfig) => {
-    loadProject({ ...project, anatomy: nextAnatomy });
+    commitAnatomy(nextAnatomy, true);
   };
 
   const updateElongation = (patch: Partial<AnatomyConfig['elongation']>) => {
@@ -618,6 +628,20 @@ export function AnatomyCustomizerPanel() {
                 onChange={(lipFullness) => updateHead({ lipFullness })}
               />
               <SliderRow
+                label="V-Line Taper"
+                value={head.vLine ?? 0.72}
+                min={0}
+                max={1}
+                onChange={(vLine) => updateHead({ vLine })}
+              />
+              <SliderRow
+                label="Face Smooth"
+                value={head.faceSmooth ?? 0.85}
+                min={0}
+                max={1}
+                onChange={(faceSmooth) => updateHead({ faceSmooth })}
+              />
+              <SliderRow
                 label="Cranium Width"
                 value={head.craniumWidth}
                 min={0.85}
@@ -923,6 +947,73 @@ export function AnatomyCustomizerPanel() {
 
         {activeTab === 'studio' && (
           <>
+            <div className="space-y-2 pb-3 border-b border-slate-800/80">
+              <div className="flex items-center justify-between">
+                <div className="aaa-section-title">Graphic Look (R1 / R3 / R4)</div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const look = anatomy.graphicLook ?? 'crimson_ink';
+                    updateAnatomy({
+                      ...anatomy,
+                      lookControls: { ...GRAPHIC_LOOKS[look].controls },
+                    });
+                  }}
+                  className="text-[10px] text-cyan-300 hover:underline"
+                >
+                  Reset Look
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {GRAPHIC_LOOK_ORDER.map((lookId) => {
+                  const cfg = GRAPHIC_LOOKS[lookId];
+                  const active = (anatomy.graphicLook ?? 'standard') === lookId;
+                  return (
+                    <button
+                      key={lookId}
+                      type="button"
+                      aria-pressed={active}
+                      title={cfg.description}
+                      onClick={() =>
+                        updateAnatomy({
+                          ...anatomy,
+                          graphicLook: lookId,
+                          lookControls: { ...cfg.controls },
+                        })
+                      }
+                      className={`aaa-pill justify-between px-2.5 py-1.5 text-[10px] ${
+                        active ? 'aaa-pill-active' : ''
+                      }`}
+                    >
+                      <span>{cfg.label}</span>
+                      <span className="font-mono text-[9px] opacity-65">{cfg.reference}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {(() => {
+                const eff = resolveEffectiveLookControls(
+                  anatomy.graphicLook ?? 'crimson_ink',
+                  anatomy.lookControls,
+                );
+                const setCtrl = (patch: Partial<typeof eff>) =>
+                  updateAnatomy({
+                    ...anatomy,
+                    lookControls: { ...eff, ...patch },
+                  });
+                return (
+                  <div className="space-y-2 pt-1.5">
+                    <SliderRow label="Face Simplify" value={eff.facePlaneSimplify} min={0} max={1} onChange={(v) => setCtrl({ facePlaneSimplify: v })} />
+                    <SliderRow label="Band Threshold" value={eff.bandThreshold} min={-0.6} max={0.8} onChange={(v) => setCtrl({ bandThreshold: v })} />
+                    <SliderRow label="Edge Sharpness" value={eff.edgeSharpness} min={0.005} max={0.3} step={0.005} onChange={(v) => setCtrl({ edgeSharpness: v })} />
+                    <SliderRow label="Rim Amount" value={eff.rimAmount} min={0} max={2} onChange={(v) => setCtrl({ rimAmount: v })} />
+                    <SliderRow label="Ink Density" value={eff.inkDensity} min={0} max={1.5} onChange={(v) => setCtrl({ inkDensity: v })} />
+                    <ColorRow label="Shadow Tint" value={eff.shadowTint} onChange={(v) => setCtrl({ shadowTint: v })} />
+                  </div>
+                );
+              })()}
+            </div>
+
             <div className="space-y-2">
               <div className="aaa-section-title">Lighting Presets</div>
               <div className="grid grid-cols-1 gap-1.5">
