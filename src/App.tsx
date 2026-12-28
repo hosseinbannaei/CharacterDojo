@@ -85,6 +85,18 @@ function AppWorkspace() {
   const expressionWeight = useCharacterStore((s) => s.expressionWeight);
   const setExpressionWeight = useCharacterStore((s) => s.setExpressionWeight);
   const buildMode = project.buildMode;
+  const anatomyEnabled = Boolean(project.anatomy?.enabled);
+  const wizardSteps = React.useMemo(
+    () =>
+      WIZARD_STEPS.map((s) =>
+        s.step === 2 && anatomyEnabled
+          ? { ...s, title: 'Face & Landmarks', subtitle: 'Dynamic 2D face bound to head' }
+          : s.step === 1 && anatomyEnabled
+            ? { ...s, title: 'Human Creator', subtitle: 'High-detail body, head & wardrobe' }
+            : s,
+      ),
+    [anatomyEnabled],
+  );
   const [rig, setRig] = useState<CanonicalRig | null>(null);
   const [playtesting, setPlaytesting] = useState(false);
   const [studioOpen, setStudioOpen] = useState(false);
@@ -429,7 +441,7 @@ function AppWorkspace() {
             <div className="flex h-full min-h-0 flex-col">
               {/* Clean Stepper Rail */}
               <div className="dojo-step-rail grid grid-cols-5 gap-1 border-b px-3 py-2">
-                {WIZARD_STEPS.map((s) => {
+                {wizardSteps.map((s) => {
                   const active = s.step === activeStep;
                   const done = s.step < activeStep;
                   return (

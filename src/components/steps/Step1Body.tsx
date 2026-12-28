@@ -168,12 +168,13 @@ export const Step1Body: React.FC = () => {
         </button>
       </div>
 
-      <ReferenceStylePanel />
+      {!project.anatomy?.enabled && <ReferenceStylePanel />}
       {project.buildMode === 'procedural' && <BodyAuthoringPanel />}
       {project.buildMode === 'procedural' && <WardrobePanel />}
-      {project.buildMode === 'procedural' && <HairGroomPanel />}
+      {project.buildMode === 'procedural' && !project.anatomy?.enabled && <HairGroomPanel />}
 
-      {/* Quick Archetype Presets */}
+      {/* Quick Archetype Presets (Legacy modular / procedural only) */}
+      {!project.anatomy?.enabled && (
       <div>
         <div className="mb-2 flex items-center justify-between">
           <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
@@ -200,8 +201,10 @@ export const Step1Body: React.FC = () => {
           ))}
         </div>
       </div>
+      )}
 
       {project.buildMode === 'procedural' ? (
+        project.anatomy?.enabled ? null : (
         <fieldset className="grid grid-cols-2 gap-3 rounded-lg border border-zinc-800 p-3">
           <legend className="px-1 text-xs font-semibold text-amber-300">Generation</legend>
           <label className="space-y-1 text-xs text-zinc-300">
@@ -270,6 +273,7 @@ export const Step1Body: React.FC = () => {
             </select>
           </label>
         </fieldset>
+        )
       ) : project.buildMode === 'modular' ? (
         <div>
           <span className="mb-2 block text-xs font-semibold uppercase tracking-wider text-zinc-400">
@@ -373,7 +377,7 @@ export const Step1Body: React.FC = () => {
         </div>
       )}
 
-      {project.buildMode === 'procedural' && (
+      {project.buildMode === 'procedural' && !project.anatomy?.enabled && (
         <details className="rounded-lg border border-zinc-800 p-3 text-xs text-zinc-300">
           <summary className="cursor-pointer text-sm font-semibold">Preview a transformation</summary>
           <p className="my-2">Capture a starting form, then edit the generation, proportions, or appearance.</p>
@@ -394,6 +398,7 @@ export const Step1Body: React.FC = () => {
         </details>
       )}
 
+      {!project.anatomy?.enabled && (
       <details className="rounded-lg border border-zinc-800 p-3">
         <summary className="cursor-pointer text-sm font-semibold text-zinc-200">Fit from reference images</summary>
         <label className="mb-3 mt-2 flex items-center gap-2 text-xs text-zinc-300">
@@ -403,12 +408,16 @@ export const Step1Body: React.FC = () => {
         </label>
         <ReferenceFitPanel sourceKind={generatedReference ? 'generated-image' : 'image'} />
       </details>
+      )}
+      {!project.anatomy?.enabled && (
       <details className="rounded-lg border border-zinc-800 p-3">
         <summary className="cursor-pointer text-sm font-semibold text-zinc-200">Wrap from a reference mesh</summary>
         <ModelWrapPanel />
       </details>
+      )}
 
-      {/* Rig Proportions vs Silhouette Thickness */}
+      {/* Rig Proportions vs Silhouette Thickness (Legacy V1 / Modular / Silhouette) */}
+      {!project.anatomy?.enabled && (
       <div className="space-y-3 border-t border-zinc-800/80 pt-3">
         <div className="space-y-2">
           <span className="block text-[11px] font-semibold uppercase tracking-wider text-amber-400/90">
@@ -476,6 +485,7 @@ export const Step1Body: React.FC = () => {
           ))}
         </div>
       </div>
+      )}
 
       {/* Visual Thumbnail Picker Modal */}
       {modalSlot && (

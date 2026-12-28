@@ -18,6 +18,7 @@ import {
   resolveEffectiveLookControls,
 } from '../engine/anatomy/graphicLooks';
 import { useCharacterStore } from '../store/useCharacterStore';
+import { FaceProportionsPanel } from './FaceProportionsPanel';
 
 type PanelTab = 'body' | 'head' | 'hair' | 'shaders' | 'studio' | 'outfit';
 type ShaderPart = 'body' | 'head' | 'hair';
@@ -200,6 +201,7 @@ const SILHOUETTE_PRESETS: readonly SilhouettePreset[] = [
 const LIGHTING_IDS: readonly StudioLightingId[] = [
   'midnight_noir',
   'sculpt_studio',
+  'portrait_studio',
   'golden_editorial',
   'graphic_shadow',
   'clay_studio',
@@ -280,7 +282,7 @@ function ToggleRow({ label, checked, onChange }: ToggleRowProps) {
 }
 
 export function AnatomyCustomizerPanel() {
-  const [activeTab, setActiveTab] = useState<PanelTab>('body');
+  const [activeTab, setActiveTab] = useState<PanelTab>('head');
   const [activePart, setActivePart] = useState<ShaderPart>('body');
   const project = useCharacterStore((s) => s.project);
   const commitAnatomy = useCharacterStore((s) => s.commitAnatomy);
@@ -533,10 +535,15 @@ export function AnatomyCustomizerPanel() {
 
         {activeTab === 'head' && (
           <>
+            <FaceProportionsPanel
+              head={head}
+              onUpdateHead={updateHead}
+            />
+
             <div className="space-y-2">
               <div className="aaa-section-title">Blender CC0 Head Mode</div>
-              <div className="grid grid-cols-2 gap-1.5">
-                {(['generic', 'planar'] as const).map((mode) => (
+              <div className="grid grid-cols-3 gap-1.5">
+                {(['stylized', 'generic', 'planar'] as const).map((mode) => (
                   <button
                     key={mode}
                     type="button"
@@ -570,7 +577,50 @@ export function AnatomyCustomizerPanel() {
             </div>
 
             <div className="space-y-2.5 border-t border-slate-800/80 pt-3">
-              <div className="aaa-section-title">Sculpt Sliders</div>
+              <div className="aaa-section-title">Head Shading</div>
+              <div className="space-y-1">
+                <SliderRow
+                  label="Face Normal Style"
+                  value={head.faceNormalSmooth ?? 0.42}
+                  min={0}
+                  max={1}
+                  onChange={(faceNormalSmooth) => updateHead({ faceNormalSmooth })}
+                />
+                <div className="flex items-center justify-between text-[9px] text-slate-500">
+                  <span>Sculpted 3D</span>
+                  <span>Semi-Flat</span>
+                  <span>Flat Graphic</span>
+                </div>
+              </div>
+              <SliderRow
+                label="Cheek Blush"
+                value={head.cheekBlush ?? 0.28}
+                min={0}
+                max={1}
+                onChange={(cheekBlush) => updateHead({ cheekBlush })}
+              />
+              <div className="space-y-1">
+                <SliderRow
+                  label="Comic Ink Shading"
+                  value={head.comicShading ?? 0.38}
+                  min={0}
+                  max={1}
+                  step={0.02}
+                  onChange={(comicShading) => updateHead({ comicShading })}
+                />
+                <div className="flex items-center justify-between text-[9px] text-slate-500">
+                  <span>Soft 3D</span>
+                  <span>Graphic</span>
+                  <span>Comic Ink</span>
+                </div>
+              </div>
+            </div>
+
+            <details className="rounded-lg border border-slate-800/80 bg-slate-950/30 p-2">
+              <summary className="cursor-pointer text-[10px] font-semibold uppercase tracking-wider text-slate-400 hover:text-slate-200">
+                Legacy Broad Sliders (Compatibility)
+              </summary>
+              <div className="mt-2.5 space-y-2.5">
               <SliderRow
                 label="Feminine"
                 value={head.feminine}
@@ -628,6 +678,20 @@ export function AnatomyCustomizerPanel() {
                 onChange={(lipFullness) => updateHead({ lipFullness })}
               />
               <SliderRow
+                label="Upper Lip Projection"
+                value={head.upperLipVolume ?? 0}
+                min={-1}
+                max={1}
+                onChange={(upperLipVolume) => updateHead({ upperLipVolume })}
+              />
+              <SliderRow
+                label="Lower Lip Projection"
+                value={head.lowerLipVolume ?? 0}
+                min={-1}
+                max={1}
+                onChange={(lowerLipVolume) => updateHead({ lowerLipVolume })}
+              />
+              <SliderRow
                 label="V-Line Taper"
                 value={head.vLine ?? 0.72}
                 min={0}
@@ -655,7 +719,8 @@ export function AnatomyCustomizerPanel() {
                 max={1.2}
                 onChange={(craniumDepth) => updateHead({ craniumDepth })}
               />
-            </div>
+              </div>
+            </details>
 
             <div className="space-y-2 border-t border-slate-800/80 pt-3">
               <div className="aaa-section-title">Skin, Lip &amp; Iris</div>

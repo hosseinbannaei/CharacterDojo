@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 import type { AnatomyPack } from './anatomyData';
-import type { AnatomyConfig, GraphicLookControls, GraphicLookId, PartShaderOverride, StudioLightingId } from './anatomySchema';
+import type { AnatomyConfig, AnatomyHeadParams, GraphicLookControls, GraphicLookId, PartShaderOverride, StudioLightingId } from './anatomySchema';
 import { evaluateAnatomy, type EvaluatedAnatomy } from './anatomyBuilder';
 import { GRAPHIC_LOOKS, resolveEffectiveLookControls } from './graphicLooks';
+import { attachBodySkinRegionWeights, attachHeadSkinRegionWeights } from './skinRegionWeights';
 import { compileAnatomyWardrobeLayers, type CompiledAnatomyWardrobe } from './anatomyWardrobe';
 import { buildVioletHarlequinOutfit, type VioletHarlequinOutfitRuntime } from './violetHarlequinOutfit';
 import {
   buildLandmarkOverlayGroup,
   resolveHeadLandmarks,
+  type HeadFamilyMode,
   type HeadLandmarkMapData,
   type HeadLandmarkName,
   type HeadSurfaceMap,
@@ -50,7 +52,14 @@ import {
   getCachedBlenderHeadPack,
   getCachedShibuHairTemplate,
   type BlenderHeadParams,
+  type BuiltBlenderHead,
 } from '../head/blenderHeadRuntime';
+import {
+  measureFaceProportions,
+  type FaceCageTopologyInfo,
+  type FaceProportionMetrics,
+  type MeshSafetyReport,
+} from '../head/faceCageTopology';
 import { buildVesperOutfit } from './vesperOutfit';
 import { syncAnatomyFromCanonicalRig } from './vesperPose';
 import type { CanonicalRig } from '../rig/canonicalRig';
@@ -70,6 +79,17 @@ export interface AnatomyFaceController extends ProceduralFaceHandle {
   stats: () => { meshes: number; tris: number } | null;
 }
 
+export interface HeadCageState {
+  mode: HeadFamilyMode;
+  cagePositions: Float32Array;
+  topologyInfo: FaceCageTopologyInfo;
+  safety: MeshSafetyReport;
+  proportions: FaceProportionMetrics | null;
+  appliedDeltaCount: number;
+  editWarnings: string[];
+  headScale: number;
+}
+
 export interface AnatomyCharacterHandle {
   group: THREE.Group;
   anatomy: EvaluatedAnatomy;
@@ -82,6 +102,8 @@ export interface AnatomyCharacterHandle {
   setWardrobeLayers(layers: ReadonlyArray<WardrobeLayer> | undefined): void;
   setLandmarkOverlay(enabled: boolean, selectedName?: HeadLandmarkName | null): void;
   setLandmarkMap(map?: HeadLandmarkMapData | null): void;
+  updateHeadShape(headParams: AnatomyHeadParams, landmarkMap?: HeadLandmarkMapData | null): boolean;
+  getHeadCageState(): HeadCageState | null;
   getHeadSurfaceMap(): HeadSurfaceMap | null;
   getHeadGeometry(): THREE.BufferGeometry | null;
   getEvaluatedLandmarks(): LandmarkPinRecord | null;
@@ -102,7 +124,7 @@ export function assembleAnatomyCharacter(
     overrideSubdiv?: 0 | 1;
     clayMode?: boolean;
     silhouetteMode?: boolean;
-    headPreset?: 'generic' | 'planar';
+    headPreset?: HeadFamilyMode;
     blenderHeadParams?: Partial<BlenderHeadParams>;
     showHair?: boolean;
     hairSource?: 'hairmesh' | 'hairmesh_side' | 'hairmesh_twins' | 'hairmesh_violet' | 'procedural' | 'shibu_cc0' | 'off';
@@ -165,6 +187,7 @@ export function assembleAnatomyCharacter(
   const savedStdColors = new Map<THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial, THREE.Color>();
 
   // 1. Primary anatomical body SkinnedMesh
+  attachBodySkinRegionWeights(anatomy.bodyGeometry, anatomy.landmarks);
   const bodyMesh = new THREE.SkinnedMesh(anatomy.bodyGeometry, skinMat);
   bodyMesh.name = 'anatomy_body';
   bodyMesh.frustumCulled = false;
@@ -255,6 +278,19 @@ export function assembleAnatomyCharacter(
   if (!headShaderOverride) {
     applyStudioLightingToShaderMaterial(headMat, studioLighting, true);
   }
+  const syncStylizedFaceUniforms = (headParams?: AnatomyHeadParams | null) => {
+    const faceNormalSmooth = (headParams as any)?.faceNormalSmooth ?? 0.42;
+    const cheekBlush = (headParams as any)?.cheekBlush ?? 0.28;
+    const comicShading = headParams?.comicShading ?? 0.38;
+    const apply = (mat: THREE.ShaderMaterial) => {
+      if (mat.uniforms.uFaceNormalSmooth) mat.uniforms.uFaceNormalSmooth.value = faceNormalSmooth;
+      if (mat.uniforms.uCheekBlush) mat.uniforms.uCheekBlush.value = cheekBlush;
+      if (mat.uniforms.uComicShading) mat.uniforms.uComicShading.value = comicShading;
+    };
+    if (!bodyShaderOverride) apply(skinMat);
+    if (!headShaderOverride) apply(headMat);
+  };
+  syncStylizedFaceUniforms(config.head);
   allShaderMats.push(headMat);
 
   let headCenterWorld = neckRingCentroid.clone().add(new THREE.Vector3(0, 0.085, 0.015));
@@ -263,6 +299,9 @@ export function assembleAnatomyCharacter(
   let headMeshRef: THREE.Mesh | null = null;
   let headScaleRef = 1;
   let headLocalPosRef = new THREE.Vector3();
+  let lastBuiltHead: BuiltBlenderHead | null = null;
+  let activeSubdivLevel: 0 | 1 | 2 = 1;
+  let activeFaceting = config.lowPolyFaceting ?? 0;
 
   if (blenderHeadPack) {
     const activeDetail = config.detailLevel ?? 0.5;
@@ -284,10 +323,13 @@ export function assembleAnatomyCharacter(
             noseScale: savedHead.noseScale,
             browRidge: savedHead.browRidge,
             lipFullness: savedHead.lipFullness,
+            upperLipVolume: savedHead.upperLipVolume,
+            lowerLipVolume: savedHead.lowerLipVolume,
             craniumWidth: savedHead.craniumWidth,
             craniumDepth: savedHead.craniumDepth,
             vLine: savedHead.vLine ?? 0.72,
             faceSmooth: savedHead.faceSmooth ?? 0.85,
+            faceShape: savedHead.faceShape,
           }
         : {}),
       ...(options?.blenderHeadParams ?? {}),
@@ -295,7 +337,11 @@ export function assembleAnatomyCharacter(
       subdivLevel: options?.blenderHeadParams?.subdivLevel ?? savedSubdiv ?? defaultSubdiv,
       faceting: options?.blenderHeadParams?.faceting ?? (config.lowPolyFaceting ?? 0),
     };
+    activeSubdivLevel = hp.subdivLevel;
+    activeFaceting = hp.faceting;
     const built = buildBlenderHeadGeometry(blenderHeadPack, hp);
+    lastBuiltHead = built;
+    attachHeadSkinRegionWeights(built.geometry);
     dollShellGeos.push(built.geometry);
     headGeoRef = built.geometry;
 
@@ -432,13 +478,13 @@ export function assembleAnatomyCharacter(
       } else {
         const pm = new THREE.MeshPhysicalMaterial({
           color: groupColor,
-          roughness: keepGroupColors ? 0.68 : 0.72,
+          roughness: keepGroupColors ? 0.64 : 0.56,
           metalness: 0.04,
-          clearcoat: keepGroupColors ? 0.04 : 0.08,
-          clearcoatRoughness: 0.55,
-          sheen: keepGroupColors ? 0.14 : 0.22,
-          sheenColor: new THREE.Color(config.hair.secondaryHighlightColor || '#7dd3fc'),
-          sheenRoughness: 0.62,
+          clearcoat: keepGroupColors ? 0.06 : 0.16,
+          clearcoatRoughness: keepGroupColors ? 0.52 : 0.45,
+          sheen: keepGroupColors ? 0.16 : 0.58,
+          sheenColor: new THREE.Color(config.hair.secondaryHighlightColor || '#9ab0e8'),
+          sheenRoughness: 0.44,
           side: THREE.DoubleSide,
         });
         allStdMats.push(pm);
@@ -496,26 +542,67 @@ export function assembleAnatomyCharacter(
 
   // 4. Mount shared DynamicFaceEngine directly on the built Blender head!
   const keyLightDir = new THREE.Vector3(...studioLighting.keyDir).normalize();
-  const activeHeadMode: 'generic' | 'planar' = (headMeshRef?.name.endsWith('planar') ? 'planar' : 'generic');
+  let activeHeadMode: HeadFamilyMode = headMeshRef?.name.endsWith('stylized')
+    ? 'stylized'
+    : headMeshRef?.name.endsWith('planar')
+      ? 'planar'
+      : 'generic';
   let activeLandmarkMap: HeadLandmarkMapData | null | undefined =
     options?.landmarkMap !== undefined
       ? options.landmarkMap
       : (config.head?.landmarkMaps?.[activeHeadMode] as HeadLandmarkMapData | undefined);
 
-  // Cache baseline rest landmark coordinates for this head mode so zero-override default keeps R4 exact pixels
+  const syncHeadShaderLandmarks = () => {
+    if (!headMat?.uniforms?.uEyeCenterR || !activeEvaluatedLandmarks) return;
+    const lm = activeEvaluatedLandmarks;
+    const eyeMid = (side: 'l' | 'r', target: THREE.Vector3) => {
+      const iP = lm[`eye_${side}_inner` as HeadLandmarkName].surfacePoint;
+      const oP = lm[`eye_${side}_outer` as HeadLandmarkName].surfacePoint;
+      const uP = lm[`eye_${side}_upper` as HeadLandmarkName].surfacePoint;
+      const lP = lm[`eye_${side}_lower` as HeadLandmarkName].surfacePoint;
+      target.set(
+        (iP.x + oP.x) * 0.5,
+        (iP.y + oP.y + uP.y + lP.y) * 0.25,
+        (iP.z + oP.z + uP.z + lP.z) * 0.25,
+      );
+    };
+    eyeMid('r', headMat.uniforms.uEyeCenterR.value as THREE.Vector3);
+    eyeMid('l', headMat.uniforms.uEyeCenterL.value as THREE.Vector3);
+    const eW = Math.hypot(
+      lm.eye_r_outer.surfacePoint.x - lm.eye_r_inner.surfacePoint.x,
+      lm.eye_r_outer.surfacePoint.y - lm.eye_r_inner.surfacePoint.y,
+    ) * 0.5;
+    const eH = Math.abs(lm.eye_r_upper.surfacePoint.y - lm.eye_r_lower.surfacePoint.y) * 0.5;
+    (headMat.uniforms.uEyeHalfSize.value as THREE.Vector2).set(Math.max(0.008, eW), Math.max(0.004, eH));
+    (headMat.uniforms.uNoseTipPos.value as THREE.Vector3).copy(lm.nose_tip.surfacePoint);
+    (headMat.uniforms.uNoseBasePos.value as THREE.Vector3).copy(lm.nose_base.surfacePoint);
+    (headMat.uniforms.uMouthCenterPos.value as THREE.Vector3).copy(lm.mouth_center.surfacePoint);
+  };
+
+  // Cache baseline rest landmark coordinates per head mode so switching between generic/planar/stylized
+  // always binds against the matching baseQuadId topology and zero-override defaults keep exact pixels.
+  const restLandmarksCache = new Map<HeadFamilyMode, LandmarkPinRecord>();
+  const getRestLandmarks = (mode: HeadFamilyMode): LandmarkPinRecord | null => {
+    const cached = restLandmarksCache.get(mode);
+    if (cached) return cached;
+    if (!blenderHeadPack) return null;
+    const restBuilt = buildBlenderHeadGeometry(blenderHeadPack, {
+      ...createDefaultBlenderHeadParams(),
+      mode,
+      subdivLevel: mode === 'stylized' ? 0 : 1,
+      faceting: 0,
+    });
+    const restRes = resolveHeadLandmarks(restBuilt.geometry, mode, null);
+    restBuilt.geometry.dispose();
+    restLandmarksCache.set(mode, restRes.pins);
+    return restRes.pins;
+  };
   let restLandmarks: LandmarkPinRecord | null = null;
   let activeEvaluatedLandmarks: LandmarkPinRecord | null = null;
   if (blenderHeadPack && headGeoRef) {
-    const restBuilt = buildBlenderHeadGeometry(blenderHeadPack, {
-      ...createDefaultBlenderHeadParams(),
-      mode: activeHeadMode,
-      subdivLevel: activeHeadMode === 'planar' ? 1 : 1,
-      faceting: 0,
-    });
-    const restRes = resolveHeadLandmarks(restBuilt.geometry, activeHeadMode, null);
-    restLandmarks = restRes.pins;
-    restBuilt.geometry.dispose();
+    restLandmarks = getRestLandmarks(activeHeadMode);
     activeEvaluatedLandmarks = resolveHeadLandmarks(headGeoRef, activeHeadMode, activeLandmarkMap).pins;
+    syncHeadShaderLandmarks();
   }
 
   // Keep un-bound base document separate so re-binding when a pin moves never accumulates drift!
@@ -691,15 +778,16 @@ export function assembleAnatomyCharacter(
     group.add(violetOutfitRuntime.group);
   }
 
-  const outfitRuntime = useVioletOutfit
-    ? null
-    : buildVesperOutfit(
+  const useVesperOutfit = config.outfit.enabled && config.outfit.style === 'vesper_lacquer';
+  const outfitRuntime = useVesperOutfit
+    ? buildVesperOutfit(
         pack,
         anatomy,
         config.outfit,
         noirMood,
         config.detailLevel ?? 0.5,
-      );
+      )
+    : null;
   if (outfitRuntime) {
     for (const m of outfitRuntime.materials) {
       applyStudioLightingToShaderMaterial(m, studioLighting, false);
@@ -748,6 +836,7 @@ export function assembleAnatomyCharacter(
     activeLandmarkMap = map;
     if (!headGeoRef) return;
     activeEvaluatedLandmarks = resolveHeadLandmarks(headGeoRef, activeHeadMode, activeLandmarkMap).pins;
+    syncHeadShaderLandmarks();
     if (baseFaceDoc) {
       activeFaceDoc = bindDoc(baseFaceDoc);
       if (faceView && activeFaceDoc) {
@@ -756,6 +845,7 @@ export function assembleAnatomyCharacter(
         faceView.setLookOverrides?.({
           eclipseFace: def.palette.eclipseFace,
           monochrome: def.palette.monochrome,
+          softPortrait: activeGraphicLook === 'painterly_skin',
         });
         if (faceState) {
           const fr = evaluateFaceFrame(activeFaceDoc, faceState, faceControls, 0);
@@ -772,41 +862,112 @@ export function assembleAnatomyCharacter(
     options?.graphicLook ?? config.graphicLook ?? 'standard';
   let activeLookControls: Partial<GraphicLookControls> | null | undefined =
     options?.lookControls ?? config.lookControls;
+  let activeStudio = studioLighting;
+
+  let portraitOutline: THREE.Mesh | undefined;
+  const setPortraitOutline = (visible: boolean) => {
+    if (!portraitOutline && visible && headMeshRef) {
+      const ink = new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        transparent: true,
+        depthWrite: false,
+        uniforms: { uInk: { value: new THREE.Color('#2c2036') } },
+        vertexShader: `
+          varying float vHeight;
+          varying float vAbsX;
+          varying float vZ;
+          varying vec3 vNormalW;
+          varying vec3 vViewDir;
+          void main() {
+            vHeight = position.y;
+            vAbsX = abs(position.x);
+            vZ = position.z;
+            // Suppress hull thickness at ear helix & neck opening so no jagged seam shows
+            float neckFade = smoothstep(-0.106, -0.082, position.y);
+            float earSuppress = 1.0 - smoothstep(0.064, 0.082, abs(position.x)) * (1.0 - smoothstep(0.025, 0.045, abs(position.y + 0.024)));
+            float width = 0.00055 * neckFade * (0.25 + 0.75 * earSuppress);
+            vec3 expanded = position + normalize(normal) * width;
+            vec4 wp = modelMatrix * vec4(expanded, 1.0);
+            vNormalW = normalize(mat3(modelMatrix) * normal);
+            vViewDir = normalize(cameraPosition - wp.xyz);
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: `
+          uniform vec3 uInk;
+          varying float vHeight;
+          varying float vAbsX;
+          varying float vZ;
+          varying vec3 vNormalW;
+          varying vec3 vViewDir;
+          void main() {
+            if (vHeight < -0.104) discard;
+            // Fade softly on ears & grazing folds for delicate selective R11 ink
+            float earFade = 1.0 - smoothstep(0.066, 0.080, vAbsX) * (1.0 - smoothstep(0.032, 0.050, abs(vHeight + 0.024)));
+            float neckFade = smoothstep(-0.104, -0.086, vHeight);
+            float rimAlpha = smoothstep(0.0, 0.25, abs(dot(normalize(vNormalW), normalize(vViewDir)))) * 0.78;
+            float alpha = earFade * neckFade * rimAlpha;
+            if (alpha < 0.04) discard;
+            gl_FragColor = vec4(uInk, alpha);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }
+        `,
+      });
+      portraitOutline = new THREE.Mesh(headMeshRef.geometry, ink);
+      portraitOutline.name = 'portrait_head_outline';
+      portraitOutline.raycast = () => {};
+      headMeshRef.add(portraitOutline);
+      allShaderMats.push(ink);
+    }
+    if (portraitOutline) portraitOutline.visible = visible;
+  };
 
   const applyGraphicLook = (lookId: GraphicLookId, controlsPatch?: Partial<GraphicLookControls> | null) => {
     activeGraphicLook = lookId;
     if (controlsPatch !== undefined) activeLookControls = controlsPatch;
     const def = GRAPHIC_LOOKS[lookId] ?? GRAPHIC_LOOKS.standard;
     const eff = resolveEffectiveLookControls(lookId, activeLookControls);
-    const isGraphic = lookId !== 'standard';
+    const isPainterly = lookId === 'painterly_skin';
+    const isGraphic = lookId !== 'standard' && !isPainterly;
     const p = def.palette;
+    setPortraitOutline(isPainterly && !isClayActive);
 
     // Apply head & body skin graphic uniforms (preserve authored charcoal skin on Violet Harlequin & dark skins!)
     const skinLuma = new THREE.Color(config.skin.baseColor).getHSL({ h: 0, s: 0, l: 0 }).l;
     const preserveOwnSkin =
       Boolean(p.preserveCharSkin) &&
       (config.outfit.style === 'violet_harlequin' || skinLuma < 0.50);
-    const litHex = preserveOwnSkin ? config.skin.baseColor : p.litSkin;
-    const shadowHex = preserveOwnSkin
+    const authoredSkin = new THREE.Color(config.skin.baseColor);
+    const litSkin = new THREE.Color(p.litSkin);
+    if (preserveOwnSkin) litSkin.copy(authoredSkin);
+    else if (!p.eclipseFace && p.monochrome === 0) litSkin.lerp(authoredSkin, 0.58);
+    const shadowTint = preserveOwnSkin
       ? (activeLookControls?.shadowTint ?? '#2f2f3d')
       : (activeLookControls?.shadowTint ?? p.shadowSkin);
+    const shadowSkin = new THREE.Color(shadowTint);
+    if (!activeLookControls?.shadowTint && !preserveOwnSkin && !p.eclipseFace && p.monochrome === 0) {
+      shadowSkin.lerp(authoredSkin.multiplyScalar(0.52), 0.28);
+    }
 
     const setSkinLook = (mat: THREE.ShaderMaterial, isHead: boolean) => {
       const u = mat.uniforms;
       if (u.uGraphicMode) u.uGraphicMode.value = isGraphic ? 1.0 : 0.0;
-      if (u.uLitColor) (u.uLitColor.value as THREE.Color).set(litHex);
-      if (u.uShadowColor) (u.uShadowColor.value as THREE.Color).set(shadowHex);
-      if (u.uRimColor) (u.uRimColor.value as THREE.Color).set(p.rimColor);
+      if (u.uPainterlySkin) u.uPainterlySkin.value = isPainterly ? 1.0 : 0.0;
+      if (u.uLitColor) (u.uLitColor.value as THREE.Color).copy(litSkin);
+      if (u.uShadowColor) (u.uShadowColor.value as THREE.Color).copy(shadowSkin);
+      if (u.uRimColor && (isGraphic || isPainterly)) (u.uRimColor.value as THREE.Color).set(p.rimColor);
       if (u.uBandThreshold) u.uBandThreshold.value = eff.bandThreshold;
       if (u.uEdgeSharpness) u.uEdgeSharpness.value = eff.edgeSharpness;
       if (u.uRimAmount) u.uRimAmount.value = eff.rimAmount;
       if (u.uEclipseMode) u.uEclipseMode.value = p.eclipseFace ? 1.0 : 0.0;
       if (u.uMonochrome) u.uMonochrome.value = p.monochrome;
-      if (u.uKeyDir && isGraphic) (u.uKeyDir.value as THREE.Vector3).set(...p.keyDir).normalize();
+      if (u.uKeyDir) (u.uKeyDir.value as THREE.Vector3).set(...(isGraphic ? p.keyDir : activeStudio.keyDir)).normalize();
       if (isHead && u.uFacePlaneSimplify) u.uFacePlaneSimplify.value = eff.facePlaneSimplify;
     };
     if (!headShaderOverride) setSkinLook(headMat, true);
     if (!bodyShaderOverride) setSkinLook(skinMat, false);
+    syncStylizedFaceUniforms(config.head);
 
     // Apply outfit graphic uniforms
     if (outfitRuntime) {
@@ -820,7 +981,7 @@ export function assembleAnatomyCharacter(
         if (u.uEdgeSharpness) u.uEdgeSharpness.value = eff.edgeSharpness;
         if (u.uRimAmount) u.uRimAmount.value = eff.rimAmount;
         if (u.uInkDensity) u.uInkDensity.value = eff.inkDensity;
-        if (u.uKeyDir && isGraphic) (u.uKeyDir.value as THREE.Vector3).set(...p.keyDir).normalize();
+        if (u.uKeyDir) (u.uKeyDir.value as THREE.Vector3).set(...(isGraphic ? p.keyDir : activeStudio.keyDir)).normalize();
         if (isGraphic && u.uBaseColor && u.uIsRidge?.value < 0.5) {
           (u.uBaseColor.value as THREE.Color).set(p.outfitBase);
         }
@@ -835,10 +996,15 @@ export function assembleAnatomyCharacter(
       for (const hm of hairMeshGroupMeshes) {
         const mat = hm.material;
         if (mat instanceof THREE.MeshPhysicalMaterial) {
-          const baseCol = isGraphic ? new THREE.Color(p.hairBase) : (savedStdColors.get(mat) ?? new THREE.Color(config.hair.baseColor));
+          const baseCol = isGraphic
+            ? new THREE.Color(p.hairBase)
+            : isPainterly
+              ? new THREE.Color(p.hairBase).lerp(savedStdColors.get(mat) ?? new THREE.Color(config.hair.baseColor), 0.35)
+              : (savedStdColors.get(mat) ?? new THREE.Color(config.hair.baseColor));
           mat.color.copy(baseCol);
           mat.sheenColor.set(p.hairRim);
-          mat.clearcoat = Math.min(0.18, p.hairGlintSharp * 0.22);
+          mat.clearcoat = isPainterly ? 0.16 : Math.min(0.24, p.hairGlintSharp * 0.28);
+          mat.sheen = isPainterly ? 0.58 : 0.32;
         }
       }
     }
@@ -848,8 +1014,9 @@ export function assembleAnatomyCharacter(
       faceView.setLookOverrides?.({
         eclipseFace: p.eclipseFace,
         monochrome: p.monochrome,
+        softPortrait: isPainterly,
       });
-      if (isGraphic) keyLightDir.set(...p.keyDir).normalize();
+      keyLightDir.set(...(isGraphic ? p.keyDir : activeStudio.keyDir)).normalize();
       if (faceState && activeFaceDoc) {
         const fr = evaluateFaceFrame(activeFaceDoc, faceState, faceControls, 0);
         faceView.sync(fr, activeFaceDoc, keyLightDir);
@@ -869,6 +1036,7 @@ export function assembleAnatomyCharacter(
 
   const setClayMode = (clay: boolean) => {
     isClayActive = clay;
+    setPortraitOutline(!clay && activeGraphicLook === 'painterly_skin');
     const val = clay ? 1.0 : 0.0;
     for (const m of allShaderMats) {
       if (m.uniforms.uClayMode) m.uniforms.uClayMode.value = val;
@@ -890,6 +1058,7 @@ export function assembleAnatomyCharacter(
 
   const setStudioLighting = (id: StudioLightingId) => {
     const cfg = STUDIO_LIGHTING_PRESETS[id] ?? STUDIO_LIGHTING_PRESETS.sculpt_studio;
+    activeStudio = cfg;
     keyLightDir.set(...cfg.keyDir).normalize();
     if (!bodyShaderOverride) applyStudioLightingToShaderMaterial(skinMat, cfg, false);
     if (!headShaderOverride) applyStudioLightingToShaderMaterial(headMat, cfg, true);
@@ -933,6 +1102,109 @@ export function assembleAnatomyCharacter(
   let hasPrevHead = false;
   let swaySmoothed = 0;
 
+  const updateHeadShape = (
+    headParams: AnatomyHeadParams,
+    landmarkMapOverride?: HeadLandmarkMapData | null,
+  ): boolean => {
+    if (!blenderHeadPack || !headMeshRef) return false;
+    const nextMode: HeadFamilyMode = headParams.mode ?? activeHeadMode;
+    const modeChanged = nextMode !== activeHeadMode;
+    if (modeChanged) {
+      activeHeadMode = nextMode;
+      headMeshRef.name = `blender_cc0_head_${nextMode}`;
+      restLandmarks = getRestLandmarks(nextMode);
+      activeLandmarkMap =
+        landmarkMapOverride !== undefined
+          ? landmarkMapOverride
+          : (config.head?.landmarkMaps?.[nextMode] as HeadLandmarkMapData | undefined);
+    }
+    const activeDetail = config.detailLevel ?? 0.5;
+    const defaultSubdiv: 0 | 1 | 2 = activeDetail < 0.25 ? 0 : activeDetail < 0.75 ? 1 : 2;
+    const nextSubdiv = (headParams.subdivLevel >= 0 ? headParams.subdivLevel : defaultSubdiv) as 0 | 1 | 2;
+    const hp: BlenderHeadParams = {
+      ...createDefaultBlenderHeadParams(),
+      mode: nextMode,
+      feminine: headParams.feminine,
+      jawWidth: headParams.jawWidth,
+      chinWidth: headParams.chinWidth,
+      chinLength: headParams.chinLength,
+      cheekbone: headParams.cheekbone,
+      noseScale: headParams.noseScale,
+      browRidge: headParams.browRidge,
+      lipFullness: headParams.lipFullness,
+      upperLipVolume: headParams.upperLipVolume,
+      lowerLipVolume: headParams.lowerLipVolume,
+      craniumWidth: headParams.craniumWidth,
+      craniumDepth: headParams.craniumDepth,
+      vLine: headParams.vLine ?? 0.72,
+      faceSmooth: headParams.faceSmooth ?? 0.85,
+      faceShape: headParams.faceShape,
+      subdivLevel: nextSubdiv,
+      faceting: activeFaceting,
+    };
+    activeSubdivLevel = nextSubdiv;
+    const built = buildBlenderHeadGeometry(blenderHeadPack, hp);
+    attachHeadSkinRegionWeights(built.geometry);
+    const oldGeo = headGeoRef;
+    headMeshRef.geometry = built.geometry;
+    headGeoRef = built.geometry;
+    lastBuiltHead = built;
+    if (portraitOutline) {
+      portraitOutline.geometry = built.geometry;
+    }
+    if (oldGeo) {
+      const idx = dollShellGeos.indexOf(oldGeo);
+      if (idx >= 0) dollShellGeos.splice(idx, 1);
+      oldGeo.dispose();
+    }
+    dollShellGeos.push(built.geometry);
+
+    if (landmarkMapOverride !== undefined) activeLandmarkMap = landmarkMapOverride;
+    activeEvaluatedLandmarks = resolveHeadLandmarks(headGeoRef, activeHeadMode, activeLandmarkMap).pins;
+    syncHeadShaderLandmarks();
+    syncStylizedFaceUniforms(headParams);
+
+    if (baseFaceDoc && faceView) {
+      activeFaceDoc = bindDoc(baseFaceDoc);
+      if (activeFaceDoc) {
+        faceView.refreshSurfaceProxy?.(headMeshRef);
+        faceView.setDocument(activeFaceDoc);
+        const def = GRAPHIC_LOOKS[activeGraphicLook] ?? GRAPHIC_LOOKS.standard;
+        faceView.setLookOverrides?.({
+          eclipseFace: def.palette.eclipseFace,
+          monochrome: def.palette.monochrome,
+          softPortrait: activeGraphicLook === 'painterly_skin',
+        });
+        if (faceState) {
+          const fr = evaluateFaceFrame(activeFaceDoc, faceState, faceControls, 0);
+          faceView.sync(fr, activeFaceDoc, keyLightDir);
+        }
+      }
+    }
+    if (overlayEnabled) {
+      setLandmarkOverlay(true, overlaySelectedPin);
+    }
+    return true;
+  };
+
+  const getHeadCageState = (): HeadCageState | null => {
+    if (!lastBuiltHead) return null;
+    return {
+      mode: activeHeadMode,
+      cagePositions: lastBuiltHead.cagePositions,
+      topologyInfo: lastBuiltHead.topologyInfo,
+      safety: lastBuiltHead.safety,
+      proportions: activeEvaluatedLandmarks
+        ? measureFaceProportions(lastBuiltHead.cagePositions, activeEvaluatedLandmarks)
+        : null,
+      appliedDeltaCount: lastBuiltHead.appliedDeltaCount,
+      editWarnings: lastBuiltHead.editWarnings,
+      headScale: headScaleRef,
+    };
+  };
+
+  void activeSubdivLevel;
+
   return {
     group,
     anatomy,
@@ -945,6 +1217,8 @@ export function assembleAnatomyCharacter(
     setWardrobeLayers,
     setLandmarkOverlay,
     setLandmarkMap,
+    updateHeadShape,
+    getHeadCageState,
     getHeadSurfaceMap: () => (headGeoRef?.userData.headSurfaceMap as HeadSurfaceMap | undefined) ?? null,
     getHeadGeometry: () => headGeoRef,
     getEvaluatedLandmarks: () => activeEvaluatedLandmarks,

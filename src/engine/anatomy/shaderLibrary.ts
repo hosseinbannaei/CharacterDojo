@@ -143,6 +143,32 @@ export const STUDIO_LIGHTING_PRESETS: Record<StudioLightingId, StudioLightingCon
     showGrid: true,
     exposure: 1.08,
   },
+  portrait_studio: {
+    label: 'Portrait Studio',
+    keyDir: [0.68, 0.53, 0.62],
+    keyColor: '#fff0e8',
+    keyIntensity: 1.65,
+    fillDir: [-0.62, 0.18, 0.72],
+    fillColor: '#c4ccff',
+    fillIntensity: 0.46,
+    rimDir: [-0.55, 0.52, -0.72],
+    rimColor: '#bac6ff',
+    rimIntensity: 0.92,
+    hemiSky: '#d8def2',
+    hemiGround: '#423245',
+    hemiIntensity: 0.42,
+    bgTop: '#252738',
+    bgMid: '#494961',
+    bgBottom: '#1a1b27',
+    accentGlowA: '#bdc8ed',
+    accentGlowB: '#9e83b6',
+    floorColor: '#2d2e40',
+    floorRoughness: 0.76,
+    floorMetalness: 0.02,
+    showRain: false,
+    showGrid: false,
+    exposure: 1,
+  },
   sculpt_studio: {
     label: 'Sculpt Studio',
     keyDir: [0.62, 0.78, 0.58],
@@ -587,6 +613,8 @@ void main() {
   }
 
   gl_FragColor = vec4(max(color, vec3(0.0)), 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
 }
 `;
 

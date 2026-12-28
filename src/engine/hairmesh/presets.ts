@@ -243,77 +243,99 @@ function addSmoothFringe(
 }
 
 /**
- * 1. Vesper Noir Bob (R3/R4) — lifted crown, S-curve cheek framing with flipped wavy tips,
- *    and broken tapered side-swept locks leaving the near eye & brow cleanly readable!
+ * 1. Vesper Noir Bob (R10/R11) — lifted crown, softer tapered cheek-framing S-curves,
+ *    and layered slender feathery asymmetrical swept locks over a smooth curved under-fringe
+ *    veil seated cleanly on the scalp (viewer-right eye & brow stay legible).
  */
 export function createVesperBobHairMeshProject(): HairMeshProject {
   const b = createBuilder();
-  // Gently flared hem + lifted crown curve replaces the blunt vertical helmet
-  const apex = addSeamlessShell(b, 'bob_shell', -0.106, 0.016);
+  // Slightly softer flareOut keeps the bob shell from reading like a blunt solid cone
+  const apex = addSeamlessShell(b, 'bob_shell', -0.106, 0.010);
+  const apexAnchor = b.anchors.find((a) => a.id === apex);
+  if (apexAnchor) {
+    apexAnchor.pos = [0, 0.121, -0.012];
+  }
 
-  // Soft continuous under-fringe curtain closing any bare forehead/scalp gap behind the swept locks
+  // Smoother curved under-fringe veil seated cleanly across forehead & temples
   const underFringe = [
-    { a: [-0.068, 0.096, 0.064], mid: [-0.058, 0.056, 0.092], tip: [-0.044, 0.036, 0.090] },
-    { a: [-0.028, 0.104, 0.084], mid: [-0.016, 0.060, 0.100], tip: [0.000, 0.038, 0.096] },
-    { a: [0.018, 0.104, 0.084], mid: [0.034, 0.060, 0.100], tip: [0.048, 0.034, 0.094] },
-    { a: [0.056, 0.098, 0.072], mid: [0.070, 0.054, 0.088], tip: [0.076, 0.024, 0.080] },
+    { a: [-0.068, 0.096, 0.064], mid: [-0.062, 0.052, 0.086], tip: [-0.052, 0.018, 0.084] },
+    { a: [-0.036, 0.103, 0.082], mid: [-0.026, 0.054, 0.094], tip: [-0.016, 0.024, 0.091] },
+    { a: [-0.002, 0.105, 0.086], mid: [0.008, 0.055, 0.096], tip: [0.020, 0.026, 0.092] },
+    { a: [0.032, 0.103, 0.082], mid: [0.044, 0.053, 0.093], tip: [0.056, 0.022, 0.088] },
+    { a: [0.060, 0.097, 0.070], mid: [0.072, 0.049, 0.084], tip: [0.078, 0.016, 0.078] },
   ] as Array<{ a: Vec3; mid: Vec3; tip: Vec3 }>;
   for (let i = 0; i < underFringe.length - 1; i++) {
     const s0 = underFringe[i];
     const s1 = underFringe[i + 1];
     const cA = b.addCurve(`ves_uf_${i}_a`, 'bob_bangs', [apex, b.addAnchor(`ufa_${i}`, s0.a, 1), b.addAnchor(`ufm_${i}`, s0.mid, 1), b.addAnchor(`uft_${i}`, s0.tip, 1)], 1);
     const cB = b.addCurve(`ves_uf_${i}_b`, 'bob_bangs', [apex, b.addAnchor(`ufb_${i}`, s1.a, 1), b.addAnchor(`ufn_${i}`, s1.mid, 1), b.addAnchor(`ufu_${i}`, s1.tip, 1)], 1);
-    b.addWall(`ves_uf_${i}_w`, 'bob_bangs', cA.id, cB.id, 0.0028, 3, 0.18);
+    b.addWall(`ves_uf_${i}_w`, 'bob_bangs', cA.id, cB.id, 0.0024, 4, 0.42);
   }
 
-  // Broken side-swept tapered locks (parted slightly left-of-center so viewer-right brow/eye stays open!)
+  // Layered slender feathery asymmetrical swept locks (parted left-of-center; viewer-right eye/brow clear)
   const sweptLocks: Array<{ id: string; a: Vec3[]; b: Vec3[]; bulge: number; taper: number }> = [
-    // Swept right curtain lock grazing outer temple (leaves eye fully readable!)
+    // Swept right curtain lock grazing outer temple (leaves viewer-right eye & brow open)
     {
       id: 'ves_sweep_r1',
-      a: [[0.002, 0.106, 0.090], [0.034, 0.058, 0.106], [0.062, 0.018, 0.096], [0.074, -0.028, 0.082]],
-      b: [[0.034, 0.102, 0.082], [0.066, 0.050, 0.096], [0.086, 0.006, 0.084], [0.090, -0.048, 0.068]],
-      bulge: 0.0040,
-      taper: 0.78,
+      a: [[0.008, 0.106, 0.087], [0.038, 0.054, 0.099], [0.064, 0.014, 0.092], [0.075, -0.030, 0.079]],
+      b: [[0.028, 0.103, 0.082], [0.058, 0.048, 0.093], [0.078, 0.006, 0.084], [0.083, -0.044, 0.070]],
+      bulge: 0.0034,
+      taper: 0.90,
     },
-    // Inner broken tapered wisp arching gracefully toward the bridge/brow peak
+    // Slender inner feathered wisp arching gently toward the brow peak
     {
       id: 'ves_sweep_r2',
-      a: [[-0.018, 0.106, 0.090], [0.002, 0.060, 0.106], [0.022, 0.028, 0.100]],
-      b: [[0.014, 0.104, 0.088], [0.038, 0.054, 0.102], [0.054, 0.020, 0.095]],
-      bulge: 0.0036,
-      taper: 0.80,
+      a: [[-0.008, 0.105, 0.087], [0.010, 0.054, 0.098], [0.028, 0.020, 0.094]],
+      b: [[0.008, 0.104, 0.086], [0.026, 0.050, 0.096], [0.042, 0.012, 0.091]],
+      bulge: 0.0030,
+      taper: 0.92,
     },
-    // Left parted eyebrow-grazing lock sweeping across left temple
+    // Fine outer temple feather wisp on viewer-right
+    {
+      id: 'ves_feather_r',
+      a: [[0.044, 0.100, 0.076], [0.070, 0.048, 0.088], [0.084, -0.004, 0.078], [0.086, -0.056, 0.064]],
+      b: [[0.058, 0.096, 0.068], [0.082, 0.042, 0.079], [0.092, -0.012, 0.070], [0.092, -0.066, 0.056]],
+      bulge: 0.0028,
+      taper: 0.88,
+    },
+    // Left parted slender lock sweeping across left temple
     {
       id: 'ves_sweep_l1',
-      a: [[-0.064, 0.098, 0.064], [-0.088, 0.048, 0.078], [-0.092, -0.006, 0.078], [-0.082, -0.062, 0.070]],
-      b: [[-0.026, 0.104, 0.088], [-0.048, 0.056, 0.102], [-0.058, 0.014, 0.096], [-0.062, -0.036, 0.082]],
-      bulge: 0.0042,
-      taper: 0.78,
+      a: [[-0.060, 0.099, 0.066], [-0.082, 0.046, 0.079], [-0.086, -0.008, 0.079], [-0.079, -0.060, 0.071]],
+      b: [[-0.036, 0.103, 0.082], [-0.056, 0.052, 0.094], [-0.064, 0.008, 0.090], [-0.068, -0.040, 0.080]],
+      bulge: 0.0034,
+      taper: 0.90,
     },
-    // Short feathered lock right beside the part (creates dynamic asymmetry vs blunt straight bangs!)
+    // Short feathered lock right beside the part (dynamic asymmetry)
     {
       id: 'ves_sweep_l2',
-      a: [[-0.040, 0.104, 0.085], [-0.044, 0.060, 0.101], [-0.030, 0.028, 0.098]],
-      b: [[-0.012, 0.106, 0.090], [-0.012, 0.062, 0.104], [0.000, 0.032, 0.099]],
-      bulge: 0.0034,
-      taper: 0.80,
+      a: [[-0.036, 0.104, 0.084], [-0.040, 0.054, 0.096], [-0.030, 0.014, 0.092]],
+      b: [[-0.018, 0.105, 0.087], [-0.018, 0.055, 0.098], [-0.012, 0.022, 0.094]],
+      bulge: 0.0029,
+      taper: 0.92,
     },
-    // Wavy cheek-framing S-curve tips flanking jaw (left & right)
+    // Delicate left temple feather strand
+    {
+      id: 'ves_feather_l',
+      a: [[-0.072, 0.092, 0.054], [-0.092, 0.038, 0.066], [-0.094, -0.018, 0.066], [-0.088, -0.072, 0.058]],
+      b: [[-0.058, 0.096, 0.066], [-0.078, 0.044, 0.078], [-0.082, -0.010, 0.076], [-0.078, -0.062, 0.066]],
+      bulge: 0.0028,
+      taper: 0.88,
+    },
+    // Softer tapered cheek-framing S-curve tips flanking jaw (left & right)
     {
       id: 'ves_flip_l',
-      a: [[-0.076, 0.086, 0.048], [-0.098, 0.022, 0.058], [-0.090, -0.056, 0.062], [-0.106, -0.108, 0.054]],
-      b: [[-0.062, 0.092, 0.060], [-0.080, 0.028, 0.072], [-0.074, -0.048, 0.074], [-0.086, -0.102, 0.064]],
-      bulge: 0.0042,
-      taper: 0.62,
+      a: [[-0.076, 0.086, 0.048], [-0.094, 0.022, 0.058], [-0.086, -0.054, 0.062], [-0.094, -0.104, 0.054]],
+      b: [[-0.064, 0.092, 0.060], [-0.079, 0.028, 0.071], [-0.073, -0.048, 0.073], [-0.080, -0.098, 0.063]],
+      bulge: 0.0034,
+      taper: 0.78,
     },
     {
       id: 'ves_flip_r',
-      a: [[0.062, 0.092, 0.060], [0.080, 0.028, 0.072], [0.074, -0.048, 0.074], [0.086, -0.102, 0.064]],
-      b: [[0.076, 0.086, 0.048], [0.098, 0.022, 0.058], [0.090, -0.056, 0.062], [0.106, -0.108, 0.054]],
-      bulge: 0.0042,
-      taper: 0.62,
+      a: [[0.064, 0.092, 0.060], [0.079, 0.028, 0.071], [0.073, -0.048, 0.073], [0.080, -0.098, 0.063]],
+      b: [[0.076, 0.086, 0.048], [0.094, 0.022, 0.058], [0.086, -0.054, 0.062], [0.094, -0.104, 0.054]],
+      bulge: 0.0034,
+      taper: 0.78,
     },
   ];
   for (const lk of sweptLocks) {
@@ -342,8 +364,8 @@ export function createVesperBobHairMeshProject(): HairMeshProject {
         visible: true,
         color: '#141a2a',
         symmetryX: true,
-        loopStep: 0.012,
-        relaxIterations: 2,
+        loopStep: 0.010,
+        relaxIterations: 3,
         faceting: 0.0,
         weldThreshold: 0.0005,
       },

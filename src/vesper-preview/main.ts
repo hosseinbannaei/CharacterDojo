@@ -1317,8 +1317,8 @@ if (toolbar && !isHeadless) {
       body.appendChild(hpRow);
 
       addSec('Sculpt Sliders (Blender CC0)');
-      const hk = (l: string, k: keyof LiveState['blenderHead'], min: number, max: number) =>
-        makeRangeRow(body, l, () => liveState.blenderHead[k] ?? 0, (v) => { liveState.blenderHead[k] = v; }, min, max, 0.02);
+      const hk = (l: string, k: Exclude<keyof LiveState['blenderHead'], 'mode' | 'faceShape'>, min: number, max: number) =>
+        makeRangeRow(body, l, () => (liveState.blenderHead[k] as number | undefined) ?? 0, (v) => { (liveState.blenderHead as Record<string, unknown>)[k] = v; }, min, max, 0.02);
       hk('V-Line Jaw', 'vLine', 0, 1);
       hk('Face Smooth', 'faceSmooth', 0, 1);
       hk('Feminine', 'feminine', 0, 1);

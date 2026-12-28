@@ -205,8 +205,8 @@ describe('Face studies, Violet Harlequin & graphic looks (ART.md / LIGHT.md)', (
     }
   });
 
-  it('defines all five R1/R3/R4 graphic looks plus legacy standard cleanly', () => {
-    expect(GRAPHIC_LOOK_ORDER).toEqual(['crimson_ink', 'ink_portrait', 'eclipse', 'cut_ink', 'neon_rain', 'standard']);
+  it('defines the reference looks, painterly skin and legacy standard cleanly', () => {
+    expect(GRAPHIC_LOOK_ORDER).toEqual(['crimson_ink', 'ink_portrait', 'eclipse', 'cut_ink', 'neon_rain', 'painterly_skin', 'standard']);
     expect(GRAPHIC_LOOKS.eclipse.palette.eclipseFace).toBe(true);
     expect(GRAPHIC_LOOKS.cut_ink.palette.fabricHalftone).toBe(1.0);
     expect(GRAPHIC_LOOKS.ink_portrait.palette.monochrome).toBe(1.0);
@@ -227,7 +227,9 @@ describe('Face studies, Violet Harlequin & graphic looks (ART.md / LIGHT.md)', (
 
     const vParsed = CharacterProjectV1Schema.parse(JSON.parse(JSON.stringify(vesper)));
     const hParsed = CharacterProjectV1Schema.parse(JSON.parse(JSON.stringify(violet)));
-    expect(vParsed.anatomy?.graphicLook).toBe('crimson_ink');
+    expect(vParsed.anatomy?.graphicLook).toBe('painterly_skin');
+    expect(vParsed.anatomy?.head?.upperLipVolume).toBeCloseTo(0.17);
+    expect(vParsed.anatomy?.head?.lowerLipVolume).toBeCloseTo(0.22);
     expect(hParsed.anatomy?.skin.baseColor).toBe('#5c5c6c');
     expect(hParsed.anatomy?.dynamicFace?.document?.id).toBe('violet_harlequin');
   });

@@ -1,6 +1,6 @@
 import { AnatomyConfigSchema, type AnatomyConfig } from './anatomySchema';
 import { CharacterProjectV1Schema, type CharacterProjectV1 } from '../schema/characterSchema';
-import { createRegularHumanPreset } from '../body/starters';
+import { createAnatomyProjectBase } from './humanPreset';
 import { createDefaultBlenderHeadParams } from '../head/blenderHeadRuntime';
 import { createVioletHarlequinFaceDoc } from '../face/dynamicFacePresets';
 
@@ -159,30 +159,12 @@ export function createVioletHarlequinAnatomyConfig(): AnatomyConfig {
 }
 
 export function createVioletHarlequinProject(options?: { id?: string; name?: string }): CharacterProjectV1 {
-  const base = createRegularHumanPreset();
-  return CharacterProjectV1Schema.parse({
-    ...base,
-    version: 1,
-    skeleton: 'canonical_19_v1',
+  const base = createAnatomyProjectBase({
     id: options?.id ?? 'violet_harlequin_v1',
     name: options?.name ?? 'Violet Harlequin',
-    buildMode: 'procedural',
-    proportions: {
-      height: 1.0,
-      bulk: 1.0,
-      shoulderWidth: 1.0,
-      headScale: 1.0,
-      weaponScale: 1.0,
-      torsoLength: 1.0,
-      armLength: 1.0,
-      legLength: 1.0,
-      hipWidth: 1.0,
-      torsoBulk: 1.0,
-      armThickness: 1.0,
-      legThickness: 1.0,
-      handScale: 1.0,
-      footScale: 1.0,
-    },
+  });
+  return CharacterProjectV1Schema.parse({
+    ...base,
     material: {
       preset: 'noir_ps1',
       primaryColor: '#2e2f38',

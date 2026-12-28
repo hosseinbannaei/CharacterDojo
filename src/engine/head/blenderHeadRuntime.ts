@@ -7,6 +7,16 @@ import {
   propagateCorrespondenceSubdiv,
   type HeadSurfaceMap,
 } from './headLandmarks';
+import type { FaceShapeConfig } from './faceShapeSchema';
+import {
+  checkMeshSafety,
+  getFaceCageTopologyInfo,
+  getStylizedBaseCage,
+  subdivideQuadMesh,
+  type FaceCageTopologyInfo,
+  type MeshSafetyReport,
+} from './faceCageTopology';
+import { applyFaceShapeDeformation } from './faceShapeDeformer';
 
 export interface BlenderHeadPack {
   license: string;
@@ -24,7 +34,7 @@ export interface BlenderHeadPack {
 }
 
 export interface BlenderHeadParams {
-  mode: 'generic' | 'planar';
+  mode: 'generic' | 'planar' | 'stylized';
   subdivLevel: 0 | 1 | 2;
   faceting: number;
   feminine: number;     // 0 = neutral/masc, 1 = refined adult female
@@ -35,10 +45,13 @@ export interface BlenderHeadParams {
   noseScale: number;    // 0.70..1.35
   browRidge: number;    // -0.5..1.0
   lipFullness: number;  // 0.6..1.5
+  upperLipVolume?: number;
+  lowerLipVolume?: number;
   craniumWidth: number; // 0.85..1.20
   craniumDepth: number; // 0.85..1.20
   vLine?: number;       // 0..1 comic/stylized diamond-heart V-line jawline & delicate chin
   faceSmooth?: number;  // 0..1 smooths deep eye sockets & heavy brow overhang for clean stylized planes
+  faceShape?: FaceShapeConfig;
 }
 
 export function createDefaultBlenderHeadParams(): BlenderHeadParams {
@@ -120,136 +133,6 @@ function smooth(e0: number, e1: number, x: number): number {
 }
 
 /**
- * Pure-quad Catmull-Clark 1-step subdivision on a tiny 318-vert / 316-quad head mesh (<0.5ms!).
- */
-function subdivideQuadMesh(
-  srcPos: Float32Array,
-  srcQuads: Uint16Array,
-): { pos: Float32Array; quads: Uint16Array } {
-  const numV = srcPos.length / 3;
-  const numF = srcQuads.length / 4;
-
-  const facePos = new Float32Array(numF * 3);
-  for (let f = 0; f < numF; f++) {
-    const a = srcQuads[f * 4], b = srcQuads[f * 4 + 1], c = srcQuads[f * 4 + 2], d = srcQuads[f * 4 + 3];
-    for (let k = 0; k < 3; k++) {
-      facePos[f * 3 + k] = (srcPos[a * 3 + k] + srcPos[b * 3 + k] + srcPos[c * 3 + k] + srcPos[d * 3 + k]) * 0.25;
-    }
-  }
-
-  const edgeMap = new Map<number, number>();
-  const edgeA: number[] = [];
-  const edgeB: number[] = [];
-  const edgeF0: number[] = [];
-  const edgeF1: number[] = [];
-  const faceEdges = new Uint32Array(numF * 4);
-
-  for (let f = 0; f < numF; f++) {
-    for (let e = 0; e < 4; e++) {
-      const a = srcQuads[f * 4 + e];
-      const b = srcQuads[f * 4 + ((e + 1) & 3)];
-      const lo = a < b ? a : b;
-      const hi = a < b ? b : a;
-      const key = lo * 65536 + hi;
-      let ei = edgeMap.get(key);
-      if (ei === undefined) {
-        ei = edgeA.length;
-        edgeMap.set(key, ei);
-        edgeA.push(lo);
-        edgeB.push(hi);
-        edgeF0.push(f);
-        edgeF1.push(-1);
-      } else if (edgeF1[ei] === -1) {
-        edgeF1[ei] = f;
-      }
-      faceEdges[f * 4 + e] = ei;
-    }
-  }
-
-  const numE = edgeA.length;
-  const edgePos = new Float32Array(numE * 3);
-  const vFaceSum = new Float32Array(numV * 3);
-  const vEdgeMid = new Float32Array(numV * 3);
-  const vVal = new Uint16Array(numV);
-  const vBound = new Uint8Array(numV);
-  const vBoundMid = new Float32Array(numV * 3);
-  const vBoundN = new Uint8Array(numV);
-
-  for (let f = 0; f < numF; f++) {
-    for (let e = 0; e < 4; e++) {
-      const v = srcQuads[f * 4 + e];
-      vVal[v]++;
-      vFaceSum[v * 3] += facePos[f * 3];
-      vFaceSum[v * 3 + 1] += facePos[f * 3 + 1];
-      vFaceSum[v * 3 + 2] += facePos[f * 3 + 2];
-    }
-  }
-
-  for (let ei = 0; ei < numE; ei++) {
-    const a = edgeA[ei], b = edgeB[ei];
-    const f0 = edgeF0[ei], f1 = edgeF1[ei];
-    const mx = (srcPos[a * 3] + srcPos[b * 3]) * 0.5;
-    const my = (srcPos[a * 3 + 1] + srcPos[b * 3 + 1]) * 0.5;
-    const mz = (srcPos[a * 3 + 2] + srcPos[b * 3 + 2]) * 0.5;
-
-    vEdgeMid[a * 3] += mx; vEdgeMid[a * 3 + 1] += my; vEdgeMid[a * 3 + 2] += mz;
-    vEdgeMid[b * 3] += mx; vEdgeMid[b * 3 + 1] += my; vEdgeMid[b * 3 + 2] += mz;
-
-    if (f1 >= 0) {
-      edgePos[ei * 3] = (mx * 2 + facePos[f0 * 3] + facePos[f1 * 3]) * 0.25;
-      edgePos[ei * 3 + 1] = (my * 2 + facePos[f0 * 3 + 1] + facePos[f1 * 3 + 1]) * 0.25;
-      edgePos[ei * 3 + 2] = (mz * 2 + facePos[f0 * 3 + 2] + facePos[f1 * 3 + 2]) * 0.25;
-    } else {
-      edgePos[ei * 3] = mx; edgePos[ei * 3 + 1] = my; edgePos[ei * 3 + 2] = mz;
-      vBound[a] = 1; vBound[b] = 1;
-      vBoundMid[a * 3] += mx; vBoundMid[a * 3 + 1] += my; vBoundMid[a * 3 + 2] += mz; vBoundN[a]++;
-      vBoundMid[b * 3] += mx; vBoundMid[b * 3 + 1] += my; vBoundMid[b * 3 + 2] += mz; vBoundN[b]++;
-    }
-  }
-
-  const outV = numV + numF + numE;
-  const outPos = new Float32Array(outV * 3);
-  for (let i = 0; i < numV; i++) {
-    const n = vVal[i];
-    if (n === 0) {
-      outPos[i * 3] = srcPos[i * 3];
-      outPos[i * 3 + 1] = srcPos[i * 3 + 1];
-      outPos[i * 3 + 2] = srcPos[i * 3 + 2];
-    } else if (vBound[i] && vBoundN[i] === 2) {
-      outPos[i * 3] = (srcPos[i * 3] * 2 + vBoundMid[i * 3]) * 0.25;
-      outPos[i * 3 + 1] = (srcPos[i * 3 + 1] * 2 + vBoundMid[i * 3 + 1]) * 0.25;
-      outPos[i * 3 + 2] = (srcPos[i * 3 + 2] * 2 + vBoundMid[i * 3 + 2]) * 0.25;
-    } else {
-      for (let k = 0; k < 3; k++) {
-        const F = vFaceSum[i * 3 + k] / n;
-        const R = vEdgeMid[i * 3 + k] / n;
-        outPos[i * 3 + k] = (F + 2 * R + (n - 3) * srcPos[i * 3 + k]) / n;
-      }
-    }
-  }
-  outPos.set(facePos, numV * 3);
-  outPos.set(edgePos, (numV + numF) * 3);
-
-  const outQuads = new Uint16Array(numF * 16);
-  for (let f = 0; f < numF; f++) {
-    const v0 = srcQuads[f * 4], v1 = srcQuads[f * 4 + 1], v2 = srcQuads[f * 4 + 2], v3 = srcQuads[f * 4 + 3];
-    const fv = numV + f;
-    const e0 = numV + numF + faceEdges[f * 4];
-    const e1 = numV + numF + faceEdges[f * 4 + 1];
-    const e2 = numV + numF + faceEdges[f * 4 + 2];
-    const e3 = numV + numF + faceEdges[f * 4 + 3];
-
-    const o = f * 16;
-    outQuads[o] = v0; outQuads[o + 1] = e0; outQuads[o + 2] = fv; outQuads[o + 3] = e3;
-    outQuads[o + 4] = v1; outQuads[o + 5] = e1; outQuads[o + 6] = fv; outQuads[o + 7] = e0;
-    outQuads[o + 8] = v2; outQuads[o + 9] = e2; outQuads[o + 10] = fv; outQuads[o + 11] = e1;
-    outQuads[o + 12] = v3; outQuads[o + 13] = e3; outQuads[o + 14] = fv; outQuads[o + 15] = e2;
-  }
-
-  return { pos: outPos, quads: outQuads };
-}
-
-/**
  * Apply clean region-weighted semi-realistic sculpting sliders directly onto
  * Blender's 318-vert CC0 head (coordinates centered around origin, Y-up, +Z forward).
  */
@@ -275,7 +158,6 @@ function deformBlenderHead(basePos: Float32Array, p: BlenderHeadParams): Float32
     const chinW = Math.exp(-Math.pow((y + 0.106) / 0.028, 2)) * Math.exp(-Math.pow(absX / 0.040, 2)) * frontW;
     const chinTipW = Math.exp(-Math.pow((y + 0.109) / 0.018, 2)) * Math.exp(-Math.pow(absX / 0.020, 2)) * frontW;
     const cheekW = Math.exp(-Math.pow((y + 0.024) / 0.030, 2)) * Math.exp(-Math.pow((absX - 0.044) / 0.028, 2)) * frontW;
-    const socketW = Math.exp(-Math.pow((y + 0.004) / 0.016, 2)) * Math.exp(-Math.pow((absX - 0.032) / 0.020, 2)) * smooth(0.038, 0.070, z);
     const browW = Math.exp(-Math.pow((y - 0.014) / 0.016, 2)) * Math.exp(-Math.pow(absX / 0.056, 2)) * frontW;
     const noseBridgeW = Math.exp(-Math.pow((y + 0.016) / 0.014, 2)) * Math.exp(-Math.pow(absX / 0.018, 2)) * smooth(0.070, 0.100, z);
     const noseTipW = Math.exp(-Math.pow((y + 0.038) / 0.017, 2)) * Math.exp(-Math.pow(absX / 0.023, 2)) * smooth(0.072, 0.106, z);
@@ -315,17 +197,22 @@ function deformBlenderHead(basePos: Float32Array, p: BlenderHeadParams): Float32
       y += 0.003 * vLine * smooth(-0.02, -0.10, y) * frontW;
     }
 
-    // Smooth stylized face plane (fills deep boxy eye sockets & softens heavy brow overhang)
+    // Smooth stylized face plane: gently soften orbital concavity & brow overhang
+    // WITHOUT inflating the eye socket into a protruding egg mound above a cheek shelf!
     if (faceSmooth > 0.001) {
-      z += 0.013 * faceSmooth * socketW;
-      z -= 0.007 * faceSmooth * browW;
-      z -= 0.003 * faceSmooth * noseBridgeW;
-      x *= 1.0 - 0.16 * faceSmooth * noseTipW;
-      z -= 0.004 * faceSmooth * noseTipW;
-      y += 0.0018 * faceSmooth * noseTipW;
-      // Cushion the outer zygomatic crease so cheeks stay luminous and smooth
-      const creaseW = Math.exp(-Math.pow((y + 0.040) / 0.026, 2)) * Math.exp(-Math.pow((absX - 0.042) / 0.024, 2)) * smooth(0.01, 0.068, z);
-      z += 0.0055 * faceSmooth * creaseW;
+      // Gentle even fill across the whole orbital-to-upper-cheek band (wide vertical sigma avoids shelf!)
+      const softOrbitW = Math.exp(-Math.pow((y + 0.008) / 0.022, 2)) * Math.exp(-Math.pow((absX - 0.032) / 0.022, 2)) * smooth(0.038, 0.070, z);
+      const upperCheekBridgeW = Math.exp(-Math.pow((y + 0.024) / 0.024, 2)) * Math.exp(-Math.pow((absX - 0.036) / 0.024, 2)) * smooth(0.020, 0.068, z);
+      z += 0.0042 * faceSmooth * softOrbitW;
+      z += 0.0028 * faceSmooth * upperCheekBridgeW;
+      z -= 0.0032 * faceSmooth * browW;
+      z -= 0.0024 * faceSmooth * noseBridgeW;
+      x *= 1.0 - 0.14 * faceSmooth * noseTipW;
+      z -= 0.0032 * faceSmooth * noseTipW;
+      y += 0.0016 * faceSmooth * noseTipW;
+      // Smooth continuous malar plane (no pinch or shelf below the lower lid)
+      const creaseW = Math.exp(-Math.pow((y + 0.038) / 0.032, 2)) * Math.exp(-Math.pow((absX - 0.042) / 0.028, 2)) * smooth(0.01, 0.068, z);
+      z += 0.0032 * faceSmooth * creaseW;
     }
 
     // Individual landmark sliders
@@ -338,7 +225,11 @@ function deformBlenderHead(basePos: Float32Array, p: BlenderHeadParams): Float32
     x *= 1.0 + (p.noseScale - 1.0) * 0.28 * noseTipW;
     z += (p.noseScale - 1.0) * 0.008 * noseBridgeW;
     z += p.browRidge * 0.010 * browW;
+    const lipUpperW = Math.exp(-Math.pow((y + 0.064) / 0.010, 2)) * Math.exp(-Math.pow(absX / 0.026, 2)) * smooth(0.058, 0.095, z);
+    const lipLowerW = Math.exp(-Math.pow((y + 0.076) / 0.011, 2)) * Math.exp(-Math.pow(absX / 0.025, 2)) * smooth(0.058, 0.095, z);
     z += (p.lipFullness - 1.0) * 0.011 * lipW;
+    z += (p.upperLipVolume ?? 0) * 0.007 * lipUpperW;
+    z += (p.lowerLipVolume ?? 0) * 0.008 * lipLowerW;
 
     out[i * 3] = x;
     out[i * 3 + 1] = y;
@@ -353,24 +244,59 @@ export interface BuiltBlenderHead {
   triCount: number;
   neckSeatY: number;
   surfaceMap: HeadSurfaceMap;
+  /** Deformed base authoring cage positions (318 * 3 floats, pre-subdivision). */
+  cagePositions: Float32Array;
+  /** Cached topology info (mirror partners, locked boundaries, regions). */
+  topologyInfo: FaceCageTopologyInfo;
+  /** Safety check on deformed base cage (finite, inverted/degenerate quads). */
+  safety: MeshSafetyReport;
+  /** Number of explicit sparse vertex deltas applied for the active mode. */
+  appliedDeltaCount: number;
+  /** Any compatibility or safety warnings for saved vertex edits. */
+  editWarnings: string[];
 }
 
 export function buildBlenderHeadGeometry(
   pack: BlenderHeadPack,
   params: BlenderHeadParams,
 ): BuiltBlenderHead {
-  const basePos = params.mode === 'planar' ? pack.planarPositions : pack.genericPositions;
-  const baseQuads = params.mode === 'planar' ? pack.planarQuads : pack.quads;
+  let basePos: Float32Array;
+  let baseQuads: Uint16Array;
+  if (params.mode === 'stylized') {
+    const stylized = getStylizedBaseCage(pack);
+    basePos = stylized.positions;
+    baseQuads = stylized.quads;
+  } else if (params.mode === 'planar') {
+    basePos = pack.planarPositions;
+    baseQuads = pack.planarQuads;
+  } else {
+    basePos = pack.genericPositions;
+    baseQuads = pack.quads;
+  }
   const baseVertCount = basePos.length / 3;
   const baseQuadCount = baseQuads.length / 4;
   const topologySignature = computeHeadTopologySignature(params.mode, baseVertCount, baseQuads);
 
-  let curPos = deformBlenderHead(basePos, params);
+  // 1. Legacy coarse head sculpting (preserves 100% of old saves on generic/planar)
+  //    On 'stylized', damp legacy feminine/vLine lateral cheek squeezes (0.15x) and disable
+  //    legacy faceSmooth orbital inflation so defaults do not turn the head into a narrow egg.
+  const sculptParams =
+    params.mode === 'stylized'
+      ? {
+          ...params,
+          feminine: params.feminine * 0.15,
+          faceSmooth: 0,
+          vLine: (params.vLine ?? 0) * 0.15,
+        }
+      : params;
+  let curPos = deformBlenderHead(basePos, sculptParams);
   let curQuads = baseQuads;
   let corr = createBaseCorrespondence(baseQuadCount);
 
-  // Selective cheek/socket Laplacian smoothing (irons out Blender's harsh zygomatic hollow while
-  // keeping ears, nose tip, lips, jawline, and chin crisp!)
+  // 2. Selective cheek/socket Laplacian smoothing (irons out harsh zygomatic hollow)
+  //    On 'generic', preserve legacy 3-pass smoothing for backward compatibility.
+  //    On 'stylized', skip the clay-melting blur; only apply a single gentle feature-protected
+  //    pass when explicitly requested.
   const faceSmooth = clamp(params.faceSmooth ?? 0, 0, 1);
   if (params.mode === 'generic' && faceSmooth > 0.05) {
     const nv = curPos.length / 3;
@@ -388,12 +314,17 @@ export function buildBlenderHeadGeometry(
       for (let i = 0; i < nv; i++) {
         const x = curPos[i * 3], y = curPos[i * 3 + 1], z = curPos[i * 3 + 2];
         const absX = Math.abs(x);
-        // Target ONLY the cheek hollows / zygomatic shelf / side-eye transition (not nose tip, lips, or ears!)
+        // Continuous orbital-to-cheek flow: include infraorbital rim in the smoothing band
+        // so lower lid transitions cleanly into the cheek with zero hard smoothing edge!
         const wCheek =
-          Math.exp(-Math.pow((y + 0.036) / 0.036, 2)) *
-          Math.exp(-Math.pow((absX - 0.044) / 0.025, 2)) *
-          smooth(0.002, 0.060, z);
-        const w = clamp(wCheek * faceSmooth * 0.72, 0, 0.72);
+          Math.exp(-Math.pow((y + 0.024) / 0.040, 2)) *
+          Math.exp(-Math.pow((absX - 0.038) / 0.030, 2)) *
+          smooth(0.010, 0.060, z);
+        // Protect central nose bridge & tip while allowing soft infraorbital continuity
+        const noseProtect =
+          Math.exp(-Math.pow(absX / 0.015, 2)) *
+          Math.exp(-Math.pow((y + 0.034) / 0.020, 2));
+        const w = clamp(wCheek * (1 - noseProtect * 0.92) * faceSmooth * 0.62, 0, 0.62);
         const nbrs = adj[i];
         if (w < 0.02 || nbrs.length === 0) continue;
         let ax = 0, ay = 0, az = 0;
@@ -409,9 +340,60 @@ export function buildBlenderHeadGeometry(
       }
       curPos = next;
     }
+  } else if (params.mode === 'stylized' && faceSmooth > 0.35) {
+    const nv = curPos.length / 3;
+    const adj: number[][] = Array.from({ length: nv }, () => []);
+    for (let f = 0; f < curQuads.length; f += 4) {
+      const q0 = curQuads[f], q1 = curQuads[f + 1], q2 = curQuads[f + 2], q3 = curQuads[f + 3];
+      const pairs = [[q0, q1], [q1, q2], [q2, q3], [q3, q0]];
+      for (const [a, b] of pairs) {
+        if (!adj[a].includes(b)) adj[a].push(b);
+        if (!adj[b].includes(a)) adj[b].push(a);
+      }
+    }
+    const next = new Float32Array(curPos);
+    for (let i = 0; i < nv; i++) {
+      const x = curPos[i * 3], y = curPos[i * 3 + 1], z = curPos[i * 3 + 2];
+      const absX = Math.abs(x);
+      const wCheek =
+        Math.exp(-Math.pow((y + 0.022) / 0.032, 2)) *
+        Math.exp(-Math.pow((absX - 0.038) / 0.024, 2)) *
+        smooth(0.018, 0.064, z);
+      // Protect nose wings, lip vermilion, jawline & chin dip so sculpted features stay crisp
+      const noseProtect = Math.exp(-Math.pow(absX / 0.020, 2)) * Math.exp(-Math.pow((y + 0.036) / 0.020, 2));
+      const mouthProtect = Math.exp(-Math.pow(absX / 0.030, 2)) * Math.exp(-Math.pow((y + 0.072) / 0.016, 2));
+      const chinProtect = smooth(-0.082, -0.098, y) * smooth(0.025, 0.065, z);
+      const jawProtect = Math.exp(-Math.pow((y + 0.076) / 0.020, 2)) * smooth(0.040, 0.056, absX);
+      const protect = Math.max(noseProtect, mouthProtect, chinProtect, jawProtect);
+      const w = clamp(wCheek * (1 - protect * 0.95) * (faceSmooth - 0.35) * 0.28, 0, 0.18);
+      const nbrs = adj[i];
+      if (w < 0.01 || nbrs.length === 0) continue;
+      let ax = 0, ay = 0, az = 0;
+      for (const nb of nbrs) {
+        ax += curPos[nb * 3];
+        ay += curPos[nb * 3 + 1];
+        az += curPos[nb * 3 + 2];
+      }
+      ax /= nbrs.length; ay /= nbrs.length; az /= nbrs.length;
+      next[i * 3] = x + (ax - x) * w;
+      next[i * 3 + 1] = y + (ay - y) * w;
+      next[i * 3 + 2] = z + (az - z) * w;
+    }
+    curPos = next;
   }
 
-  const subdivs = (params.mode === 'planar' ? Math.min(1, params.subdivLevel) : params.subdivLevel) as 0 | 1 | 2;
+  // 3. Deterministic semantic face-proportion operators + explicit sparse vertex deltas
+  const shaped = applyFaceShapeDeformation(curPos, params.faceShape, {
+    pack,
+    mode: params.mode,
+    restPos: basePos,
+  });
+  const topologyInfo: FaceCageTopologyInfo = shaped.info ?? getFaceCageTopologyInfo(pack, params.mode);
+  curPos = shaped.pos;
+  const safety = checkMeshSafety(basePos, curPos, baseQuads);
+  const cagePositions = new Float32Array(curPos);
+
+  const subdivs = (params.mode === 'planar' || params.mode === 'stylized' ? Math.min(1, params.subdivLevel) : params.subdivLevel) as 0 | 1 | 2;
   for (let s = 0; s < subdivs; s++) {
     const next = subdivideQuadMesh(curPos, curQuads);
     curPos = next.pos;
@@ -510,5 +492,10 @@ export function buildBlenderHeadGeometry(
     triCount: numQ * 2,
     neckSeatY: geo.boundingBox!.min.y + (geo.boundingBox!.max.y - geo.boundingBox!.min.y) * 0.14,
     surfaceMap,
+    cagePositions,
+    topologyInfo,
+    safety,
+    appliedDeltaCount: shaped.appliedDeltaCount,
+    editWarnings: shaped.editWarnings,
   };
 }

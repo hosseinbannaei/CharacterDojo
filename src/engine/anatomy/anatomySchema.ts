@@ -4,6 +4,7 @@ import {
   FaceExpressionPresetSchema,
   validateFaceDocument,
 } from '../face/dynamicFaceSchema';
+import { FaceShapeConfigSchema } from '../head/faceShapeSchema';
 
 export const AnatomyMorphsSchema = z.record(z.string(), z.number().finite().min(-1.5).max(2.0)).default({});
 export type AnatomyMorphs = z.infer<typeof AnatomyMorphsSchema>;
@@ -70,6 +71,7 @@ export type ProceduralPatternId = z.infer<typeof ProceduralPatternIdSchema>;
 export const StudioLightingIdSchema = z.enum([
   'midnight_noir',
   'sculpt_studio',
+  'portrait_studio',
   'golden_editorial',
   'graphic_shadow',
   'clay_studio',
@@ -83,6 +85,7 @@ export const GraphicLookIdSchema = z.enum([
   'eclipse',
   'cut_ink',
   'neon_rain',
+  'painterly_skin',
 ]);
 export type GraphicLookId = z.infer<typeof GraphicLookIdSchema>;
 
@@ -106,7 +109,7 @@ export const HeadLandmarkOverrideSchema = z.object({
 
 export const HeadLandmarkMapSchema = z.object({
   version: z.number().int().min(1),
-  mode: z.enum(['generic', 'planar']),
+  mode: z.enum(['generic', 'planar', 'stylized']),
   topologySignature: z.string().min(1),
   overrides: z.record(z.string(), HeadLandmarkOverrideSchema).default({}),
 });
@@ -127,7 +130,7 @@ export const PartShaderOverrideSchema = z.object({
 export type PartShaderOverride = z.infer<typeof PartShaderOverrideSchema>;
 
 export const AnatomyHeadParamsSchema = z.object({
-  mode: z.enum(['generic', 'planar']).default('generic'),
+  mode: z.enum(['generic', 'planar', 'stylized']).default('generic'),
   subdivLevel: z.number().int().min(-1).max(2).default(-1),
   feminine: z.number().finite().min(0).max(1).default(0.80),
   jawWidth: z.number().finite().min(0.75).max(1.25).default(0.96),
@@ -137,14 +140,22 @@ export const AnatomyHeadParamsSchema = z.object({
   noseScale: z.number().finite().min(0.7).max(1.35).default(0.86),
   browRidge: z.number().finite().min(-0.5).max(1.0).default(-0.34),
   lipFullness: z.number().finite().min(0.6).max(1.5).default(1.04),
+  upperLipVolume: z.number().finite().min(-1).max(1).optional(),
+  lowerLipVolume: z.number().finite().min(-1).max(1).optional(),
   craniumWidth: z.number().finite().min(0.85).max(1.2).default(1.03),
   craniumDepth: z.number().finite().min(0.85).max(1.2).default(0.99),
   vLine: z.number().finite().min(0).max(1).default(0.72),
   faceSmooth: z.number().finite().min(0).max(1).default(0.85),
+  faceNormalSmooth: z.number().finite().min(0).max(1).optional(),
+  cheekBlush: z.number().finite().min(0).max(1).optional(),
+  comicShading: z.number().finite().min(0).max(1).optional(),
+  faceStylePreset: z.string().min(1).optional(),
   landmarkMaps: z.object({
     generic: HeadLandmarkMapSchema.optional(),
     planar: HeadLandmarkMapSchema.optional(),
+    stylized: HeadLandmarkMapSchema.optional(),
   }).optional(),
+  faceShape: FaceShapeConfigSchema.optional(),
 }).default({});
 export type AnatomyHeadParams = z.infer<typeof AnatomyHeadParamsSchema>;
 

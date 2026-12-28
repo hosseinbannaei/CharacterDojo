@@ -17,7 +17,7 @@ import * as THREE from 'three';
 
 export const HEAD_LANDMARK_MAP_VERSION = 1 as const;
 
-export type HeadFamilyMode = 'generic' | 'planar';
+export type HeadFamilyMode = 'generic' | 'planar' | 'stylized';
 
 export type HeadLandmarkGroup = 'mouth' | 'eye_l' | 'eye_r' | 'brow_l' | 'brow_r' | 'nose';
 
@@ -519,7 +519,7 @@ export function mirrorLandmarkUV(
   u: number,
   v: number,
 ): [number, number] {
-  if (mode === 'generic') return [v, u];
+  if (mode === 'generic' || mode === 'stylized') return [v, u];
   if (
     name === 'mouth_corner_r' ||
     name === 'mouth_corner_l' ||
@@ -557,14 +557,68 @@ export function nudgeLandmarkOnSurface(
 }
 
 /**
- * Verified rest landmark defaults for Blender CC0 generic and planar heads.
+ * Map a parent generic-cage landmark `(baseQuadId, u, v)` exactly onto its
+ * Catmull-Clark level-1 descendant quad inside the 1,264-quad stylized cage.
+ * Child corner UV ordering matches `subdivideQuadMesh`:
+ *   child 0: (0,0), (0.5,0), (0.5,0.5), (0,0.5)
+ *   child 1: (1,0), (1,0.5), (0.5,0.5), (0.5,0)
+ *   child 2: (1,1), (0.5,1), (0.5,0.5), (1,0.5)
+ *   child 3: (0,1), (0,0.5), (0.5,0.5), (0.5,1)
+ */
+function mapGenericPinToStylized(pin: HeadLandmarkPin): HeadLandmarkPin {
+  const u = clamp01(pin.u);
+  const v = clamp01(pin.v);
+  let child: 0 | 1 | 2 | 3;
+  let cu: number;
+  let cv: number;
+  if (u <= 0.5 && v <= 0.5) {
+    // child 0: bilinear (0,0)->(0.5,0)->(0.5,0.5)->(0,0.5)
+    child = 0;
+    cu = u * 2;
+    cv = v * 2;
+  } else if (u > 0.5 && v <= 0.5) {
+    // child 1: v0=(1,0), v1=(1,0.5), v2=(0.5,0.5), v3=(0.5,0)
+    // U along edge 0->1 is v*2, V along edge 0->3 is (1-u)*2
+    child = 1;
+    cu = v * 2;
+    cv = (1 - u) * 2;
+  } else if (u > 0.5 && v > 0.5) {
+    // child 2: v0=(1,1), v1=(0.5,1), v2=(0.5,0.5), v3=(1,0.5)
+    // U along edge 0->1 is (1-u)*2, V along edge 0->3 is (1-v)*2
+    child = 2;
+    cu = (1 - u) * 2;
+    cv = (1 - v) * 2;
+  } else {
+    // child 3: v0=(0,1), v1=(0,0.5), v2=(0.5,0.5), v3=(0.5,1)
+    // U along edge 0->1 is (1-v)*2, V along edge 0->3 is u*2
+    child = 3;
+    cu = (1 - v) * 2;
+    cv = u * 2;
+  }
+  return {
+    ...pin,
+    baseQuadId: pin.baseQuadId * 4 + child,
+    u: clamp01(cu),
+    v: clamp01(cv),
+  };
+}
+
+/**
+ * Verified rest landmark defaults for Blender CC0 generic, planar, and stylized heads.
  * Coordinates were measured directly from `blender_heads.json` front quads
  * (symmetric mirrored pairs verified: right +X = q, left -X = q+158).
- *
- * Notice we store pure anatomical rest anchors here; stylization offsets
- * live cleanly inside DynamicFaceDocument!
+ * For `'stylized'`, pins are mapped exactly onto the level-1 Catmull-Clark
+ * child quads derived from the generic cage.
  */
 export function getDefaultHeadLandmarks(mode: HeadFamilyMode): Record<HeadLandmarkName, HeadLandmarkPin> {
+  if (mode === 'stylized') {
+    const genericPins = getDefaultHeadLandmarks('generic');
+    const out = {} as Record<HeadLandmarkName, HeadLandmarkPin>;
+    for (const name of HEAD_LANDMARK_NAMES) {
+      out[name] = mapGenericPinToStylized(genericPins[name]);
+    }
+    return out;
+  }
   const mk = (
     name: HeadLandmarkName,
     group: HeadLandmarkGroup,

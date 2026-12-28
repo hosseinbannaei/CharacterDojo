@@ -88,29 +88,32 @@ export function assembleProceduralCharacter(
 
   if (project.anatomy?.enabled) {
     const anatomyPack = getCachedAnatomyPack();
-    if (anatomyPack) {
-      const anatomyHandle = assembleAnatomyCharacter(anatomyPack, project.anatomy, rig, {
-        overrideSubdiv: project.proceduralBody.detail === 'isometric' ? 0 : project.anatomy.subdivisionLevel,
-        clayMode: bundle.primary.uniforms?.uClayMode?.value > 0.5,
-        silhouetteMode,
-        wardrobeLayers: project.proceduralBody.wardrobe,
-      });
-      rig.rootGroup.add(anatomyHandle.group);
-      return {
-        face: anatomyHandle.face,
-        anatomyHandle,
-        syncLighting() {
-          const isClay = Boolean(bundle.primary.uniforms?.uClayMode && bundle.primary.uniforms.uClayMode.value > 0.5);
-          anatomyHandle.setClayMode(isClay);
-        },
-        update(dt: number) {
-          anatomyHandle.update(dt, rig, project.motion.activeState);
-        },
-        dispose() {
-          anatomyHandle.dispose();
-        },
-      };
+    if (!anatomyPack) {
+      throw new Error(
+        `Anatomy pack is not loaded for "${project.name}". Load anatomy assets before assembling instead of falling back to the legacy body.`,
+      );
     }
+    const anatomyHandle = assembleAnatomyCharacter(anatomyPack, project.anatomy, rig, {
+      overrideSubdiv: project.proceduralBody.detail === 'isometric' ? 0 : project.anatomy.subdivisionLevel,
+      clayMode: bundle.primary.uniforms?.uClayMode?.value > 0.5,
+      silhouetteMode,
+      wardrobeLayers: project.proceduralBody.wardrobe,
+    });
+    rig.rootGroup.add(anatomyHandle.group);
+    return {
+      face: anatomyHandle.face,
+      anatomyHandle,
+      syncLighting() {
+        const isClay = Boolean(bundle.primary.uniforms?.uClayMode && bundle.primary.uniforms.uClayMode.value > 0.5);
+        anatomyHandle.setClayMode(isClay);
+      },
+      update(dt: number) {
+        anatomyHandle.update(dt, rig, project.motion.activeState);
+      },
+      dispose() {
+        anatomyHandle.dispose();
+      },
+    };
   }
 
   const resolvedBodyOptions: BodyCompileOptions | undefined = project.material.referenceLighting

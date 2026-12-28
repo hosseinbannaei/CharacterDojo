@@ -28,6 +28,8 @@ import { WEAPON_PRESETS } from '../engine/parts/proceduralWeapons';
 import { assembleProceduralCharacter, RECOMMENDED_HAIR_SHADING } from '../engine/procedural/assemble';
 import { getCachedAnatomyPack, loadAnatomyPack } from '../engine/anatomy/anatomyData';
 import { getCachedAnatomyLodPack, loadAnatomyLodPack } from '../engine/anatomy/anatomyLod';
+import { STUDIO_LIGHTING_PRESETS } from '../engine/anatomy/shaderLibrary';
+import { createPortraitStudioEnvMap } from '../engine/anatomy/vesperMaterials';
 import {
   getCachedBlenderHeadPack,
   getCachedShibuHairTemplate,
@@ -39,6 +41,7 @@ import { setProceduralCoverage } from '../engine/procedural/transition';
 import { getCoveredSlotOwners, useCharacterStore, type CameraPreset, type PartEntry } from '../store/useCharacterStore';
 import { createHairGuideHandles } from './HairGuideHandles';
 import { createGarmentRingHandles } from './GarmentRingHandles';
+import { createFaceVertexHandles } from './FaceVertexHandles';
 
 interface Viewport3DProps {
   onRigReady?: (rig: CanonicalRig) => void;
@@ -63,6 +66,7 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
   const proceduralRef = useRef<ReturnType<typeof assembleProceduralCharacter> | null>(null);
   const hairHandlesRef = useRef<ReturnType<typeof createHairGuideHandles> | null>(null);
   const garmentHandlesRef = useRef<ReturnType<typeof createGarmentRingHandles> | null>(null);
+  const faceVertexHandlesRef = useRef<ReturnType<typeof createFaceVertexHandles> | null>(null);
   const transitionRef = useRef<{
     rig: CanonicalRig;
     actor: ReturnType<typeof assembleProceduralCharacter>;
@@ -173,12 +177,47 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
     const clock = new THREE.Clock();
     let rafId = 0;
     let previousTime = 0;
+    let portraitLighting = false;
+    const portraitEnvMap = createPortraitStudioEnvMap(renderer);
+    const defaultExposure = renderer.toneMappingExposure;
 
     const animate = () => {
       rafId = requestAnimationFrame(animate);
       const t = clock.getElapsedTime();
       const state = useCharacterStore.getState();
       const grooming = state.cameraPreset === 'hair';
+      const usePortraitLighting =
+        state.project.anatomy?.enabled === true &&
+        state.project.anatomy.studioLighting === 'portrait_studio' &&
+        state.lightingMode !== 'neutral_clay' &&
+        state.lightingMode !== 'silhouette' &&
+        !grooming;
+      if (usePortraitLighting !== portraitLighting) {
+        portraitLighting = usePortraitLighting;
+        const portrait = STUDIO_LIGHTING_PRESETS.portrait_studio;
+        dirLight.color.set(portraitLighting ? portrait.keyColor : '#ffffff');
+        dirLight.intensity = portraitLighting ? portrait.keyIntensity : 1.5;
+        if (portraitLighting) dirLight.position.set(...portrait.keyDir).multiplyScalar(5);
+        else dirLight.position.set(3, 6, 4);
+        groomFill.color.set(portraitLighting ? portrait.hemiSky : '#f6ebff');
+        groomFill.groundColor.set(portraitLighting ? portrait.hemiGround : '#222033');
+        groomFill.intensity = portraitLighting ? portrait.hemiIntensity : 1.4;
+        groomRim.color.set(portraitLighting ? portrait.rimColor : '#b9c9ff');
+        groomRim.intensity = portraitLighting ? portrait.rimIntensity : 2.25;
+        if (portraitLighting) groomRim.position.set(...portrait.rimDir).multiplyScalar(5);
+        else groomRim.position.set(-2.4, 3.2, -3.5);
+        groomSoftbox.color.set(portraitLighting ? portrait.fillColor : '#fff4e7');
+        groomSoftbox.intensity = portraitLighting ? portrait.fillIntensity : 2.05;
+        if (portraitLighting) groomSoftbox.position.set(...portrait.fillDir).multiplyScalar(5);
+        else groomSoftbox.position.set(-0.9, 2.9, 3.2);
+        renderer.toneMapping = portraitLighting ? THREE.NeutralToneMapping : THREE.NoToneMapping;
+        renderer.toneMappingExposure = portraitLighting ? portrait.exposure : defaultExposure;
+        scene.environment = portraitLighting ? portraitEnvMap : null;
+        dirLight.shadow.map?.dispose();
+        dirLight.shadow.map = null;
+        dirLight.shadow.mapSize.setScalar(portraitLighting ? 2048 : 512);
+        dirLight.shadow.normalBias = portraitLighting ? 0.006 : 0;
+      }
       const editingRings =
         state.wardrobeRingEditMode &&
         state.appMode === 'forge' &&
@@ -211,10 +250,11 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
       }
       previousTime = t;
       rig.helper.visible = state.showSkeleton || state.appMode === 'assets';
-      groomFill.visible = groomRim.visible = groomSoftbox.visible = grooming;
+      groomFill.visible = groomRim.visible = groomSoftbox.visible = grooming || portraitLighting;
       ring.visible = grid.visible = floor.visible = !grooming;
       hairHandlesRef.current?.sync();
       garmentHandlesRef.current?.sync();
+      faceVertexHandlesRef.current?.sync();
       controls.update();
       renderer.render(scene, camera);
     };
@@ -307,6 +347,28 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
     });
     garmentHandlesRef.current = garmentHandles;
 
+    const faceVertexHandles = createFaceVertexHandles({
+      domElement: renderer.domElement,
+      camera,
+      controls,
+      getAnatomyHandle: () => proceduralRef.current?.anatomyHandle ?? null,
+      getAnatomyConfig: () => useCharacterStore.getState().project.anatomy,
+      getState: () => {
+        const s = useCharacterStore.getState();
+        return {
+          enabled: s.faceVertexEditEnabled && Boolean(s.project.anatomy?.enabled),
+          showWireframe: s.faceVertexShowWireframe,
+          regionFilter: s.faceVertexRegionFilter,
+          selectedVertexIds: s.faceVertexSelectedIds,
+          dragAxis: s.faceVertexDragAxis,
+          softRadiusMm: s.faceVertexSoftRadiusMm,
+        };
+      },
+      onSelectVertices: (ids) => useCharacterStore.getState().setFaceVertexSelectedIds(ids),
+      onCommitAnatomy: (next, recordUndo) => useCharacterStore.getState().commitAnatomy(next, recordUndo),
+    });
+    faceVertexHandlesRef.current = faceVertexHandles;
+
     renderer.domElement.addEventListener('pointerdown', markDollClick);
     renderer.domElement.addEventListener('pointerup', pickDollArm);
 
@@ -319,6 +381,8 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
       hairHandlesRef.current = null;
       garmentHandles.dispose();
       garmentHandlesRef.current = null;
+      faceVertexHandles.dispose();
+      faceVertexHandlesRef.current = null;
       controls.dispose();
       matBundle.dispose();
       faceMaskRef.current?.dispose();
@@ -331,6 +395,9 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
       floor.material.dispose();
       grid.geometry.dispose();
       grid.material.dispose();
+      portraitEnvMap.dispose();
+      scene.environment = null;
+      dirLight.shadow.dispose();
       sceneRef.current = null;
       rigRef.current = null;
       renderer.dispose();
@@ -465,10 +532,17 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
     ? `${project.material.preset}|${project.material.outlineWidth}|${project.material.outlineColor}|${project.material.flatShading}|${Boolean(project.material.referenceLighting)}`
     : project.material;
 
-  // Separate geometry-affecting anatomy config from live dynamicFace document/expression edits
-  // so face sliders NEVER trigger a full-body rebuild!
+  // Separate geometry-affecting body config from live head shape & dynamicFace edits
+  // so face-proportion sliders and direct vertex drags NEVER rebuild the body!
   const anatomyRebuildKey = project.anatomy
-    ? JSON.stringify({ ...project.anatomy, dynamicFace: undefined })
+    ? JSON.stringify({
+        ...project.anatomy,
+        dynamicFace: undefined,
+        head: project.anatomy.head ? { mode: project.anatomy.head.mode } : undefined,
+      })
+    : null;
+  const anatomyHeadKey = project.anatomy?.head
+    ? JSON.stringify(project.anatomy.head)
     : null;
   const anatomyDynamicFaceKey = project.anatomy?.dynamicFace
     ? `${project.anatomy.dynamicFace.enabled}|${project.anatomy.dynamicFace.presetId}`
@@ -534,6 +608,9 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
             setAssetError(null);
           }
           if (cancelled) return;
+        } else {
+          setAssetStatus('idle');
+          setAssetError(null);
         }
         proceduralRef.current?.dispose();
         proceduralRef.current = null;
@@ -732,6 +809,18 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
     silhouetteMode,
     duchessPreview,
   ]);
+
+  // Live non-rebuilding Head Sculpt + FaceShape + Vertex Deltas update (keeps body/skeleton intact!)
+  useEffect(() => {
+    const ah = proceduralRef.current?.anatomyHandle;
+    if (!ah || !project.anatomy?.head) return;
+    const activeHeadMode = project.anatomy.head.mode ?? 'generic';
+    const storedMap = project.anatomy.head.landmarkMaps?.[activeHeadMode] as
+      | import('../engine/head/headLandmarks').HeadLandmarkMapData
+      | undefined;
+    ah.updateHeadShape(project.anatomy.head, storedMap ?? null);
+    faceVertexHandlesRef.current?.sync();
+  }, [anatomyHeadKey]);
 
   // Live non-rebuilding DynamicFace document, landmarks, expression, graphic look, hair-visibility, gaze, blink & clay updates!
   useEffect(() => {

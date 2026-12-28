@@ -55,99 +55,124 @@ interface SurfaceProxyGPU {
   dispose: () => void;
 }
 
-/** Bake a head-local front-facing surface grid from +Z toward -Z. */
-function buildLocalSurfaceProxy(headMesh: THREE.Mesh, gridSize = 32): SurfaceProxyGPU {
+/**
+ * Bake a high-resolution (96x96) head-local front-facing facial surface patch
+ * directly by orthographic CPU triangle rasterization (<1.5ms per head update).
+ * Stores exact barycentric surface position + smooth interpolated vertex normal
+ * (never clamped at norm.z >= 0.15) so eye/lip/nose artwork hugs every sculpt contour
+ * tightly at close range, in 3/4, and in profile.
+ */
+function buildLocalSurfaceProxy(headMesh: THREE.Mesh, gridSize = 96): SurfaceProxyGPU {
   const geo = headMesh.geometry;
   if (!geo.boundingBox) geo.computeBoundingBox();
   const bb = geo.boundingBox!;
+  const posAttr = geo.getAttribute('position') as THREE.BufferAttribute;
+  let normAttr = geo.getAttribute('normal') as THREE.BufferAttribute | undefined;
+  if (!normAttr) {
+    geo.computeVertexNormals();
+    normAttr = geo.getAttribute('normal') as THREE.BufferAttribute;
+  }
+  const idxAttr = geo.getIndex();
 
-  // Sample strictly across the front facial zone of the head bounds
-  const minX = bb.min.x * 1.02;
-  const maxX = bb.max.x * 1.02;
-  const minY = bb.min.y * 1.02;
-  const maxY = bb.max.y * 0.65;
-  const frontZ = bb.max.z + 0.12;
+  // Focus tightly on the front facial domain (crisp ~1.5mm texel spacing!)
+  const minX = Math.max(bb.min.x * 0.92, -0.074);
+  const maxX = Math.min(bb.max.x * 0.92, 0.074);
+  const minY = Math.max(bb.min.y * 0.96, -0.112);
+  const maxY = Math.min(bb.max.y * 0.62, 0.068);
+  const spanX = Math.max(0.01, maxX - minX);
+  const spanY = Math.max(0.01, maxY - minY);
 
-  const size = Math.max(8, gridSize);
+  const size = Math.max(16, gridSize);
   const posData = new Float32Array(size * size * 4);
   const normData = new Float32Array(size * size * 4);
+  const zBuf = new Float32Array(size * size);
+  zBuf.fill(-Infinity);
 
-  // Use a temporary standalone mesh with identity transform so raycast is pure local space
-  const tempMat = new THREE.MeshBasicMaterial({ side: THREE.FrontSide });
-  const tempMesh = new THREE.Mesh(geo, tempMat);
-  tempMesh.updateMatrixWorld(true);
+  const triCount = idxAttr ? Math.floor(idxAttr.count / 3) : Math.floor(posAttr.count / 3);
+  const invSpanX = (size - 1) / spanX;
+  const invSpanY = (size - 1) / spanY;
 
-  const ray = new THREE.Raycaster();
-  const origin = new THREE.Vector3();
-  const dir = new THREE.Vector3(0, 0, -1);
+  for (let t = 0; t < triCount; t++) {
+    const i0 = idxAttr ? idxAttr.getX(t * 3) : t * 3;
+    const i1 = idxAttr ? idxAttr.getX(t * 3 + 1) : t * 3 + 1;
+    const i2 = idxAttr ? idxAttr.getX(t * 3 + 2) : t * 3 + 2;
 
-  for (let iy = 0; iy < size; iy++) {
-    const v = iy / (size - 1);
-    const y = minY + (maxY - minY) * v;
-    for (let ix = 0; ix < size; ix++) {
-      const u = ix / (size - 1);
-      const x = minX + (maxX - minX) * u;
-      const off = (iy * size + ix) * 4;
-      origin.set(x, y, frontZ);
-      ray.set(origin, dir);
-      const hits = ray.intersectObject(tempMesh, false);
-      if (hits.length > 0 && hits[0].point.z > -0.02) {
-        const hp = hits[0].point;
-        posData[off] = hp.x;
-        posData[off + 1] = hp.y;
-        posData[off + 2] = hp.z;
+    const x0 = posAttr.getX(i0), y0 = posAttr.getY(i0), z0 = posAttr.getZ(i0);
+    const x1 = posAttr.getX(i1), y1 = posAttr.getY(i1), z1 = posAttr.getZ(i1);
+    const x2 = posAttr.getX(i2), y2 = posAttr.getY(i2), z2 = posAttr.getZ(i2);
+
+    // Reject back-half triangles quickly (keep anything facing even slightly forward for profile wrap)
+    if (z0 < -0.01 && z1 < -0.01 && z2 < -0.01) continue;
+    const e1x = x1 - x0, e1y = y1 - y0;
+    const e2x = x2 - x0, e2y = y2 - y0;
+    const area2 = e1x * e2y - e1y * e2x;
+    // Skip back-facing or degenerate triangles in front orthographic projection
+    if (area2 <= 1e-10) continue;
+
+    const gx0 = (x0 - minX) * invSpanX;
+    const gy0 = (y0 - minY) * invSpanY;
+    const gx1 = (x1 - minX) * invSpanX;
+    const gy1 = (y1 - minY) * invSpanY;
+    const gx2 = (x2 - minX) * invSpanX;
+    const gy2 = (y2 - minY) * invSpanY;
+
+    const ixMin = Math.max(0, Math.floor(Math.min(gx0, gx1, gx2)));
+    const ixMax = Math.min(size - 1, Math.ceil(Math.max(gx0, gx1, gx2)));
+    const iyMin = Math.max(0, Math.floor(Math.min(gy0, gy1, gy2)));
+    const iyMax = Math.min(size - 1, Math.ceil(Math.max(gy0, gy1, gy2)));
+    if (ixMin > ixMax || iyMin > iyMax) continue;
+
+    const nx0 = normAttr.getX(i0), ny0 = normAttr.getY(i0), nz0 = normAttr.getZ(i0);
+    const nx1 = normAttr.getX(i1), ny1 = normAttr.getY(i1), nz1 = normAttr.getZ(i1);
+    const nx2 = normAttr.getX(i2), ny2 = normAttr.getY(i2), nz2 = normAttr.getZ(i2);
+    const invArea2 = 1 / area2;
+
+    for (let iy = iyMin; iy <= iyMax; iy++) {
+      const py = minY + (iy / (size - 1)) * spanY;
+      for (let ix = ixMin; ix <= ixMax; ix++) {
+        const px = minX + (ix / (size - 1)) * spanX;
+        const w1 = ((px - x0) * e2y - (py - y0) * e2x) * invArea2;
+        const w2 = (e1x * (py - y0) - e1y * (px - x0)) * invArea2;
+        const w0 = 1 - w1 - w2;
+        if (w0 < -1e-4 || w1 < -1e-4 || w2 < -1e-4) continue;
+
+        const z = w0 * z0 + w1 * z1 + w2 * z2;
+        const pix = iy * size + ix;
+        if (z <= zBuf[pix] || z <= -0.01) continue;
+        zBuf[pix] = z;
+
+        const off = pix * 4;
+        posData[off] = px;
+        posData[off + 1] = py;
+        posData[off + 2] = z;
         posData[off + 3] = 1.0;
-        const hn = hits[0].face?.normal;
-        if (hn) {
-          const nLen = Math.hypot(hn.x, hn.y, hn.z) || 1;
-          normData[off] = hn.x / nLen;
-          normData[off + 1] = hn.y / nLen;
-          normData[off + 2] = Math.max(0.15, hn.z / nLen);
-          normData[off + 3] = 1.0;
-        } else {
-          normData[off] = 0;
-          normData[off + 1] = 0;
-          normData[off + 2] = 1;
-          normData[off + 3] = 1.0;
-        }
-      } else {
-        posData[off] = x;
-        posData[off + 1] = y;
-        posData[off + 2] = 0.04;
-        posData[off + 3] = 0.0;
-        normData[off] = 0;
-        normData[off + 1] = 0;
-        normData[off + 2] = 1;
-        normData[off + 3] = 0.0;
+
+        const nx = w0 * nx0 + w1 * nx1 + w2 * nx2;
+        const ny = w0 * ny0 + w1 * ny1 + w2 * ny2;
+        const nz = w0 * nz0 + w1 * nz1 + w2 * nz2;
+        const nLen = Math.hypot(nx, ny, nz) || 1;
+        normData[off] = nx / nLen;
+        normData[off + 1] = ny / nLen;
+        normData[off + 2] = nz / nLen;
+        normData[off + 3] = 1.0;
       }
     }
   }
 
-  // Fill invalid misses smoothly from nearest valid horizontal/vertical neighbor
+  // Smoothly fill tiny border misses from valid neighbors (never corrupt valid surface hits!)
   for (let pass = 0; pass < 3; pass++) {
     for (let iy = 0; iy < size; iy++) {
       for (let ix = 0; ix < size; ix++) {
         const off = (iy * size + ix) * 4;
         if (posData[off + 3] > 0.5) continue;
-        let sx = 0;
-        let sy = 0;
-        let sz = 0;
-        let nx = 0;
-        let ny = 0;
-        let nz = 0;
-        let cnt = 0;
+        let sx = 0, sy = 0, sz = 0, nx = 0, ny = 0, nz = 0, cnt = 0;
         for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
-          const jx = ix + dx;
-          const jy = iy + dy;
+          const jx = ix + dx, jy = iy + dy;
           if (jx < 0 || jx >= size || jy < 0 || jy >= size) continue;
           const nOff = (jy * size + jx) * 4;
           if (posData[nOff + 3] > 0.5) {
-            sx += posData[nOff];
-            sy += posData[nOff + 1];
-            sz += posData[nOff + 2];
-            nx += normData[nOff];
-            ny += normData[nOff + 1];
-            nz += normData[nOff + 2];
+            sx += posData[nOff]; sy += posData[nOff + 1]; sz += posData[nOff + 2];
+            nx += normData[nOff]; ny += normData[nOff + 1]; nz += normData[nOff + 2];
             cnt++;
           }
         }
@@ -155,18 +180,16 @@ function buildLocalSurfaceProxy(headMesh: THREE.Mesh, gridSize = 32): SurfacePro
           posData[off] = sx / cnt;
           posData[off + 1] = sy / cnt;
           posData[off + 2] = sz / cnt;
-          posData[off + 3] = 0.6;
+          posData[off + 3] = 0.65;
           const l = Math.hypot(nx, ny, nz) || 1;
           normData[off] = nx / l;
           normData[off + 1] = ny / l;
           normData[off + 2] = nz / l;
-          normData[off + 3] = 0.6;
+          normData[off + 3] = 0.65;
         }
       }
     }
   }
-
-  tempMat.dispose();
 
   const makeTex = (data: Float32Array<ArrayBuffer>) => {
     const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat, THREE.FloatType);
@@ -358,6 +381,9 @@ uniform vec3 uTint;
 uniform vec3 uSecondaryTint;
 uniform float uUseGradient;
 uniform float uOpacity;
+uniform float uPortraitDetail;
+uniform float uEyeRole; // 0=none, 1=eye_sclera, 2=iris/eye_iris
+uniform float uEyeOpenness;
 uniform vec4 uCrop; // left, right, top, bottom
 uniform float uCropSoft;
 uniform float uCornerRadius; // > 0 clips quad to crisp roundedRect SDF in localUV
@@ -532,7 +558,13 @@ void main() {
     profileVis = smoothstep(uProfileFadeEnd, uProfileFadeStart, ndv);
   }
 
-  float finalAlpha = uOpacity * rrAlpha * cAlpha * mAlpha * profileVis;
+  float pigment = 1.0;
+  if (uPortraitDetail == 1.0 || uPortraitDetail == 2.0) {
+    float towardSeam = uPortraitDetail == 1.0 ? 1.0 - vLocalUV.y : vLocalUV.y;
+    float corner = smoothstep(0.0, 0.16, min(vLocalUV.x, 1.0 - vLocalUV.x));
+    pigment = mix(0.04, 1.0, smoothstep(0.0, 0.46, towardSeam)) * mix(0.38, 1.0, corner);
+  }
+  float finalAlpha = uOpacity * rrAlpha * cAlpha * mAlpha * profileVis * pigment;
   if (finalAlpha < 0.008) discard;
 
   // 4. Base color: convert authored sRGB tint -> linear so tonemapping/colorspace_fragment stays true!
@@ -540,6 +572,46 @@ void main() {
   vec3 sLin = pow(max(uSecondaryTint, vec3(0.0)), vec3(2.2));
   vec3 eLin = pow(max(uEmission, vec3(0.0)), vec3(2.2));
   vec3 baseColor = mix(tLin, sLin, uUseGradient * (1.0 - vLocalUV.y));
+  // Automatically disable cast shadow & limbal ring when emissionStrength > 0.25 (crisp Noir glowing eyes)
+  float nonEmissive = 1.0 - smoothstep(0.12, 0.25, uEmissionStrength);
+  if (uPortraitDetail == 3.0) {
+    vec2 iris = (vLocalUV - 0.5) * 2.0;
+    float r = length(iris);
+    float theta = atan(iris.y, iris.x + 0.00001);
+    float fibers = 0.5 + 0.5 * sin(theta * 28.0 + r * 8.0 + 1.3 * sin(theta * 11.0));
+    float detail = 1.0 - smoothstep(0.20, 0.75, fwidth(theta * 28.0));
+    // Soft deep upper-lid shadow + rich lower caustic crescent + strong dark limbal border (R10/R11/R12)
+    float upperShade = mix(1.0, 0.36, smoothstep(0.05, 0.78, iris.y));
+    float lowerGlow = smoothstep(-0.08, -0.58, iris.y) * (1.0 - smoothstep(0.45, 0.88, r));
+    float limbal = smoothstep(0.68, 0.96, r);
+    vec3 portraitIris = mix(baseColor, baseColor * (0.80 + 0.24 * fibers * detail) + sLin * lowerGlow * 0.42, 0.92);
+    portraitIris = mix(portraitIris * upperShade, baseColor * 0.14, limbal * 0.88);
+    baseColor = mix(baseColor, portraitIris, nonEmissive);
+  } else if (uPortraitDetail == 4.0) {
+    // Sclera soft upper-lid occlusion so eyes sit recessed below the lashes instead of flat white stickers
+    float topShadow = smoothstep(0.42, 0.92, vLocalUV.y);
+    float edgeAO = smoothstep(0.28, 0.52, abs(vLocalUV.x - 0.5));
+    float scleraShade = mix(1.0, 0.54, topShadow * 0.78) * mix(1.0, 0.76, edgeAO * 0.55);
+    baseColor *= mix(1.0, scleraShade, nonEmissive);
+  } else if (uEyeRole > 0.5 && uEyeRole < 1.5) {
+    // Subtle upper-lid cast shadow across the top ~25-28% of eye_sclera (tracks blink/expression openness)
+    float lidBias = (1.0 - clamp(uEyeOpenness, 0.0, 1.0)) * 0.14;
+    float topShadow = smoothstep(0.64 - lidBias, 0.96 - lidBias * 0.5, vLocalUV.y);
+    float edgeAO = smoothstep(0.32, 0.52, abs(vLocalUV.x - 0.5));
+    float scleraShade = mix(1.0, 0.68, topShadow * 0.85) * mix(1.0, 0.86, edgeAO * 0.45);
+    baseColor *= mix(1.0, scleraShade, nonEmissive);
+  } else if (uEyeRole >= 1.5) {
+    // Subtle upper-lid cast shadow + limbal-ring darkening around non-emissive iris outer rim
+    vec2 irisCoord = (vLocalUV - 0.5) * 2.0;
+    float irisR = length(irisCoord);
+    float lidBias = (1.0 - clamp(uEyeOpenness, 0.0, 1.0)) * 0.12;
+    float topShadow = smoothstep(0.62 - lidBias, 0.98 - lidBias * 0.4, vLocalUV.y);
+    float limbalRing = smoothstep(0.66, 0.97, irisR);
+    float lowerBounce = smoothstep(-0.10, -0.62, irisCoord.y) * (1.0 - smoothstep(0.48, 0.90, irisR));
+    vec3 irisDepth = baseColor * mix(1.0, 0.60, topShadow * 0.88) + sLin * lowerBounce * 0.18 * uUseGradient;
+    irisDepth = mix(irisDepth, baseColor * 0.24, limbalRing * 0.62);
+    baseColor = mix(baseColor, irisDepth, nonEmissive);
+  }
 
   // Optional cyber scanlines
   if (uScanlines > 0.005) {
@@ -632,7 +704,8 @@ export interface DynamicFaceView {
   group: THREE.Group;
   sync: (frame: EvaluatedFaceFrame, doc: FaceDocument, keyLightDir?: THREE.Vector3) => void;
   setDocument: (doc: FaceDocument) => void;
-  setLookOverrides?: (opts: { eclipseFace?: boolean; monochrome?: number }) => void;
+  refreshSurfaceProxy?: (headMesh: THREE.Mesh) => void;
+  setLookOverrides?: (opts: { eclipseFace?: boolean; monochrome?: number; softPortrait?: boolean }) => void;
   setDiagnosticOverlay?: (enabled: boolean) => void;
   dispose: () => void;
   stats: () => { meshes: number; tris: number };
@@ -777,7 +850,7 @@ export function attachDynamicFace(headMesh: THREE.Mesh, initialDoc: FaceDocument
   group.name = 'dynamic_face_engine';
   headMesh.add(group);
 
-  const proxy = buildLocalSurfaceProxy(headMesh, 32);
+  let proxy = buildLocalSurfaceProxy(headMesh, 96);
   let instances: RenderedPartInstance[] = [];
   let activeDoc: FaceDocument = initialDoc;
   const tempKeyDir = new THREE.Vector3(0.45, 0.55, 0.7).normalize();
@@ -813,6 +886,9 @@ export function attachDynamicFace(headMesh: THREE.Mesh, initialDoc: FaceDocument
           transparent: true,
           depthTest: true,
           depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
           side: THREE.DoubleSide,
           uniforms: {
             uBoundsMin: { value: new THREE.Vector2(baseGeo.bounds.minX, baseGeo.bounds.minY) },
@@ -843,6 +919,16 @@ export function attachDynamicFace(headMesh: THREE.Mesh, initialDoc: FaceDocument
             uSecondaryTint: { value: new THREE.Vector3(1, 1, 1) },
             uUseGradient: { value: part.primitiveParams.gradient ? 1 : 0 },
             uOpacity: { value: 1 },
+            uPortraitDetail: { value: 0 },
+            uEyeRole: {
+              value:
+                part.role === 'eye_sclera'
+                  ? 1.0
+                  : part.role === 'iris' || part.role === 'eye_iris'
+                    ? 2.0
+                    : 0.0,
+            },
+            uEyeOpenness: { value: 1.0 },
             uCrop: { value: new THREE.Vector4(0, 0, 0, 0) },
             uCropSoft: { value: 0.02 },
             uCornerRadius: {
@@ -910,6 +996,7 @@ export function attachDynamicFace(headMesh: THREE.Mesh, initialDoc: FaceDocument
   let diagEnabled = false;
   let lastFrameRef: EvaluatedFaceFrame | null = null;
   let lookEclipse = 0.0;
+  let softPortrait = false;
   let lookMono = 0.0;
 
   const rebuildDiag = (frame: EvaluatedFaceFrame, doc: FaceDocument) => {
@@ -1149,7 +1236,29 @@ export function attachDynamicFace(headMesh: THREE.Mesh, initialDoc: FaceDocument
       u.uPartShear.value.set(xfState.transform.shear[0], xfState.transform.shear[1]);
       u.uMirrorX.value = xfState.transform.mirrorX ? -1 : 1;
       u.uMirrorY.value = xfState.transform.mirrorY ? -1 : 1;
-      u.uNormalOffset.value = st.transform.normalOffset;
+      // Keep ALL attached surface layers tightly skin-hugging with strictly correct layer order
+      // (eyelash/lower_lid ALWAYS stay cleanly on top of iris/pupil/glint in 3/4 and profile;
+      // mouth/lip roles sit at 0.00142..0.00182 so 3D Cupid's-bow vertices never poke through!).
+      const SURFACE_LAYER_OFFSET_M: Record<string, number> = {
+        nose: 0.00096,
+        eye_sclera: 0.00082,
+        iris: 0.00098,
+        pupil: 0.00106,
+        highlight: 0.00112,
+        brow: 0.00114,
+        lower_lid: 0.00120,
+        eyelash: 0.00126,
+        mouth_interior: 0.00142,
+        mouth_lower: 0.00156,
+        mouth: 0.00162,
+        mouth_line: 0.00174,
+        mouth_highlight: 0.00182,
+      };
+      const targetOffset =
+        inst.part.attachment === 'surface' && SURFACE_LAYER_OFFSET_M[inst.part.role] !== undefined
+          ? SURFACE_LAYER_OFFSET_M[inst.part.role]
+          : st.transform.normalOffset;
+      u.uNormalOffset.value = targetOffset;
       u.uWrap.value = xfState.transform.wrap;
       u.uAttachment.value = ATTACHMENT_INDEX[inst.part.attachment];
 
@@ -1161,6 +1270,31 @@ export function attachDynamicFace(headMesh: THREE.Mesh, initialDoc: FaceDocument
       u.uTint.value.set(st.tint[0], st.tint[1], st.tint[2]);
       u.uSecondaryTint.value.set(st.secondaryTint[0], st.secondaryTint[1], st.secondaryTint[2]);
       u.uOpacity.value = st.opacity * mouthLayerAlpha;
+      const isEyeSclera = inst.part.role === 'eye_sclera';
+      const isEyeIris = inst.part.role === 'iris' || inst.part.role === 'eye_iris';
+      u.uEyeRole.value = isEyeSclera ? 1.0 : isEyeIris ? 2.0 : 0.0;
+      if (isEyeSclera) {
+        u.uEyeOpenness.value = st.aperture.openness;
+      } else if (isEyeIris) {
+        let openVal = st.aperture.openness;
+        const firstMaskRef = inst.part.masks[0];
+        if (firstMaskRef) {
+          const maskDef = doc.masks[firstMaskRef.maskId];
+          if (maskDef && maskDef.type === 'aperture') {
+            openVal = frame.parts.get(maskDef.controllerPartId)?.aperture.openness ?? openVal;
+          }
+        }
+        u.uEyeOpenness.value = openVal;
+      } else {
+        u.uEyeOpenness.value = 1.0;
+      }
+      u.uPortraitDetail.value = 0;
+      if (doc.id === 'porcelain_doll' || (softPortrait && (doc.id === 'vesper_comic' || doc.id === 'human_neutral'))) {
+        if (pp.mouthLayer === 'upperLip') u.uPortraitDetail.value = 1;
+        if (pp.mouthLayer === 'lowerLip') u.uPortraitDetail.value = 2;
+        if (inst.part.id.startsWith('vesper_iris_') || inst.part.id.startsWith('pd_iris_')) u.uPortraitDetail.value = 3;
+        if (inst.part.id.startsWith('vesper_sclera_') || inst.part.id.startsWith('pd_sclera_')) u.uPortraitDetail.value = 4;
+      }
       u.uCrop.value.set(st.crop.left, st.crop.right, st.crop.top, st.crop.bottom);
       u.uCropSoft.value = st.crop.softness;
       u.uCornerRadius.value = st.primitive === 'roundedRect'
@@ -1183,8 +1317,13 @@ export function attachDynamicFace(headMesh: THREE.Mesh, initialDoc: FaceDocument
       u.uScanlines.value = st.lighting.scanlines;
       u.uGlassReflect.value = st.lighting.glassReflect;
       u.uTime.value = frame.time;
-      u.uProfileFadeStart.value = doc.style.profileFadeStart;
-      u.uProfileFadeEnd.value = doc.style.profileFadeEnd;
+      // Ensure attached surface art fades cleanly at grazing profile angles even on older saved docs
+      u.uProfileFadeStart.value = inst.part.attachment === 'surface'
+        ? Math.max(0.34, doc.style.profileFadeStart)
+        : doc.style.profileFadeStart;
+      u.uProfileFadeEnd.value = inst.part.attachment === 'surface'
+        ? Math.max(0.08, doc.style.profileFadeEnd)
+        : doc.style.profileFadeEnd;
       u.uKeyLightDir.value.copy(tempKeyDir);
       u.uEclipseMode.value = lookEclipse;
       u.uMonochrome.value = lookMono;
@@ -1199,8 +1338,22 @@ export function attachDynamicFace(headMesh: THREE.Mesh, initialDoc: FaceDocument
     group,
     sync,
     setDocument: (doc: FaceDocument) => buildFromDoc(doc),
-    setLookOverrides: (opts: { eclipseFace?: boolean; monochrome?: number }) => {
+    refreshSurfaceProxy: (targetHead: THREE.Mesh) => {
+      const nextProxy = buildLocalSurfaceProxy(targetHead, 96);
+      const oldProxy = proxy;
+      proxy = nextProxy;
+      for (const inst of instances) {
+        const u = inst.material.uniforms;
+        if (u.uSurfacePosTex) u.uSurfacePosTex.value = proxy.posTex;
+        if (u.uSurfaceNormTex) u.uSurfaceNormTex.value = proxy.normTex;
+        if (u.uSurfaceBounds) u.uSurfaceBounds.value.set(proxy.minX, proxy.maxX, proxy.minY, proxy.maxY);
+        if (u.uSurfaceGrid) u.uSurfaceGrid.value = proxy.gridSize;
+      }
+      oldProxy.dispose();
+    },
+    setLookOverrides: (opts: { eclipseFace?: boolean; monochrome?: number; softPortrait?: boolean }) => {
       lookEclipse = opts.eclipseFace ? 1.0 : 0.0;
+      softPortrait = opts.softPortrait === true;
       lookMono = Math.max(0, Math.min(1, opts.monochrome ?? 0));
       for (const inst of instances) {
         if (inst.material.uniforms.uEclipseMode) inst.material.uniforms.uEclipseMode.value = lookEclipse;

@@ -27,8 +27,11 @@ import {
   type WardrobeHistoryState,
 } from '../engine/procedural/wardrobeAuthoring';
 import type { WardrobeLayer } from '../engine/schema/characterSchema';
+import { createNewHumanProject } from '../engine/anatomy/humanPreset';
 import type { AnatomyConfig } from '../engine/anatomy/anatomySchema';
 import type { FaceExpressionPreset } from '../engine/face/dynamicFaceSchema';
+import type { FaceRegionId } from '../engine/head/faceCageTopology';
+import type { FaceVertexDragAxis } from '../components/FaceVertexHandles';
 
 export interface PartTransform {
   position: [number, number, number];
@@ -212,6 +215,12 @@ interface CharacterStore {
   anatomyGazePreview: { x: number; y: number };
   anatomyBlinkPreview: { left: number; right: number };
   anatomyDiagOverlay: boolean;
+  faceVertexEditEnabled: boolean;
+  faceVertexShowWireframe: boolean;
+  faceVertexRegionFilter: FaceRegionId | 'all';
+  faceVertexSelectedIds: number[];
+  faceVertexDragAxis: FaceVertexDragAxis;
+  faceVertexSoftRadiusMm: number;
   anatomyUndoStack: AnatomyConfig[];
   anatomyRedoStack: AnatomyConfig[];
   commandPaletteOpen: boolean;
@@ -248,6 +257,12 @@ interface CharacterStore {
   setAnatomyGazePreview: (gaze: { x: number; y: number }) => void;
   setAnatomyBlinkPreview: (blink: { left: number; right: number }) => void;
   setAnatomyDiagOverlay: (v: boolean) => void;
+  setFaceVertexEditEnabled: (v: boolean) => void;
+  setFaceVertexShowWireframe: (v: boolean) => void;
+  setFaceVertexRegionFilter: (region: FaceRegionId | 'all') => void;
+  setFaceVertexSelectedIds: (ids: number[]) => void;
+  setFaceVertexDragAxis: (axis: FaceVertexDragAxis) => void;
+  setFaceVertexSoftRadiusMm: (mm: number) => void;
   resetAnatomyPreviewState: () => void;
   commitAnatomy: (next: AnatomyConfig, recordUndo?: boolean) => void;
   undoAnatomy: () => boolean;
@@ -294,12 +309,7 @@ interface CharacterStore {
   randomizeModularParts: () => void;
 }
 
-const DEFAULT_PROJECT = CharacterProjectV1Schema.parse({
-  buildMode: 'procedural',
-  parts: {
-    weapon: 'weapon/greatsword',
-  },
-});
+const DEFAULT_PROJECT: CharacterProjectV1 = createNewHumanProject();
 
 export const useCharacterStore = create<CharacterStore>((set, get) => ({
   project: DEFAULT_PROJECT,
@@ -321,6 +331,12 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
   anatomyGazePreview: { x: 0, y: 0 },
   anatomyBlinkPreview: { left: 0, right: 0 },
   anatomyDiagOverlay: false,
+  faceVertexEditEnabled: false,
+  faceVertexShowWireframe: true,
+  faceVertexRegionFilter: 'all',
+  faceVertexSelectedIds: [277],
+  faceVertexDragAxis: 'view',
+  faceVertexSoftRadiusMm: 0,
   anatomyUndoStack: [],
   anatomyRedoStack: [],
   commandPaletteOpen: false,
@@ -401,6 +417,13 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
   setAnatomyGazePreview: (anatomyGazePreview) => set({ anatomyGazePreview }),
   setAnatomyBlinkPreview: (anatomyBlinkPreview) => set({ anatomyBlinkPreview }),
   setAnatomyDiagOverlay: (anatomyDiagOverlay) => set({ anatomyDiagOverlay }),
+  setFaceVertexEditEnabled: (faceVertexEditEnabled) => set({ faceVertexEditEnabled }),
+  setFaceVertexShowWireframe: (faceVertexShowWireframe) => set({ faceVertexShowWireframe }),
+  setFaceVertexRegionFilter: (faceVertexRegionFilter) => set({ faceVertexRegionFilter }),
+  setFaceVertexSelectedIds: (faceVertexSelectedIds) => set({ faceVertexSelectedIds }),
+  setFaceVertexDragAxis: (faceVertexDragAxis) => set({ faceVertexDragAxis }),
+  setFaceVertexSoftRadiusMm: (faceVertexSoftRadiusMm) =>
+    set({ faceVertexSoftRadiusMm: Math.max(0, Math.min(40, faceVertexSoftRadiusMm)) }),
   resetAnatomyPreviewState: () =>
     set({
       anatomyHairVisible: true,
@@ -738,6 +761,8 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
     anatomyGazePreview: { x: 0, y: 0 },
     anatomyBlinkPreview: { left: 0, right: 0 },
     anatomyDiagOverlay: false,
+    faceVertexEditEnabled: false,
+    faceVertexSelectedIds: [277],
     anatomyUndoStack: [],
     anatomyRedoStack: [],
   }),

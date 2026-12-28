@@ -81,7 +81,8 @@ describe('CC0 MPFB2 hybrid anatomy runtime', () => {
     expect(parsed.anatomy?.hair.source).toBe('hairmesh');
     expect(parsed.anatomy?.elongation.headScale).toBeCloseTo(0.90, 4);
     expect(parsed.anatomy?.elongation.legElongation).toBeCloseTo(1.11, 4);
-    expect(parsed.anatomy?.studioLighting).toBe('sculpt_studio');
+    expect(parsed.anatomy?.studioLighting).toBe('portrait_studio');
+    expect(parsed.anatomy?.pose).toBe('rest');
     expect(parsed.anatomy?.dynamicFace?.enabled).toBe(true);
     expect(parsed.anatomy?.dynamicFace?.presetId).toBe('vesper_comic');
     expect(parsed.anatomy?.hair.style).toBe('vesper_bob');

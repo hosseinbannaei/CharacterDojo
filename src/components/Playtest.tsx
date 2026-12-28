@@ -55,6 +55,8 @@ export const Playtest: React.FC<PlaytestProps> = ({
   const [paused, setPaused] = useState(false);
   const [cameraMode, setCameraMode] = useState<PlaytestCameraMode>('isometric');
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadingAssets, setLoadingAssets] = useState(false);
+  const [retryNonce, setRetryNonce] = useState(0);
   const pauseRef = useRef(false);
   const cameraModeRef = useRef<PlaytestCameraMode>('isometric');
   const orbitRef = useRef<ThirdPersonOrbitState>(createThirdPersonOrbitState(0));
@@ -190,6 +192,8 @@ export const Playtest: React.FC<PlaytestProps> = ({
           !getCachedBlenderHeadPack() ||
           !getCachedShibuHairTemplate();
         if (needsLoad) {
+          setLoadingAssets(true);
+          setLoadError(null);
           try {
             const [p] = await Promise.all([
               loadAnatomyPack(),
@@ -199,14 +203,17 @@ export const Playtest: React.FC<PlaytestProps> = ({
             ]);
             if (cancelled) return;
             if (!p) throw new Error('Could not load anatomy assets for Playtest.');
+            setLoadingAssets(false);
           } catch (err) {
             if (cancelled) return;
+            setLoadingAssets(false);
             setLoadError(err instanceof Error ? err.message : 'Failed to load character assets.');
             return;
           }
         }
       }
       if (cancelled) return;
+      setLoadingAssets(false);
       setLoadError(null);
       character = createProceduralActor(project, 'sunlit_field', previewOptions);
       if (project.anatomy?.dynamicFace?.defaultExpression && 'setExpressionPreset' in character.face) {
@@ -401,7 +408,7 @@ export const Playtest: React.FC<PlaytestProps> = ({
       for (const { geometry, material } of resources) { geometry.dispose(); if (Array.isArray(material)) material.forEach(m => m.dispose()); else material.dispose(); }
       renderer.dispose(); renderer.domElement.remove();
     };
-  }, [isDoll, project, duchessPreview]);
+  }, [isDoll, project, duchessPreview, retryNonce]);
 
   useEffect(() => {
     faceRef.current?.setExpressionWeight?.(duchessPreview ? expressionWeight : 0);
@@ -520,11 +527,25 @@ export const Playtest: React.FC<PlaytestProps> = ({
         </div>
       </div>}>
       <div ref={hostRef} className={`absolute inset-0 ${cameraMode === 'third-person' ? 'cursor-grab active:cursor-grabbing' : ''}`}>
+        {loadingAssets && !loadError && (
+          <div role="status" className="absolute inset-0 z-10 grid place-items-center bg-zinc-950/65 p-4">
+            <div className="rounded-xl border border-zinc-700 bg-zinc-900/95 px-5 py-3 text-xs font-medium text-zinc-200 shadow-xl">
+              Loading anatomy, head &amp; hair assets…
+            </div>
+          </div>
+        )}
         {loadError && (
           <div role="alert" className="absolute inset-0 z-10 grid place-items-center bg-zinc-950/80 p-4">
-            <div className="max-w-sm rounded-xl border border-rose-500/50 bg-zinc-900 p-4 text-xs text-rose-100 shadow-xl">
+            <div className="max-w-sm space-y-2.5 rounded-xl border border-rose-500/50 bg-zinc-900 p-4 text-xs text-rose-100 shadow-xl">
               <div className="font-semibold text-rose-300">Could not launch Playtest</div>
-              <p className="mt-1 text-zinc-300">{loadError}</p>
+              <p className="text-zinc-300">{loadError}</p>
+              <button
+                type="button"
+                onClick={() => setRetryNonce((n) => n + 1)}
+                className="rounded-md bg-rose-500 px-3 py-1.5 font-semibold text-zinc-950 hover:bg-rose-400"
+              >
+                Retry loading
+              </button>
             </div>
           </div>
         )}

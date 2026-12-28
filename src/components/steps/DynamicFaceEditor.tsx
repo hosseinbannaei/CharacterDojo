@@ -560,6 +560,32 @@ export const DynamicFaceEditor: React.FC = () => {
                     })
                   }
                 />
+                <SliderRow
+                  label="Cupid’s Bow"
+                  value={lips.poses.neutral.mouth?.cupidBow ?? 1}
+                  min={0}
+                  max={2}
+                  step={0.02}
+                  onChange={(value) =>
+                    commitDoc((doc) => {
+                      const mouth = findPart(doc, 'vesper_lips')?.poses.neutral.mouth;
+                      if (mouth) mouth.cupidBow = value;
+                    })
+                  }
+                />
+                <SliderRow
+                  label="Mouth Seam Curve"
+                  value={lips.poses.neutral.mouth?.curveArch ?? 0}
+                  min={-1}
+                  max={1}
+                  step={0.02}
+                  onChange={(value) =>
+                    commitDoc((doc) => {
+                      const mouth = findPart(doc, 'vesper_lips')?.poses.neutral.mouth;
+                      if (mouth) mouth.curveArch = value;
+                    })
+                  }
+                />
                 {linkedSides ? (
                   <SliderRow
                     label="Corner Lift"

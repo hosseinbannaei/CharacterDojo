@@ -1,6 +1,6 @@
 import { AnatomyConfigSchema, type AnatomyConfig } from './anatomySchema';
 import { CharacterProjectV1Schema, type CharacterProjectV1 } from '../schema/characterSchema';
-import { createRegularHumanPreset } from '../body/starters';
+import { createAnatomyProjectBase } from './humanPreset';
 import { createDefaultBlenderHeadParams } from '../head/blenderHeadRuntime';
 import { createVesperComicFaceDoc } from '../face/dynamicFacePresets';
 
@@ -20,38 +20,32 @@ export function createVesperAnatomyConfig(): AnatomyConfig {
     faceStyle: 'doll_2d',
     dollSmoothness: 0.96,
     noirMood: 0.88,
-    pose: 'vesper_cast',
+    pose: 'rest',
     lightingMood: 'vesper_noir',
-    studioLighting: 'sculpt_studio',
-    graphicLook: 'crimson_ink',
-    lookControls: {
-      facePlaneSimplify: 0.88,
-      bandThreshold: 0.10,
-      edgeSharpness: 0.035,
-      shadowTint: '#c47c72',
-      rimAmount: 0.58,
-      inkDensity: 0.38,
-    },
+    studioLighting: 'portrait_studio',
+    graphicLook: 'painterly_skin',
     head: {
       mode: defaultHead.mode,
       subdivLevel: -1,
       feminine: defaultHead.feminine,
-      jawWidth: defaultHead.jawWidth,
-      chinWidth: defaultHead.chinWidth,
-      chinLength: defaultHead.chinLength,
-      cheekbone: defaultHead.cheekbone,
+      jawWidth: 1.02,
+      chinWidth: 0.98,
+      chinLength: 0.99,
+      cheekbone: 1.00,
       noseScale: defaultHead.noseScale,
       browRidge: defaultHead.browRidge,
-      lipFullness: defaultHead.lipFullness,
+      lipFullness: 1.22,
+      upperLipVolume: 0.17,
+      lowerLipVolume: 0.22,
       craniumWidth: defaultHead.craniumWidth,
       craniumDepth: defaultHead.craniumDepth,
-      vLine: defaultHead.vLine ?? 0.72,
+      vLine: 0.18,
       faceSmooth: defaultHead.faceSmooth ?? 0.85,
     },
     dynamicFace: {
       enabled: true,
       presetId: 'vesper_comic',
-      defaultExpression: 'smirk',
+      defaultExpression: 'neutral',
       document: structuredClone(createVesperComicFaceDoc()),
     },
     morphs: {
@@ -95,25 +89,25 @@ export function createVesperAnatomyConfig(): AnatomyConfig {
       hand_slim: 0.30,
       foot_small: 0.30,
 
-      // Sculpted mature beauty face: balanced oval-heart jaw, high cheekbones, delicate chin
-      head_inv_tri: 0.22,
-      head_diamond: 0.14,
+      // Sculpted mature beauty face: broader softly rounded chin, visible lower jaw
+      head_inv_tri: 0.08,
+      head_diamond: 0.10,
       head_width_decr: 0.04,
       head_age_decr: 0.18,
-      cheek_bones_incr: 0.42,
-      cheek_vol_decr: 0.12,
-      cheek_inner_decr: 0.10,
-      chin_height_decr: 0.10,
-      chin_width_decr: 0.22,
-      chin_prominent_incr: 0.10,
-      chin_triangle: 0.08,
-      jaw_angle_in: 0.20,
+      cheek_bones_incr: 0.36,
+      cheek_vol_decr: 0.08,
+      cheek_inner_decr: 0.06,
+      chin_height_decr: 0.06,
+      chin_width_decr: 0.04,
+      chin_prominent_incr: 0.08,
+      chin_triangle: 0.0,
+      jaw_angle_in: 0.04,
 
-      // Narrow expressive feline amber eyes
+      // Open almond eyes with level gaze
       eye_scale_incr: 0.16,
-      eye_height_decr: 0.28,
-      eye_outer_up: 0.48,
-      eye_inner_down: 0.16,
+      eye_height_decr: 0.08,
+      eye_outer_up: 0.20,
+      eye_inner_down: 0.10,
       eye_eyefold_up: 0.28,
       eyebrows_angle_up: 0.32,
 
@@ -124,14 +118,14 @@ export function createVesperAnatomyConfig(): AnatomyConfig {
       nose_point_up: 0.12,
       nose_curve_concave: 0.16,
 
-      // Subtle confident wine-colored lips
+      // Fuller neutral wine-colored lips
       mouth_width_incr: 0.05,
-      mouth_angles_up: 0.12,
-      mouth_cupidsbow: 0.38,
-      upperlip_vol_incr: 0.20,
-      upperlip_height_incr: 0.14,
-      lowerlip_vol_incr: 0.22,
-      lowerlip_height_incr: 0.12,
+      mouth_angles_up: 0.0,
+      mouth_cupidsbow: 0.42,
+      upperlip_vol_incr: 0.36,
+      upperlip_height_incr: 0.24,
+      lowerlip_vol_incr: 0.40,
+      lowerlip_height_incr: 0.22,
     },
     elongation: {
       legElongation: 1.11,
@@ -155,16 +149,16 @@ export function createVesperAnatomyConfig(): AnatomyConfig {
       rimIntensity: 0.72,
       lipColor: '#681024',
       lipGloss: 0.82,
-      eyelinerColor: '#0c0612',
-      eyelinerIntensity: 1.05,
+      eyelinerColor: '#2d1a1f',
+      eyelinerIntensity: 0.62,
       eyebrowColor: '#0a0d16',
       eyeIrisColor: '#f59e0b',
       eyeIrisOuterColor: '#451a03',
       eyeGlowIntensity: 1.55,
       roughness: 0.40,
       stylizedMix: 0.55,
-      expressionSmile: 0.28,
-      expressionSlit: 0.34,
+      expressionSmile: 0.0,
+      expressionSlit: 0.08,
       expressionBrowArch: 0.38,
     },
     hair: {
@@ -204,30 +198,12 @@ export function createVesperAnatomyConfig(): AnatomyConfig {
 }
 
 export function createVesperAnatomyProject(options?: { id?: string; name?: string }): CharacterProjectV1 {
-  const base = createRegularHumanPreset();
-  return CharacterProjectV1Schema.parse({
-    ...base,
-    version: 1,
-    skeleton: 'canonical_19_v1',
+  const base = createAnatomyProjectBase({
     id: options?.id ?? 'vesper_anatomy_v2',
     name: options?.name ?? 'Vesper',
-    buildMode: 'procedural',
-    proportions: {
-      height: 1.0,
-      bulk: 1.0,
-      shoulderWidth: 1.0,
-      headScale: 1.0,
-      weaponScale: 1.0,
-      torsoLength: 1.0,
-      armLength: 1.0,
-      legLength: 1.0,
-      hipWidth: 1.0,
-      torsoBulk: 1.0,
-      armThickness: 1.0,
-      legThickness: 1.0,
-      handScale: 1.0,
-      footScale: 1.0,
-    },
+  });
+  return CharacterProjectV1Schema.parse({
+    ...base,
     material: {
       preset: 'noir_ps1',
       primaryColor: '#d9b29e',

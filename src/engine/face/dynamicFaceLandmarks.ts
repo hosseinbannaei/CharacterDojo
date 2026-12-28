@@ -221,9 +221,13 @@ export function bindFaceDocumentToHeadLandmarks(
     const rLo = restPins[`eye_${side}_lower` as HeadLandmarkName];
 
     const aMidX = (aIn.surfacePoint.x + aOut.surfacePoint.x) * 0.5;
-    const aMidY = (aIn.surfacePoint.y + aOut.surfacePoint.y) * 0.5;
+    const aCornerY = (aIn.surfacePoint.y + aOut.surfacePoint.y) * 0.5;
+    const aLidMidY = (aUp.surfacePoint.y + aLo.surfacePoint.y) * 0.5;
+    const aMidY = aCornerY * 0.5 + aLidMidY * 0.5;
     const rMidX = (rIn.surfacePoint.x + rOut.surfacePoint.x) * 0.5;
-    const rMidY = (rIn.surfacePoint.y + rOut.surfacePoint.y) * 0.5;
+    const rCornerY = (rIn.surfacePoint.y + rOut.surfacePoint.y) * 0.5;
+    const rLidMidY = (rUp.surfacePoint.y + rLo.surfacePoint.y) * 0.5;
+    const rMidY = rCornerY * 0.5 + rLidMidY * 0.5;
 
     const edx = (aMidX - rMidX) / (doc.faceScale[0] || 0.066);
     const edy = (aMidY - rMidY) / sy;
@@ -237,7 +241,7 @@ export function bindFaceDocumentToHeadLandmarks(
     const rH = Math.max(0.004, Math.abs(rUp.surfacePoint.y - rLo.surfacePoint.y));
     const aH = Math.max(0.002, Math.abs(aUp.surfacePoint.y - aLo.surfacePoint.y));
     const sX = clamp(aW / rW, 0.55, 1.65);
-    const sY = clamp(aH / rH, 0.50, 1.75);
+    const sY = clamp(aH / rH, 0.45, 1.95);
     eyeScale[side] = [sX, sY];
 
     // Sclera drives aperture mask + upper/lower lid lashes automatically!
@@ -252,10 +256,13 @@ export function bindFaceDocumentToHeadLandmarks(
     }
 
     // Move iris, pupil, catchlight, and any lower spike accent with the eye frame midpoint
+    // Gently scale iris/pupil/glint with aperture so wide-eyed recipes stay expressive & balanced!
+    const irisMul = clamp(sX * 0.45 + sY * 0.55, 0.80, 1.38);
     for (const prefix of ['vesper_iris_', 'vesper_pupil_', 'vesper_glint_', 'vh_iris_', 'vh_star_', 'vh_spike_']) {
       const part = doc.parts.find((p) => p.id === `${prefix}${side}`);
       if (!part) continue;
       addPos(part, edx, edy);
+      mulScale(part, irisMul, irisMul);
       appliedPartIds.push(part.id);
     }
 
@@ -285,13 +292,14 @@ export function bindFaceDocumentToHeadLandmarks(
   }
 
   // -----------------------------------------------------------------------
-  // 3. NOSE: follow average delta of nose_tip & nose_base
+  // 3. NOSE: follow average delta of nose_tip, nose_base & nose_bridge
   // -----------------------------------------------------------------------
   const [ntx, nty] = meterDeltaToFace(doc, activePins.nose_tip, restPins.nose_tip);
   const [nbx, nby] = meterDeltaToFace(doc, activePins.nose_base, restPins.nose_base);
+  const [nrx, nry] = meterDeltaToFace(doc, activePins.nose_bridge, restPins.nose_bridge);
   const nose = doc.parts.find((p) => p.role === 'nose' || p.id === 'vesper_nose');
   if (nose) {
-    addPos(nose, (ntx + nbx) * 0.5, (nty + nby) * 0.5);
+    addPos(nose, ntx * 0.55 + nbx * 0.30 + nrx * 0.15, nty * 0.55 + nby * 0.30 + nry * 0.15);
     appliedPartIds.push(nose.id);
   }
 
