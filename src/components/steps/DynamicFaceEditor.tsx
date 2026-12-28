@@ -18,6 +18,7 @@ import {
 } from '../../engine/head/blenderHeadRuntime';
 import {
   AnatomyHeadParamsSchema,
+  PORTRAIT_MASK_DEFAULTS,
 } from '../../engine/anatomy/anatomySchema';
 import {
   FACE_EXPRESSION_PRESETS,
@@ -113,6 +114,7 @@ export const DynamicFaceEditor: React.FC = () => {
   }, [df]);
 
   if (!anatomy) return null;
+  const illustrationEnabled = df?.enabled && (!anatomy.portrait || anatomy.portrait.mask);
 
   const savedDefaultExpr: FaceExpressionPreset = df?.defaultExpression ?? 'neutral';
   const activeExpr: FaceExpressionPreset = previewExpr ?? savedDefaultExpr;
@@ -150,6 +152,7 @@ export const DynamicFaceEditor: React.FC = () => {
     const latestDf = latestAnatomy.dynamicFace;
     commitAnatomy({
       ...latestAnatomy,
+      portrait: latestAnatomy.portrait && { ...latestAnatomy.portrait, mask: enabled },
       dynamicFace: {
         enabled,
         presetId: latestDf?.presetId ?? 'vesper_comic',
@@ -167,6 +170,7 @@ export const DynamicFaceEditor: React.FC = () => {
     setSelectedPartId('');
     commitAnatomy({
       ...latestAnatomy,
+      portrait: latestAnatomy.portrait && { ...latestAnatomy.portrait, mask: true },
       dynamicFace: {
         enabled: true,
         presetId: entry.id,
@@ -221,6 +225,25 @@ export const DynamicFaceEditor: React.FC = () => {
       }
     });
   };
+
+  const gazeControls = (<>
+            <SliderRow
+              label="Gaze X"
+              value={gaze.x}
+              min={-1}
+              max={1}
+              step={0.05}
+              onChange={(x) => setGaze({ ...gaze, x })}
+            />
+            <SliderRow
+              label="Gaze Y"
+              value={gaze.y}
+              min={-1}
+              max={1}
+              step={0.05}
+              onChange={(y) => setGaze({ ...gaze, y })}
+            />
+  </>);
 
   const selectedAdvPart =
     activeDoc?.parts.find((p) => p.id === selectedPartId) ?? activeDoc?.parts[0];
@@ -282,43 +305,129 @@ export const DynamicFaceEditor: React.FC = () => {
         </div>
       </div>
 
-      {/* Dynamic Face Enable & Preset Selector */}
+      {/* Mode Switcher & Dynamic Face Preset Selector */}
       <div className="space-y-2 rounded-lg border border-zinc-800 bg-zinc-950/60 p-2.5">
         <div className="flex items-center justify-between">
           <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
             <Sparkles className="h-3 w-3 text-amber-400" />
-            Dynamic Face
+            {anatomy.portrait ? 'Face Surface Mode' : 'Dynamic Face'}
           </span>
-          <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-zinc-300">
-            <input
-              type="checkbox"
-              checked={Boolean(df?.enabled)}
-              onChange={(e) => setFaceEnabled(e.target.checked)}
-              className="h-3.5 w-3.5 accent-amber-400"
-            />
-            Enabled
-          </label>
+          {!anatomy.portrait && (
+            <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-zinc-300">
+              <input
+                type="checkbox"
+                checked={Boolean(illustrationEnabled)}
+                onChange={(e) => setFaceEnabled(e.target.checked)}
+                className="h-3.5 w-3.5 accent-amber-400"
+              />
+              Enabled
+            </label>
+          )}
         </div>
 
-        <div className="grid grid-cols-2 gap-1.5">
-          {DYNAMIC_FACE_PRESETS.map((preset) => {
-            const active = df?.enabled && df.presetId === preset.id;
-            return (
+        {anatomy.portrait && (
+          <div className="grid grid-cols-2 gap-1.5">
+            {([
+              [false, 'Native 3D'],
+              [true, 'Illustrated Mask'],
+            ] as const).map(([mask, label]) => (
               <button
-                key={preset.id}
+                key={label}
                 type="button"
-                aria-pressed={Boolean(active)}
-                onClick={() => selectPreset(preset.id)}
-                className="rounded-md border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-left text-[11px] font-medium text-zinc-300 hover:bg-zinc-800 aria-pressed:border-amber-400 aria-pressed:bg-amber-500/15 aria-pressed:text-amber-200"
+                aria-pressed={Boolean(illustrationEnabled) === mask}
+                onClick={() => setFaceEnabled(mask)}
+                className="rounded-md border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-center text-[11px] font-medium text-zinc-300 hover:bg-zinc-800 aria-pressed:border-amber-400 aria-pressed:bg-amber-500/15 aria-pressed:text-amber-200"
               >
-                {preset.label}
+                {label}
               </button>
-            );
-          })}
-        </div>
+            ))}
+          </div>
+        )}
+
+        {(!anatomy.portrait || illustrationEnabled) && (
+          <div className="grid grid-cols-2 gap-1.5">
+            {DYNAMIC_FACE_PRESETS.map((preset) => {
+              const active = illustrationEnabled && df?.presetId === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  aria-pressed={Boolean(active)}
+                  onClick={() => selectPreset(preset.id)}
+                  className="rounded-md border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-left text-[11px] font-medium text-zinc-300 hover:bg-zinc-800 aria-pressed:border-amber-400 aria-pressed:bg-amber-500/15 aria-pressed:text-amber-200"
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
-      {df?.enabled && activeDoc && (
+      {anatomy.portrait && illustrationEnabled && (
+        <div className="space-y-2 rounded-lg border border-zinc-800 bg-zinc-950/60 p-2.5">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+              Mask Surface
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                const latest = useCharacterStore.getState().project.anatomy ?? anatomy;
+                if (!latest.portrait) return;
+                commitAnatomy({
+                  ...latest,
+                  portrait: {
+                    ...latest.portrait,
+                    maskTightness: PORTRAIT_MASK_DEFAULTS.tightness,
+                    maskClearanceMm: PORTRAIT_MASK_DEFAULTS.clearanceMm,
+                  },
+                });
+              }}
+              className="rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.5 text-[10px] text-zinc-300 hover:bg-zinc-800"
+            >
+              Reset Defaults
+            </button>
+          </div>
+          <SliderRow
+            label="Tightness %"
+            value={anatomy.portrait.maskTightness ?? PORTRAIT_MASK_DEFAULTS.tightness}
+            min={0}
+            max={100}
+            step={1}
+            digits={0}
+            onChange={(maskTightness) => {
+              const latest = useCharacterStore.getState().project.anatomy ?? anatomy;
+              if (!latest.portrait) return;
+              commitAnatomy({ ...latest, portrait: { ...latest.portrait, maskTightness } });
+            }}
+          />
+          <SliderRow
+            label="Clearance mm"
+            value={anatomy.portrait.maskClearanceMm ?? PORTRAIT_MASK_DEFAULTS.clearanceMm}
+            min={0}
+            max={5}
+            step={0.1}
+            digits={1}
+            onChange={(maskClearanceMm) => {
+              const latest = useCharacterStore.getState().project.anatomy ?? anatomy;
+              if (!latest.portrait) return;
+              commitAnatomy({ ...latest, portrait: { ...latest.portrait, maskClearanceMm } });
+            }}
+          />
+        </div>
+      )}
+
+      {anatomy.portrait && !illustrationEnabled && (
+        <div className="space-y-2 rounded-lg border border-zinc-800 bg-zinc-950/60 p-3">
+          <p className="text-xs font-medium text-zinc-200">Native 3D Eyes · Temporary Gaze Preview</p>
+          {gazeControls}
+          <p className="text-[11px] text-zinc-400">
+            Switch to Illustrated Mask above to apply 2D face styles and expressions. Your saved mask artwork and tightness settings are preserved.
+          </p>
+        </div>
+      )}
+      {illustrationEnabled && activeDoc && (
         <>
           {/* Expression Preview vs Saved Default */}
           <div className="space-y-2 rounded-lg border border-zinc-800 bg-zinc-950/60 p-2.5">
@@ -363,22 +472,7 @@ export const DynamicFaceEditor: React.FC = () => {
             <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
               Gaze &amp; Blink Preview (temporary)
             </div>
-            <SliderRow
-              label="Gaze X"
-              value={gaze.x}
-              min={-1}
-              max={1}
-              step={0.05}
-              onChange={(x) => setGaze({ ...gaze, x })}
-            />
-            <SliderRow
-              label="Gaze Y"
-              value={gaze.y}
-              min={-1}
-              max={1}
-              step={0.05}
-              onChange={(y) => setGaze({ ...gaze, y })}
-            />
+            {gazeControls}
             <SliderRow
               label="Blink Preview"
               value={Math.max(blink.left, blink.right)}
@@ -747,7 +841,7 @@ export const DynamicFaceEditor: React.FC = () => {
           </details>
 
           {/* Surface-Bound Head Landmarks Panel (FACE.md Section 5) */}
-          <details className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-2.5">
+          {!anatomy.portrait && <details className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-2.5">
             <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
               Surface Landmarks ({anatomy.head?.mode ?? 'generic'})
             </summary>
@@ -957,7 +1051,7 @@ export const DynamicFaceEditor: React.FC = () => {
                 </div>
               );
             })()}
-          </details>
+          </details>}
         </>
       )}
     </div>

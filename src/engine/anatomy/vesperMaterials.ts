@@ -1,3 +1,4 @@
+import { portraitShader, portraitUniforms } from './portraitShading';
 import * as THREE from 'three';
 import type { AnatomyLandmarks } from './anatomyBuilder';
 import type { AnatomyHair, AnatomyOutfit, AnatomySkin } from './anatomySchema';
@@ -148,7 +149,7 @@ export function createPortraitStudioEnvMap(renderer: THREE.WebGLRenderer): THREE
 export function createVesperSkinMaterial(
   skin: AnatomySkin,
   landmarks: AnatomyLandmarks,
-  options?: { faceStyle?: 'doll_2d' | 'sculpted_3d'; noirMood?: number },
+  options?: { portrait?: { mask: boolean }; faceStyle?: 'doll_2d' | 'sculpted_3d'; noirMood?: number },
 ): THREE.ShaderMaterial {
   const isDoll2D = (options?.faceStyle ?? 'doll_2d') === 'doll_2d';
   const noirMood = options?.noirMood ?? 0.88;
@@ -156,6 +157,7 @@ export function createVesperSkinMaterial(
 
   const mat = new THREE.ShaderMaterial({
     uniforms: {
+      ...(options?.portrait ? portraitUniforms(landmarks, options.portrait.mask) : {}),
       uBaseColor: { value: new THREE.Color(skin.baseColor) },
       uSubsurfaceColor: { value: new THREE.Color(skin.subsurfaceColor) },
       uBlushColor: { value: new THREE.Color(skin.blushColor) },
@@ -292,6 +294,7 @@ export function createVesperSkinMaterial(
       varying vec3 vRestPos;
       varying vec4 vSkinRegions;
 
+      ${options?.portrait ? portraitShader : ''}
       void main() {
         vec3 Ngeom = normalize(vNormalW);
         vec3 N = Ngeom;
@@ -363,7 +366,7 @@ export function createVesperSkinMaterial(
               vec3 glowSample = texture2D(uDollGlowTex, vec2(u, v)).rgb;
               faceGlow = glowSample * frontMask * edgeFade * uEyeGlowIntensity * 0.85;
             }
-          } else {
+          } else if (${options?.portrait ? 'false' : 'true'}) {
             // Sculpted 3D fallback makeup (when user toggles faceStyle = 'sculpted_3d')
             float noseWarm = exp(-length((vRestPos - uNoseTip) / vec3(0.018, 0.016, 0.02)) * 1.4);
             albedo = mix(albedo, uBlushColor * 1.05, 0.14 * noseWarm);
@@ -498,6 +501,7 @@ export function createVesperSkinMaterial(
           float rimP = pow(1.0 - ndv, 3.6) * rimBackP * uRimAmount * mix(0.16, 0.34, varB);
 
           vec3 outP = diffuseP + uKeyColor * specP + uRimColor * rimP;
+          ${options?.portrait ? 'outP = shadePortrait(outP, vRestPos);' : ''}
           gl_FragColor = vec4(max(outP, vec3(0.0)), 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -541,6 +545,7 @@ export function createVesperSkinMaterial(
             float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
             col = mix(col, vec3(luma), uMonochrome);
           }
+          ${options?.portrait ? 'col = shadePortrait(col, vRestPos);' : ''}
           gl_FragColor = vec4(max(col, vec3(0.0)), 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -589,7 +594,8 @@ export function createVesperSkinMaterial(
         // Piercing glowing amber 2D eyes pierce cleanly right through dark noir shadows!
         finalColor += faceGlow;
 
-        gl_FragColor = vec4(max(finalColor, vec3(0.0)), 1.0);
+        ${options?.portrait ? 'finalColor = shadePortrait(finalColor, vRestPos);' : ''}
+          gl_FragColor = vec4(max(finalColor, vec3(0.0)), 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -615,6 +621,7 @@ export function createVesperEyeMaterial(
   skin: AnatomySkin,
   eyeCenter: THREE.Vector3,
   eyeRadius: number,
+  nativePortrait = false,
 ): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms: {
@@ -622,6 +629,7 @@ export function createVesperEyeMaterial(
       uIrisOuter: { value: new THREE.Color(skin.eyeIrisOuterColor) },
       uGlowIntensity: { value: skin.eyeGlowIntensity },
       uEyeCenter: { value: eyeCenter.clone() },
+      uGaze: { value: new THREE.Vector2() },
       uEyeRadius: { value: eyeRadius },
       uKeyDir: { value: new THREE.Vector3(0.38, 0.72, 0.74).normalize() },
       uRimColor: { value: new THREE.Color(skin.rimColor) },
@@ -649,6 +657,7 @@ export function createVesperEyeMaterial(
       }
     `,
     fragmentShader: /* glsl */ `
+      uniform vec2 uGaze;
       uniform vec3 uIrisInner;
       uniform vec3 uIrisOuter;
       uniform float uGlowIntensity;
@@ -672,51 +681,84 @@ export function createVesperEyeMaterial(
         vec3 N = normalize(vNormalW);
         vec3 V = normalize(cameraPosition - vWorldPos);
         vec3 dir = normalize(vLocalDir);
+        dir.xy -= uGaze * vec2(0.32, 0.20);
         // Project onto front (+Z) eye axis
         float r = length(dir.xy);
         float angle = atan(dir.y, dir.x);
         float front = smoothstep(0.0, 0.25, dir.z);
 
-        // Sclera with soft upper eyelid shadow & gentle blue-white ambient
-        float lidShadow = smoothstep(0.32, 0.85, dir.y);
-        vec3 sclera = mix(vec3(0.90, 0.88, 0.90), vec3(0.46, 0.38, 0.44), lidShadow * 0.72);
-        sclera *= 0.82 + 0.28 * max(dot(N, normalize(uKeyDir)), 0.0);
+        // Sclera with realistic upper-lid cast shadow, orbital corner AO & subtle warm caruncle tint
+        float lidShadow = smoothstep(${nativePortrait ? '0.08' : '0.32'}, ${nativePortrait ? '0.68' : '0.85'}, dir.y);
+        float scleraRimAO = smoothstep(0.46, 0.90, r);
+        vec3 scleraBase = mix(vec3(0.92, 0.90, 0.91), vec3(0.84, 0.74, 0.74), scleraRimAO * ${nativePortrait ? '0.45' : '0.18'});
+        vec3 sclera = mix(scleraBase, vec3(0.42, 0.36, 0.44), lidShadow * ${nativePortrait ? '0.76' : '0.72'});
+        sclera *= (1.0 - scleraRimAO * ${nativePortrait ? '0.24' : '0.08'}) * (0.80 + 0.26 * max(dot(N, normalize(uKeyDir)), 0.0));
 
-        // Iris radial fibers & glowing amber gradient
-        float irisR = 0.46;
-        float pupilR = 0.20;
-        float fibers = 0.5 + 0.5 * sin(angle * 36.0 + hash(floor(angle * 18.0)) * 3.14);
-        float fibers2 = 0.5 + 0.5 * cos(angle * 22.0 - r * 14.0);
+        // Iris radial fibers, collarette depth, dark limbal ring & lower-iris caustic bounce
+        float irisR = ${nativePortrait ? '0.535' : '0.46'};
+        float pupilR = ${nativePortrait ? '0.215' : '0.20'};
+        float fibers = 0.5 + 0.5 * sin(angle * 38.0 + hash(floor(angle * 20.0)) * 3.14);
+        float fibers2 = 0.5 + 0.5 * cos(angle * 24.0 - r * 16.0);
+        float fineFibers = 0.5 + 0.5 * sin(angle * 64.0 + r * 22.0);
         float tIris = smoothstep(pupilR, irisR, r);
-        vec3 amberGlow = mix(uIrisInner * 1.45, uIrisInner * 0.95, tIris);
-        amberGlow = mix(amberGlow, uIrisOuter, smoothstep(irisR * 0.68, irisR, r));
-        amberGlow *= 0.78 + 0.38 * fibers * (0.65 + 0.35 * fibers2);
-        // Subtle lower-iris internal caustic crescent
-        float lowerGlow = smoothstep(0.05, -0.32, dir.y) * (1.0 - tIris * 0.5);
-        amberGlow += uIrisInner * lowerGlow * (0.55 + uGlowIntensity * 0.75);
-        // Crisp dark limbal ring
-        float limbal = exp(-pow((r - irisR) / 0.038, 2.0));
-        amberGlow = mix(amberGlow, uIrisOuter * 0.25, limbal * 0.85);
-        // Dark crisp pupil
-        float pupilMask = 1.0 - smoothstep(pupilR - 0.025, pupilR + 0.02, r);
-        vec3 irisColor = mix(amberGlow, vec3(0.02, 0.01, 0.015), pupilMask);
-        // Soft lid shadow over top of iris
-        irisColor *= mix(1.0, 0.52, lidShadow);
+        ${nativePortrait ? `
+          // Deep, natural jewel-like iris: darker upper dome, rich mid-stroma, luminous lower crescent
+          vec3 irisMid = mix(uIrisInner * 1.06, uIrisInner * 0.78, tIris);
+          vec3 irisDeep = mix(irisMid, uIrisOuter * 0.96, smoothstep(irisR * 0.60, irisR * 0.98, r));
+          float collarette = exp(-pow((r - (pupilR + 0.075)) / 0.055, 2.0));
+          irisDeep = mix(irisDeep, uIrisInner * 1.22, collarette * 0.34);
+          irisDeep *= 0.80 + 0.30 * fibers * (0.62 + 0.38 * fibers2) + 0.08 * fineFibers;
+          // Soft internal caustic crescent in lower iris
+          float lowerGlow = smoothstep(0.08, -0.34, dir.y) * (1.0 - tIris * 0.44) * smoothstep(pupilR, pupilR + 0.07, r);
+          irisDeep += uIrisInner * lowerGlow * (0.48 + uGlowIntensity * 0.55);
+          // Crisp dark limbal ring framing the iris cleanly
+          float limbal = exp(-pow((r - (irisR - 0.015)) / 0.044, 2.0));
+          irisDeep = mix(irisDeep, uIrisOuter * 0.24, limbal * 0.90);
+          // Deep readable pupil with soft antialiased edge
+          float pupilMask = 1.0 - smoothstep(pupilR - 0.020, pupilR + 0.018, r);
+          vec3 irisColor = mix(irisDeep, vec3(0.018, 0.014, 0.022), pupilMask);
+          // Soft upper-eyelid shadow cast over the top of the iris
+          float irisLidShadow = smoothstep(0.04, 0.56, dir.y);
+          irisColor *= mix(1.0, 0.48, irisLidShadow);
+        ` : `
+          vec3 amberGlow = mix(uIrisInner * 1.45, uIrisInner * 0.95, tIris);
+          amberGlow = mix(amberGlow, uIrisOuter, smoothstep(irisR * 0.68, irisR, r));
+          amberGlow *= 0.78 + 0.38 * fibers * (0.65 + 0.35 * fibers2);
+          float lowerGlow = smoothstep(0.05, -0.32, dir.y) * (1.0 - tIris * 0.5);
+          amberGlow += uIrisInner * lowerGlow * (0.55 + uGlowIntensity * 0.75);
+          float limbal = exp(-pow((r - irisR) / 0.038, 2.0));
+          amberGlow = mix(amberGlow, uIrisOuter * 0.25, limbal * 0.85);
+          float pupilMask = 1.0 - smoothstep(pupilR - 0.025, pupilR + 0.02, r);
+          vec3 irisColor = mix(amberGlow, vec3(0.02, 0.01, 0.015), pupilMask);
+          irisColor *= mix(1.0, 0.52, lidShadow);
+        `}
 
-        float irisMask = (1.0 - smoothstep(irisR - 0.025, irisR + 0.025, r)) * front;
+        float irisMask = (1.0 - smoothstep(irisR - 0.022, irisR + 0.022, r)) * front;
         vec3 eyeColor = mix(sclera, irisColor, irisMask);
 
-        // Wet glossy cornea catchlights (main warm studio + cool cyan secondary!)
+        // Wet corneal Fresnel & studio specular catchlights
         vec3 H = normalize(normalize(uKeyDir) + V);
-        float catch1 = smoothstep(0.992, 0.9985, dot(N, H));
-        vec3 Lc = normalize(vec3(-0.55, 0.35, 0.78));
-        vec3 Hc = normalize(Lc + V);
-        float catch2 = smoothstep(0.988, 0.996, dot(N, Hc));
-        eyeColor += vec3(1.0, 0.97, 0.92) * catch1 * 1.45;
-        eyeColor += uRimColor * catch2 * 0.65;
+        float corneaFresnel = pow(1.0 - max(dot(N, V), 0.0), 4.0) * front;
+        eyeColor += vec3(0.75, 0.85, 0.95) * corneaFresnel * ${nativePortrait ? '0.16' : '0.08'};
 
-        // Subtle emissive amber radiance
-        eyeColor += uIrisInner * irisMask * (1.0 - pupilMask) * uGlowIntensity * 0.42;
+        ${nativePortrait ? `
+          // Crisp primary upper-left corneal catchlight + delicate secondary lower-right rim glint
+          float specKey = smoothstep(0.996, 0.9994, dot(N, H));
+          eyeColor += vec3(1.0, 0.98, 0.95) * specKey * 0.42;
+          float catchPrimary = 1.0 - smoothstep(0.032, 0.052, length((dir.xy - vec2(-0.18, 0.16)) * vec2(1.0, 1.12)));
+          float catchSecondary = 1.0 - smoothstep(0.016, 0.030, length(dir.xy - vec2(0.15, -0.14)));
+          eyeColor = mix(eyeColor, vec3(1.0, 0.99, 0.97), catchPrimary * 0.95 * front);
+          eyeColor += vec3(0.92, 0.97, 1.0) * catchSecondary * 0.38 * front;
+        ` : `
+          float catch1 = smoothstep(0.992, 0.9985, dot(N, H));
+          vec3 Lc = normalize(vec3(-0.55, 0.35, 0.78));
+          vec3 Hc = normalize(Lc + V);
+          float catch2 = smoothstep(0.988, 0.996, dot(N, Hc));
+          eyeColor += vec3(1.0, 0.97, 0.92) * catch1 * 1.45;
+          eyeColor += uRimColor * catch2 * 0.65;
+        `}
+        // Subtle emissive iris radiance (when user raises Eye Glow Intensity)
+        eyeColor += uIrisInner * irisMask * (1.0 - pupilMask) * uGlowIntensity * 0.38;
 
         gl_FragColor = vec4(eyeColor, 1.0);
       }

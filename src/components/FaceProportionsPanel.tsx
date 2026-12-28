@@ -112,15 +112,6 @@ export function FaceProportionsPanel({ head, onUpdateHead }: Props) {
     (s) => s.project.anatomy?.dynamicFace?.presetId ?? head.faceStylePreset ?? 'vesper_comic',
   );
 
-  const cameraPreset = useCharacterStore((s) => s.cameraPreset);
-  const setCameraPreset = useCharacterStore((s) => s.setCameraPreset);
-  const hairVisible = useCharacterStore((s) => s.anatomyHairVisible);
-  const setHairVisible = useCharacterStore((s) => s.setAnatomyHairVisible);
-  const undoAnatomy = useCharacterStore((s) => s.undoAnatomy);
-  const redoAnatomy = useCharacterStore((s) => s.redoAnatomy);
-  const canUndo = useCharacterStore((s) => s.anatomyUndoStack.length > 0);
-  const canRedo = useCharacterStore((s) => s.anatomyRedoStack.length > 0);
-
   const vertexEditEnabled = useCharacterStore((s) => s.faceVertexEditEnabled);
   const setVertexEditEnabled = useCharacterStore((s) => s.setFaceVertexEditEnabled);
   const showWireframe = useCharacterStore((s) => s.faceVertexShowWireframe);
@@ -445,49 +436,6 @@ export function FaceProportionsPanel({ head, onUpdateHead }: Props) {
 
   return (
     <div className="space-y-3 border-b border-slate-800/80 pb-3">
-      {/* Quick View & History Bar */}
-      <div className="flex flex-wrap items-center gap-1">
-        {(['front', 'three_quarter', 'profile', 'face'] as const).map((cam) => (
-          <button
-            key={cam}
-            type="button"
-            onClick={() => setCameraPreset(cam)}
-            className={`aaa-pill px-2 py-0.5 text-[10px] ${cameraPreset === cam ? 'aaa-pill-active' : ''}`}
-          >
-            {cam === 'three_quarter' ? '3/4' : cam === 'face' ? 'Close' : cam[0].toUpperCase() + cam.slice(1)}
-          </button>
-        ))}
-        <button
-          type="button"
-          onClick={() => setHairVisible(!hairVisible)}
-          className="aaa-pill ml-auto gap-1 px-2 py-0.5 text-[10px]"
-          title="Temporarily toggle hair for geometry review"
-        >
-          {hairVisible ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
-          {hairVisible ? 'Hide Hair' : 'Show Hair'}
-        </button>
-        <button
-          type="button"
-          disabled={!canUndo}
-          onClick={() => undoAnatomy()}
-          className="aaa-pill p-1 text-[10px] disabled:opacity-35"
-          title="Undo"
-          aria-label="Undo"
-        >
-          <Undo2 className="h-3 w-3" />
-        </button>
-        <button
-          type="button"
-          disabled={!canRedo}
-          onClick={() => redoAnatomy()}
-          className="aaa-pill p-1 text-[10px] disabled:opacity-35"
-          title="Redo"
-          aria-label="Redo"
-        >
-          <Redo2 className="h-3 w-3" />
-        </button>
-      </div>
-
       {/* Progressive Disclosure Sub-tabs */}
       <div className="grid grid-cols-3 gap-1 rounded-lg border border-slate-700/60 bg-slate-950/60 p-1">
         {(
@@ -1146,5 +1094,68 @@ export function FaceProportionsPanel({ head, onUpdateHead }: Props) {
         </div>
       )}
     </div>
+  );
+}
+
+export function PortraitToolbar() {
+  const yaw = useCharacterStore((s) => s.portraitYaw);
+  const cameraPreset = useCharacterStore((s) => s.cameraPreset);
+  const setCameraPreset = useCharacterStore((s) => s.setCameraPreset);
+  const hairVisible = useCharacterStore((s) => s.anatomyHairVisible);
+  const setHairVisible = useCharacterStore((s) => s.setAnatomyHairVisible);
+  const undoAnatomy = useCharacterStore((s) => s.undoAnatomy);
+  const redoAnatomy = useCharacterStore((s) => s.redoAnatomy);
+  const canUndo = useCharacterStore((s) => s.anatomyUndoStack.length > 0);
+  const canRedo = useCharacterStore((s) => s.anatomyRedoStack.length > 0);
+
+  return (
+      <div className="flex flex-wrap items-center gap-1">
+        {(['front', 'three_quarter', 'profile', 'face'] as const).map((cam) => (
+          <button
+            key={cam}
+            type="button"
+            onClick={() => setCameraPreset(cam)}
+            className={`aaa-pill px-2 py-0.5 text-[10px] ${cameraPreset === cam && !yaw ? 'aaa-pill-active' : ''}`}
+          >
+            {cam === 'three_quarter' ? '3/4' : cam === 'face' ? 'Close' : cam[0].toUpperCase() + cam.slice(1)}
+          </button>
+        ))}
+        {[35, 90].map(angle => (
+          <button key={angle} type="button" title="Turn the close-up camera"
+            onClick={() => setCameraPreset('face', angle)}
+            className={`aaa-pill px-2 py-0.5 text-[10px] ${cameraPreset === 'face' && yaw === angle ? 'aaa-pill-active' : ''}`}>
+            {angle}°
+          </button>
+        ))}
+        <button
+          type="button"
+          onClick={() => setHairVisible(!hairVisible)}
+          className="aaa-pill ml-auto gap-1 px-2 py-0.5 text-[10px]"
+          title="Temporarily toggle hair for geometry review"
+        >
+          {hairVisible ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+          {hairVisible ? 'Hide Hair' : 'Show Hair'}
+        </button>
+        <button
+          type="button"
+          disabled={!canUndo}
+          onClick={() => undoAnatomy()}
+          className="aaa-pill p-1 text-[10px] disabled:opacity-35"
+          title="Undo"
+          aria-label="Undo"
+        >
+          <Undo2 className="h-3 w-3" />
+        </button>
+        <button
+          type="button"
+          disabled={!canRedo}
+          onClick={() => redoAnatomy()}
+          className="aaa-pill p-1 text-[10px] disabled:opacity-35"
+          title="Redo"
+          aria-label="Redo"
+        >
+          <Redo2 className="h-3 w-3" />
+        </button>
+      </div>
   );
 }

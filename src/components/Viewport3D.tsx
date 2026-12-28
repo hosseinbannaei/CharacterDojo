@@ -77,6 +77,7 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
   const project = useCharacterStore((s) => s.project);
   const manifest = useCharacterStore((s) => s.manifest);
   const silhouetteParts = useCharacterStore((s) => s.silhouetteParts);
+  const portraitYaw = useCharacterStore((s) => s.portraitYaw);
   const cameraPreset = useCharacterStore((s) => s.cameraPreset);
   const lightingMode = useCharacterStore((s) => s.lightingMode);
   const transitionSource = useCharacterStore((s) => s.transitionSource);
@@ -356,7 +357,7 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
       getState: () => {
         const s = useCharacterStore.getState();
         return {
-          enabled: s.faceVertexEditEnabled && Boolean(s.project.anatomy?.enabled),
+          enabled: s.faceVertexEditEnabled && !s.project.anatomy?.portrait && Boolean(s.project.anatomy?.enabled),
           showWireframe: s.faceVertexShowWireframe,
           regionFilter: s.faceVertexRegionFilter,
           selectedVertexIds: s.faceVertexSelectedIds,
@@ -422,7 +423,7 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
       if (ah?.headMesh) {
         const wp = new THREE.Vector3();
         ah.headMesh.getWorldPosition(wp);
-        cam.position.set(wp.x, wp.y - 0.015, wp.z + 0.62);
+        framePortrait(cam, wp, portraitYaw);
         ctrl.target.set(wp.x, wp.y - 0.015, wp.z + 0.02);
       } else {
         const proportions = useCharacterStore.getState().project.proportions;
@@ -436,7 +437,7 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
       ctrl.target.set(...p.target);
     }
     ctrl.update();
-  }, [cameraPreset]);
+  }, [cameraPreset, portraitYaw]);
   useEffect(() => { resetCamera(); }, [resetCamera]);
 
   // Lighting backdrop & shader uniforms
@@ -652,7 +653,7 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
           if (storeState.cameraPreset === 'face' && ah.headMesh && cameraRef.current && controlsRef.current) {
             const wp = new THREE.Vector3();
             ah.headMesh.getWorldPosition(wp);
-            cameraRef.current.position.set(wp.x, wp.y - 0.015, wp.z + 0.62);
+            framePortrait(cameraRef.current, wp, storeState.portraitYaw);
             controlsRef.current.target.set(wp.x, wp.y - 0.015, wp.z + 0.02);
             controlsRef.current.update();
           }
@@ -1050,3 +1051,8 @@ export const Viewport3D: React.FC<Viewport3DProps> = ({ onRigReady }) => {
     </div>
   );
 };
+
+function framePortrait(camera: THREE.Camera, center: THREE.Vector3, degrees: number) {
+  const yaw = THREE.MathUtils.degToRad(degrees);
+  camera.position.set(center.x + .6 * Math.sin(yaw), center.y - .015, center.z + .02 + .6 * Math.cos(yaw));
+}

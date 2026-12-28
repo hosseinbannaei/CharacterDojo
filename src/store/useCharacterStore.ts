@@ -204,6 +204,7 @@ interface CharacterStore {
   manifestDirty: boolean;
   activeStep: WizardStep;
   cameraPreset: CameraPreset;
+  portraitYaw: number;
   previousCameraPreset: CameraPreset | null;
   lightingMode: ViewportLightingMode;
   showSkeleton: boolean;
@@ -244,7 +245,7 @@ interface CharacterStore {
   setSelectedAsset: (partId: string | null) => void;
   selectDollArm: (side: 'L' | 'R' | null) => void;
   setStep: (step: WizardStep) => void;
-  setCameraPreset: (preset: CameraPreset) => void;
+  setCameraPreset: (preset: CameraPreset, portraitYaw?: number) => void;
   toggleFaceCloseupCamera: () => void;
   restorePreviousCamera: () => void;
   setLightingMode: (mode: ViewportLightingMode) => void;
@@ -320,6 +321,7 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
   manifestDirty: false,
   activeStep: 1,
   cameraPreset: 'isometric',
+  portraitYaw: 0,
   previousCameraPreset: null,
   lightingMode: 'dusk_arena',
   showSkeleton: false,
@@ -382,9 +384,10 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
   },
   selectDollArm: (selectedDollArm) => set({ selectedDollArm, activeStep: 1 }),
   setStep: (activeStep) => set({ activeStep, transitionProgress: 1, wardrobeRingEditMode: false }),
-  setCameraPreset: (cameraPreset) =>
+  setCameraPreset: (cameraPreset, portraitYaw = 0) =>
     set((s) => ({
       cameraPreset,
+      portraitYaw,
       previousCameraPreset: cameraPreset === 'face' && s.cameraPreset !== 'face' ? s.cameraPreset : s.previousCameraPreset,
       wardrobeRingEditMode: cameraPreset === 'hair' ? false : s.wardrobeRingEditMode,
     })),

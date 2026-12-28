@@ -709,6 +709,18 @@ export function evaluateAnatomy(
     activeMorphs['expr_brow_down_r'] = (activeMorphs['expr_brow_down_r'] ?? 0) + d * 0.5;
   }
 
+  // Reserved pack channels belong to the portrait recipe, never arbitrary body sliders.
+  activeMorphs.portrait_base = config.portrait ? 1 : 0;
+  activeMorphs.portrait_anime = config.portrait?.anime ?? 0;
+  activeMorphs.portrait_toon = config.portrait?.toon ?? 0;
+  if (config.portrait && !config.portrait.mask) {
+    // Relaxed neutral upper eyelid drape: naturally covers the top ~25% of the iris
+    // instead of a wide-open startled stare, while still responding to user eye_height morphs.
+    const relaxedLid = 0.22;
+    activeMorphs.expr_blink_l = (activeMorphs.expr_blink_l ?? 0) + relaxedLid;
+    activeMorphs.expr_blink_r = (activeMorphs.expr_blink_r ?? 0) + relaxedLid;
+  }
+
   // Apply sparse morph targets
   for (const [mId, weight] of Object.entries(activeMorphs)) {
     if (!Number.isFinite(weight) || Math.abs(weight) < 1e-4) continue;
@@ -1044,7 +1056,7 @@ function stripHeadAlongNeckLoop(
 }
 
   // Cut head cleanly along MPFB2's exact 50-vertex neck_01 -> head loop cut (leaves full neck intact!)
-  stripHeadAlongNeckLoop(bodyGeometry, biHead);
+  if (!config.portrait) stripHeadAlongNeckLoop(bodyGeometry, biHead);
 
   // Build submesh geometries (teeth, tongue, lashes, eyes)
   const submeshGeometries = new Map<string, THREE.BufferGeometry>();

@@ -323,6 +323,51 @@ def pack_str(buf: bytearray, s: str) -> None:
     buf += b
 
 
+def portrait_targets(groups, weights):
+    """Taper the CC0 head-only targets to zero at the game's original neck cut."""
+    head = {i for i, weight in weights["head"] if weight > .5 and i < BODY_VERT_COUNT}
+    gain = np.zeros(BODY_VERT_COUNT, dtype=np.float32)
+    gain[list(head)] = 1
+    faces = np.array([verts for verts, _ in groups["body"]])
+    for _ in range(6):
+        next_gain = gain.copy()
+        for col in faces.T:
+            np.minimum.at(next_gain, col, gain[faces].min(axis=1) + 1/7)
+        gain = next_gain
+    gain = gain**2 * (3 - 2 * gain)
+    helpers = {i for name, names in SUBMESH_GROUPS for group in names
+               for verts, _ in groups[group] for i in verts}
+    def tapered(deltas):
+        return {i: v * (gain[i] if i in head else 1)
+                for i, v in deltas.items() if i in head or i in helpers}
+
+    # Shared shaping from the portrait study. Keep body identity and expression separate.
+    shaping = {
+        "nose/nose-scale-depth-decr": .42, "nose/nose-scale-horiz-decr": .28,
+        "nose/nose-scale-vert-decr": .23, "chin/chin-width-decr": .48,
+        "chin/chin-triangle": .28, "head/head-invertedtriangular": .16,
+        "mouth/mouth-angles-up": .24, "mouth/mouth-scale-horiz-decr": .12,
+        "mouth/mouth-lowerlip-volume-incr": .16,
+    }
+    for side in ("l", "r"):
+        for shape, amount in [("scale-incr", .31), ("height1-incr", .14),
+                              ("height2-incr", .16), ("height3-incr", .13), ("corner1-up", .13)]:
+            shaping[f"eyes/{side}-eye-{shape}"] = amount
+    base = {}
+    for name, amount in shaping.items():
+        deltas = load_target_deltas(name + ".target.gz")
+        if not deltas:
+            raise ValueError(name)
+        for i, vec in deltas.items():
+            base[i] = base.get(i, 0) + vec * amount
+    result = {"portrait_base": tapered(base)}
+    for key, file in [("portrait_anime", "anime_stylized_enhanced"),
+                      ("portrait_toon", "toon_eyes_and_slim_body")]:
+        path = SCRIPT_DIR / "portrait-targets" / f"spamrakuen_{file}_head_only.target.gz"
+        result[key] = tapered(load_target_deltas(str(path)))
+    return result
+
+
 def main() -> None:
     print(f"Loading MPFB2 CC0 base.obj from {MPFB_DATA}...")
     V_raw, UV_raw, groups = load_obj(MPFB_DATA / "3dobjs" / "base.obj")
@@ -475,7 +520,8 @@ def main() -> None:
 
     # Load and pack morph targets
     packed_morphs = []
-    for m_id, m_cat, rel_paths in MORPH_SPECS:
+    portraits = portrait_targets(groups, weights_json)
+    for m_id, m_cat, rel_paths in MORPH_SPECS + [(key, "portrait", []) for key in portraits]:
         accum: Dict[int, np.ndarray] = {}
         valid_paths = 0
         for rp in rel_paths:
@@ -487,7 +533,9 @@ def main() -> None:
                         accum[vi] = accum[vi] + vec
                     else:
                         accum[vi] = vec.copy()
-        if valid_paths == 0 or not accum:
+        if m_id in portraits:
+            accum = portraits[m_id]
+        if not accum:
             print(f"  [SKIP] Empty morph: {m_id}")
             continue
         # For paired bilateral targets (e.g. l-eye + r-eye), MPFB targets are disjoint so sum = full symmetric effect.
@@ -629,7 +677,7 @@ def main() -> None:
 
     OUT_BIN.parent.mkdir(parents=True, exist_ok=True)
     OUT_MANIFEST.parent.mkdir(parents=True, exist_ok=True)
-    compressed = gzip.compress(bytes(buf), compresslevel=9)
+    compressed = gzip.compress(bytes(buf), compresslevel=9, mtime=0)
     OUT_BIN.write_bytes(compressed)
 
     raw_mb = len(buf) / (1024 * 1024)

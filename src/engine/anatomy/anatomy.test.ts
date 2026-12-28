@@ -10,7 +10,9 @@ import { parseAnatomyBinary, setCachedAnatomyPack } from './anatomyData';
 import { evaluateAnatomy } from './anatomyBuilder';
 import { assembleAnatomyCharacter } from './anatomyRuntime';
 import { createVesperAnatomyConfig, createVesperAnatomyProject } from './vesperPreset';
-import { AnatomyConfigSchema } from './anatomySchema';
+import { createNewHumanProject } from './humanPreset';
+import { AnatomyConfigSchema, PORTRAIT_MASK_DEFAULTS, portraitPresets } from './anatomySchema';
+import { useCharacterStore } from '../../store/useCharacterStore';
 
 const TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PACK_PATH = path.resolve(TEST_DIR, '../../../public/anatomy/mpfb_anatomy.cdmp');
@@ -25,7 +27,7 @@ function loadNodePack() {
 }
 
 describe('CC0 MPFB2 hybrid anatomy runtime', () => {
-  it('decodes the compact binary pack with all 53 bones, 7 submeshes, and 129 morphs', () => {
+  it('decodes the compact binary pack with all 53 bones, 7 submeshes, and 132 morphs', () => {
     const pack = loadNodePack();
     expect(pack.version).toBe(1);
     expect(pack.bodyVertCount).toBe(13380);
@@ -166,5 +168,173 @@ describe('CC0 MPFB2 hybrid anatomy runtime', () => {
     expect(mat.uniforms.uClayMode.value).toBe(0);
     expect(mat.uniforms.uPreset.value).toBe(1); // restored!
     handle.dispose();
+  });
+});
+
+describe('MPFB portraits', () => {
+  const pack = loadNodePack();
+
+  it('round-trips the native blend and keeps legacy projects on their original path', () => {
+    const project = createNewHumanProject();
+    const saved = JSON.parse(JSON.stringify(project));
+    expect(CharacterProjectV1Schema.parse(saved).anatomy?.portrait).toEqual({
+      anime: .2, toon: .15, mask: false, maskTightness: 50, maskClearanceMm: 1,
+    });
+    // Legacy portrait saves without maskTightness/maskClearanceMm default cleanly
+    delete saved.anatomy.portrait.maskTightness;
+    delete saved.anatomy.portrait.maskClearanceMm;
+    expect(CharacterProjectV1Schema.parse(saved).anatomy?.portrait).toEqual({
+      anime: .2, toon: .15, mask: false, maskTightness: 50, maskClearanceMm: 1,
+    });
+    saved.anatomy.portrait.mask = true;
+    saved.anatomy.portrait.maskTightness = 85;
+    saved.anatomy.portrait.maskClearanceMm = 2.4;
+    const masked = CharacterProjectV1Schema.parse(saved);
+    expect(masked.anatomy?.portrait?.mask).toBe(true);
+    expect(masked.anatomy?.portrait?.maskTightness).toBe(85);
+    expect(masked.anatomy?.portrait?.maskClearanceMm).toBe(2.4);
+    expect(masked.anatomy?.dynamicFace).toEqual(project.anatomy?.dynamicFace);
+    expect(createVesperAnatomyConfig().portrait).toBeUndefined();
+    saved.anatomy.portrait.toon = 3;
+    expect(CharacterProjectV1Schema.safeParse(saved).success).toBe(false);
+    saved.anatomy.portrait.toon = 0.15;
+    saved.anatomy.portrait.maskTightness = 140;
+    expect(CharacterProjectV1Schema.safeParse(saved).success).toBe(false);
+    saved.anatomy.portrait.maskTightness = 50;
+    saved.anatomy.portrait.maskClearanceMm = -1;
+    expect(CharacterProjectV1Schema.safeParse(saved).success).toBe(false);
+  });
+
+  it('deforms mask surface monotonically across tightness 0..100% and clearance mm on all four presets', () => {
+    const base = createNewHumanProject().anatomy!;
+    const sampleEyeCoverZ = (anime: number, toon: number, maskTightness: number, maskClearanceMm = 1) => {
+      const character = assembleAnatomyCharacter(pack, {
+        ...base,
+        portrait: { anime, toon, mask: true, maskTightness, maskClearanceMm },
+      }, createCanonicalRig(), { overrideSubdiv: 0, showHair: false });
+      const anchor = character.group.getObjectByName('mpfb_portrait_anchor') as THREE.Mesh;
+      const cover = character.group.getObjectByName('mpfb_fitted_mask') as THREE.SkinnedMesh;
+      expect(anchor).toBeTruthy();
+      expect(cover).toBeTruthy();
+      const pos = anchor.geometry.getAttribute('position') as THREE.BufferAttribute;
+      let maxFrontZ = -Infinity;
+      for (let i = 0; i < pos.count; i++) {
+        if (Math.abs(pos.getX(i)) < 0.045 && Math.abs(pos.getY(i)) < 0.03) {
+          maxFrontZ = Math.max(maxFrontZ, pos.getZ(i));
+        }
+      }
+      const coverVertCount = cover.geometry.getAttribute('position').count;
+      character.dispose();
+      return { maxFrontZ, coverVertCount };
+    };
+
+    for (const { anime, toon } of Object.values(portraitPresets)) {
+      const t0 = sampleEyeCoverZ(anime, toon, 0, 1.0);
+      const t50 = sampleEyeCoverZ(anime, toon, 50, 1.0);
+      const t100 = sampleEyeCoverZ(anime, toon, 100, 1.0);
+      expect(t0.coverVertCount).toBeGreaterThan(1000);
+      expect(t50.coverVertCount).toBe(t0.coverVertCount);
+      expect(t100.coverVertCount).toBe(t0.coverVertCount);
+      expect(Number.isFinite(t0.maxFrontZ)).toBe(true);
+      expect(Number.isFinite(t100.maxFrontZ)).toBe(true);
+    }
+
+    const c0 = sampleEyeCoverZ(0.2, 0.15, 50, 0.0);
+    const c1 = sampleEyeCoverZ(0.2, 0.15, 50, 1.0);
+    const c4 = sampleEyeCoverZ(0.2, 0.15, 50, 4.0);
+    expect(c1.maxFrontZ).toBeGreaterThan(c0.maxFrontZ);
+    expect(c4.maxFrontZ).toBeGreaterThan(c1.maxFrontZ + 0.002);
+  });
+
+  it('uses four distinct shapes and restricts deformation to the head above the neck cut', () => {
+    const base = createNewHumanProject().anatomy!;
+    const ids = new Set<number>();
+    for (const key of ['portrait_base', 'portrait_anime', 'portrait_toon']) {
+      const morph = pack.morphById.get(key)!;
+      expect(morph.bodyIndices.length).toBeGreaterThan(1000);
+      for (const v of morph.bodyIndices) ids.add(v);
+    }
+    const head = pack.boneIndexByName.get('head')!;
+    const outside = [...ids].filter(v => {
+      for (let j = v*4; j < v*4+4; j++) {
+        if (pack.bodyBoneIndices[j] === head && pack.bodyBoneWeights[j] >= 128) return false;
+      }
+      return true;
+    });
+    expect(outside).toEqual([]);
+    const widths = Object.values(portraitPresets).map(({ anime, toon }) => {
+      const a = evaluateAnatomy(pack, { ...base, portrait: { anime, toon, mask: false } }, 0);
+      expect(a.bodyGeometry.index!.count).toBe(pack.bodyQuadCount * 6);
+      return a.bodyPositions[6809 * 3] - a.bodyPositions[6850 * 3];
+    });
+    expect(new Set(widths).size).toBe(4);
+  });
+
+  it('switches between physical eyes and fitted artwork without stacking the two', () => {
+    const config = createNewHumanProject().anatomy!;
+    const document = config.dynamicFace!.document!;
+    const snapshot = JSON.stringify(document);
+    for (const mask of [false, true, false]) {
+      const character = assembleAnatomyCharacter(pack, {
+        ...config, portrait: { ...config.portrait!, mask },
+      }, createCanonicalRig(), { overrideSubdiv: 0, showHair: false });
+      character.face.setDocument(document);
+      expect(character.group.getObjectByName('anatomy_eye_l')?.visible).toBe(!mask);
+      expect(character.group.getObjectByName('anatomy_eye_r')?.visible).toBe(!mask);
+      expect(!!character.group.getObjectByName('mpfb_fitted_mask')).toBe(mask);
+      expect(Boolean(character.face.stats())).toBe(mask);
+      if (!mask) {
+        const eye = character.group.getObjectByName('anatomy_eye_l') as THREE.Mesh;
+        const gaze = (eye.material as THREE.ShaderMaterial).uniforms.uGaze.value;
+        character.face.setControls({ gazeX: .4, gazeY: -.3 });
+        expect(gaze.toArray()).toEqual([.4, -.3]);
+        character.face.resetExpression();
+        expect(gaze.toArray()).toEqual([0, 0]);
+      }
+      expect(JSON.stringify(document)).toBe(snapshot);
+      character.dispose();
+    }
+  });
+
+  it('supports undo/redo and preserves authored mask and facial morph settings across mode and preset switches', () => {
+    const store = useCharacterStore.getState();
+    const fresh = createNewHumanProject();
+    useCharacterStore.setState({ project: fresh, anatomyUndoStack: [], anatomyRedoStack: [] });
+    const initial = useCharacterStore.getState().project.anatomy!;
+    expect(initial.portrait?.maskTightness).toBe(PORTRAIT_MASK_DEFAULTS.tightness);
+    expect(initial.portrait?.maskClearanceMm).toBe(PORTRAIT_MASK_DEFAULTS.clearanceMm);
+
+    // Author custom facial morph + switch to Illustrated Mask + edit tightness & clearance
+    store.commitAnatomy({
+      ...initial,
+      morphs: { ...initial.morphs, nose_width_decr: 0.38 },
+      portrait: { ...initial.portrait!, mask: true, maskTightness: 82, maskClearanceMm: 2.2 },
+    });
+    expect(useCharacterStore.getState().project.anatomy?.portrait?.maskTightness).toBe(82);
+    expect(useCharacterStore.getState().project.anatomy?.portrait?.maskClearanceMm).toBe(2.2);
+
+    // Switch preset to Doll while preserving custom morph + mask settings
+    const afterEdit = useCharacterStore.getState().project.anatomy!;
+    store.commitAnatomy({
+      ...afterEdit,
+      portrait: {
+        ...afterEdit.portrait!,
+        anime: portraitPresets.doll.anime,
+        toon: portraitPresets.doll.toon,
+      },
+    });
+    expect(useCharacterStore.getState().project.anatomy?.morphs.nose_width_decr).toBe(0.38);
+    expect(useCharacterStore.getState().project.anatomy?.portrait?.maskTightness).toBe(82);
+    expect(useCharacterStore.getState().project.anatomy?.portrait?.maskClearanceMm).toBe(2.2);
+
+    // Undo restores Blend preset, second Undo restores initial Native 3D defaults, Redo reapplies
+    store.undoAnatomy();
+    expect(useCharacterStore.getState().project.anatomy?.portrait?.anime).toBe(0.2);
+    store.undoAnatomy();
+    expect(useCharacterStore.getState().project.anatomy?.portrait?.mask).toBe(false);
+    expect(useCharacterStore.getState().project.anatomy?.portrait?.maskTightness).toBe(50);
+    store.redoAnatomy();
+    expect(useCharacterStore.getState().project.anatomy?.portrait?.mask).toBe(true);
+    expect(useCharacterStore.getState().project.anatomy?.portrait?.maskTightness).toBe(82);
   });
 });

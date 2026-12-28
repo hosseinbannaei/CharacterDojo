@@ -2,8 +2,8 @@
 // See docs/ANATOMY-PROVENANCE.md for licensing details.
 
 export const MPFB_ANATOMY_VERSION = 1 as const;
-export const MPFB_ANATOMY_RAW_BYTES = 2673053;
-export const MPFB_ANATOMY_GZ_BYTES = 1508669;
+export const MPFB_ANATOMY_RAW_BYTES = 2773547;
+export const MPFB_ANATOMY_GZ_BYTES = 1580411;
 export const MPFB_BODY_VERT_COUNT = 13380;
 export const MPFB_BODY_RENDER_VERT_COUNT = 14517;
 export const MPFB_BODY_QUAD_COUNT = 13378;
@@ -193,7 +193,10 @@ export const MPFB_MORPH_IDS = [
   "expr_mouth_open",
   "expr_mouth_pursing",
   "expr_mouth_compression",
-  "expr_mouth_part"
+  "expr_mouth_part",
+  "portrait_base",
+  "portrait_anime",
+  "portrait_toon"
 ] as const;
 export type MpfbMorphId = (typeof MPFB_MORPH_IDS)[number];
 
@@ -326,5 +329,8 @@ export const MPFB_MORPH_CATEGORIES: Record<MpfbMorphId, string> = {
   "expr_mouth_open": "expression",
   "expr_mouth_pursing": "expression",
   "expr_mouth_compression": "expression",
-  "expr_mouth_part": "expression"
+  "expr_mouth_part": "expression",
+  "portrait_base": "portrait",
+  "portrait_anime": "portrait",
+  "portrait_toon": "portrait"
 };

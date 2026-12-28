@@ -1,3 +1,11 @@
+# New Human portraits
+
+New Human uses the continuous MPFB body and head. The canonical visual baseline is **New Human → MPFB → Blend (20% Anime, 15% Toon)**. Classical, Porcelain and Doll share the same topology. Keep `anatomy.portrait` optional for older saves. Legacy Regular Human is retired from active testing, routine verification, visual reports, and acceptance comparisons; preserve legacy loading compatibility and historical documentation without deleting legacy functionality. See [asset sources](ANATOMY-PROVENANCE.md).
+
+- Compare changes on MPFB Blend at Close, 35° and 90° with hair on and off, plus Clay geometry inspection. Check the actual editor and gameplay at the same camera and lighting. Use the legacy Blender option only for saved cage edits.
+- Test the Illustrated Mask mode with the same recipe across Mask Tightness (0%–100%) and Surface Clearance (mm), including eyes closed, profile, undo/redo and save/reopen. DynamicFace handles illustrated expression playback. Native 3D gaze uses iris shading. Native blink and speech animation still need rig work.
+- Prioritize eyelid fit, natural iris occlusion, eye socket shading, and mask conformity, then inspect the scalp and hairline across head scales and outfit poses. Preserve body, wardrobe and existing saves.
+
 # CharacterDojo roadmap | Round 12D checkpoint
 
 See [Creative direction and next playable goal](CREATIVE-DIRECTION.md) for current priorities: the owner wants character creation and quick action experiments first, with storytelling kept optional.

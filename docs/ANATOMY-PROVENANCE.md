@@ -4,6 +4,12 @@ This document records the licensing, origin, and reuse boundaries for all extern
 
 ## Incorporated Assets (CC0 1.0 Universal)
 
+### Native portraits and Cartoon01
+
+The four New Human portraits use the MPFB2 body and its original HM08 head, eyes and facial targets. The [Cartoon01 pack](https://static.makehumancommunity.org/assets/assetpacks/cartoon01.html) lists both incorporated targets as CC0. SpamRakuen made the head-only variants of Anime Stylized Enhanced by DredNicolson and Toon Eyes and Slim Body by Alexander_Cidbal. The two gzipped target files in `scripts/portrait-targets/` are the only additional source assets. No Quaternius geometry is included.
+
+Run `python3 scripts/extract_mpfb_anatomy.py` with NumPy and the existing sibling MPFB2 data checkout to regenerate the pack. The extractor restricts the three portrait channels to head-weighted vertices and facial helpers and fades their influence over the neck boundary. The Blender path remains available to old projects.
+
 ### Blender Studio Human Base Meshes v1.4.1 (Heads)
 - **Source**: `human-base-meshes-bundle-v1.4.1/human_base_meshes_bundle.blend` (official Blender Studio demo bundle)
 - **License**: **CC0 1.0 Universal**

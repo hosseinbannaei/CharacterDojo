@@ -1,3 +1,4 @@
+import { PORTRAIT_MASK_DEFAULTS, portraitPresets } from '../engine/anatomy/anatomySchema';
 import { useState } from 'react';
 import type {
   AnatomyConfig,
@@ -18,7 +19,7 @@ import {
   resolveEffectiveLookControls,
 } from '../engine/anatomy/graphicLooks';
 import { useCharacterStore } from '../store/useCharacterStore';
-import { FaceProportionsPanel } from './FaceProportionsPanel';
+import { FaceProportionsPanel, PortraitToolbar } from './FaceProportionsPanel';
 
 type PanelTab = 'body' | 'head' | 'hair' | 'shaders' | 'studio' | 'outfit';
 type ShaderPart = 'body' | 'head' | 'hair';
@@ -60,6 +61,18 @@ const SHADER_PARTS: ReadonlyArray<{ id: ShaderPart; label: string }> = [
   { id: 'head', label: 'Head' },
   { id: 'hair', label: 'Hair' },
 ];
+
+const portraitFeatures = [
+  ['Eye size', 'eye_scale_decr', 'eye_scale_incr'],
+  ['Eye opening', 'eye_height_decr', 'eye_height_incr'],
+  ['Eye spacing', 'eye_spacing_decr', 'eye_spacing_incr'],
+  ['Nose width', 'nose_width_decr', 'nose_width_incr'],
+  ['Nose depth', 'nose_depth_decr', 'nose_depth_incr'],
+  ['Mouth width', 'mouth_width_decr', 'mouth_width_incr'],
+  ['Cheekbones', 'cheek_bones_decr', 'cheek_bones_incr'],
+  ['Jaw angle', 'jaw_angle_in', 'jaw_angle_out'],
+  ['Chin width', 'chin_width_decr', 'chin_width_incr'],
+] as const;
 
 const DEFAULT_HEAD: AnatomyHeadParams = {
   mode: 'generic',
@@ -213,16 +226,23 @@ interface SliderRowProps {
   min: number;
   max: number;
   step?: number;
+  unit?: string;
+  digits?: number;
   onChange: (value: number) => void;
 }
 
-function SliderRow({ label, value, min, max, step = 0.01, onChange }: SliderRowProps) {
+function SliderRow({ label, value, min, max, step = 0.01, unit = '', digits, onChange }: SliderRowProps) {
+  const formatted = digits !== undefined
+    ? value.toFixed(digits)
+    : Number.isInteger(step)
+      ? value.toFixed(0)
+      : value.toFixed(2);
   return (
     <label className="block space-y-1">
       <div className="flex items-center justify-between text-[11px]">
         <span className="text-slate-300">{label}</span>
         <span className="font-mono text-[10px] text-cyan-200/90">
-          {Number.isInteger(step) ? value.toFixed(0) : value.toFixed(2)}
+          {formatted}{unit}
         </span>
       </div>
       <input
@@ -535,6 +555,177 @@ export function AnatomyCustomizerPanel() {
 
         {activeTab === 'head' && (
           <>
+            <PortraitToolbar />
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <div className="aaa-section-title">3D portrait · MPFB</div>
+                {anatomy.portrait && (
+                  <span className="rounded border border-cyan-500/40 bg-cyan-500/10 px-1.5 py-0.5 text-[9px] font-medium text-cyan-200">
+                    {anatomy.portrait.mask ? 'Illustrated Mask' : 'Native 3D'}
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {Object.values(portraitPresets).map(({ label, anime, toon }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    aria-pressed={anatomy.portrait?.anime === anime && anatomy.portrait?.toon === toon}
+                    className={`aaa-pill justify-center ${anatomy.portrait?.anime === anime && anatomy.portrait.toon === toon ? 'aaa-pill-active' : ''}`}
+                    onClick={() => updateAnatomy({
+                      ...anatomy,
+                      portrait: {
+                        mask: anatomy.portrait?.mask ?? false,
+                        maskTightness: anatomy.portrait?.maskTightness ?? PORTRAIT_MASK_DEFAULTS.tightness,
+                        maskClearanceMm: anatomy.portrait?.maskClearanceMm ?? PORTRAIT_MASK_DEFAULTS.clearanceMm,
+                        anime,
+                        toon,
+                      },
+                    })}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {anatomy.portrait && (
+                <>
+                  <SliderRow
+                    label="Anime"
+                    value={anatomy.portrait.anime}
+                    min={0}
+                    max={0.45}
+                    onChange={(anime) => updateAnatomy({ ...anatomy, portrait: { ...anatomy.portrait!, anime } })}
+                  />
+                  <SliderRow
+                    label="Toon eyes"
+                    value={anatomy.portrait.toon}
+                    min={0}
+                    max={0.35}
+                    onChange={(toon) => updateAnatomy({ ...anatomy, portrait: { ...anatomy.portrait!, toon } })}
+                  />
+                  <div className="space-y-1.5 border-t border-slate-800/80 pt-2.5">
+                    <div className="aaa-section-title">Face Surface Mode</div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {([
+                        [false, 'Native 3D'],
+                        [true, 'Illustrated Mask'],
+                      ] as const).map(([mask, label]) => (
+                        <button
+                          key={label}
+                          type="button"
+                          aria-pressed={anatomy.portrait!.mask === mask}
+                          className={`aaa-pill justify-center ${anatomy.portrait!.mask === mask ? 'aaa-pill-active' : ''}`}
+                          onClick={() => updateAnatomy({
+                            ...anatomy,
+                            portrait: { ...anatomy.portrait!, mask },
+                            dynamicFace: mask
+                              ? {
+                                  ...anatomy.dynamicFace,
+                                  enabled: true,
+                                  presetId: anatomy.dynamicFace?.presetId ?? 'vesper_comic',
+                                  defaultExpression: anatomy.dynamicFace?.defaultExpression ?? 'neutral',
+                                }
+                              : anatomy.dynamicFace,
+                          })}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="text-[11px] text-zinc-400">
+                      {anatomy.portrait.mask
+                        ? 'Illustrated Mask covers the 3D openings for DynamicFace artwork. Switch back to Native 3D anytime without losing settings.'
+                        : 'Native 3D renders sculpted MPFB eyelids and 3D eyes. Switch to Illustrated Mask for 2D face styles and expressions.'}
+                    </p>
+                  </div>
+
+                  {anatomy.portrait.mask && (
+                    <div className="space-y-2 rounded-lg border border-cyan-500/25 bg-slate-950/50 p-2.5">
+                      <div className="flex items-center justify-between">
+                        <span className="aaa-section-title">Mask Surface</span>
+                        <button
+                          type="button"
+                          onClick={() => updateAnatomy({
+                            ...anatomy,
+                            portrait: {
+                              ...anatomy.portrait!,
+                              maskTightness: PORTRAIT_MASK_DEFAULTS.tightness,
+                              maskClearanceMm: PORTRAIT_MASK_DEFAULTS.clearanceMm,
+                            },
+                          })}
+                          className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[10px] text-slate-300 hover:bg-slate-800"
+                        >
+                          Reset Defaults
+                        </button>
+                      </div>
+                      <div className="space-y-1">
+                        <SliderRow
+                          label="Mask Tightness"
+                          value={anatomy.portrait.maskTightness ?? PORTRAIT_MASK_DEFAULTS.tightness}
+                          min={0}
+                          max={100}
+                          step={1}
+                          digits={0}
+                          unit="%"
+                          onChange={(maskTightness) => updateAnatomy({
+                            ...anatomy,
+                            portrait: { ...anatomy.portrait!, maskTightness },
+                          })}
+                        />
+                        <div className="flex items-center justify-between text-[9px] text-slate-500">
+                          <span>0% Smooth</span>
+                          <span>50% Balanced</span>
+                          <span>100% Skin-Tight</span>
+                        </div>
+                      </div>
+                      <SliderRow
+                        label="Surface Clearance"
+                        value={anatomy.portrait.maskClearanceMm ?? PORTRAIT_MASK_DEFAULTS.clearanceMm}
+                        min={0}
+                        max={5}
+                        step={0.1}
+                        digits={1}
+                        unit=" mm"
+                        onChange={(maskClearanceMm) => updateAnatomy({
+                          ...anatomy,
+                          portrait: { ...anatomy.portrait!, maskClearanceMm },
+                        })}
+                      />
+                    </div>
+                  )}
+
+                  <details className="space-y-2">
+                    <summary className="cursor-pointer text-xs text-zinc-200">Fine-tune facial features</summary>
+                    {portraitFeatures.map(([label, decrease, increase]) => (
+                      <SliderRow
+                        key={increase}
+                        label={label}
+                        value={(anatomy.morphs[increase] ?? 0) - (anatomy.morphs[decrease] ?? 0)}
+                        min={-0.6}
+                        max={0.6}
+                        onChange={(value) => updateAnatomy({
+                          ...anatomy,
+                          morphs: {
+                            ...anatomy.morphs,
+                            [increase]: Math.max(0, value),
+                            [decrease]: Math.max(0, -value),
+                          },
+                        })}
+                      />
+                    ))}
+                    <p className="text-xs text-zinc-400">These adjustments carry across all four presets and mode switches.</p>
+                  </details>
+                  <button
+                    type="button"
+                    className="aaa-pill w-full justify-center"
+                    onClick={() => updateAnatomy({ ...anatomy, portrait: undefined })}
+                  >
+                    Use legacy Blender head
+                  </button>
+                </>
+              )}
+            </div>
+            {!anatomy.portrait && <>
             <FaceProportionsPanel
               head={head}
               onUpdateHead={updateHead}
@@ -722,70 +913,79 @@ export function AnatomyCustomizerPanel() {
               </div>
             </details>
 
+            </>}
             <div className="space-y-2 border-t border-slate-800/80 pt-3">
-              <div className="aaa-section-title">Skin, Lip &amp; Iris</div>
+              <div className="aaa-section-title">
+                {anatomy.portrait?.mask ? 'Skin Tone' : 'Skin, Lip & Iris'}
+              </div>
               <ColorRow
                 label="Base Skin Color"
                 value={anatomy.skin.baseColor}
                 onChange={(baseColor) => updateSkin({ baseColor })}
               />
-              <ColorRow
-                label="Lip Color"
-                value={anatomy.skin.lipColor}
-                onChange={(lipColor) => updateSkin({ lipColor })}
-              />
-              <ColorRow
-                label="Eye Iris Color"
-                value={anatomy.skin.eyeIrisColor}
-                onChange={(eyeIrisColor) => updateSkin({ eyeIrisColor })}
-              />
+              {!anatomy.portrait?.mask && (
+                <>
+                  <ColorRow
+                    label="Lip Color"
+                    value={anatomy.skin.lipColor}
+                    onChange={(lipColor) => updateSkin({ lipColor })}
+                  />
+                  <ColorRow
+                    label="Eye Iris Color"
+                    value={anatomy.skin.eyeIrisColor}
+                    onChange={(eyeIrisColor) => updateSkin({ eyeIrisColor })}
+                  />
+                </>
+              )}
             </div>
 
-            <div className="space-y-2.5 border-t border-slate-800/80 pt-3">
-              <div className="aaa-section-title">Expression</div>
-              <SliderRow
-                label="Smile"
-                value={anatomy.skin.expressionSmile}
-                min={0}
-                max={1}
-                onChange={(expressionSmile) => updateSkin({ expressionSmile })}
-              />
-              <SliderRow
-                label="Eye Slit"
-                value={anatomy.skin.expressionSlit}
-                min={0}
-                max={1}
-                onChange={(expressionSlit) => updateSkin({ expressionSlit })}
-              />
-              <SliderRow
-                label="Brow Arch"
-                value={anatomy.skin.expressionBrowArch}
-                min={-1}
-                max={1}
-                onChange={(expressionBrowArch) => updateSkin({ expressionBrowArch })}
-              />
-              <SliderRow
-                label="Eyeliner Intensity"
-                value={anatomy.skin.eyelinerIntensity}
-                min={0}
-                max={1.5}
-                onChange={(eyelinerIntensity) => updateSkin({ eyelinerIntensity })}
-              />
-              <SliderRow
-                label="Lip Gloss"
-                value={anatomy.skin.lipGloss}
-                min={0}
-                max={1.5}
-                onChange={(lipGloss) => updateSkin({ lipGloss })}
-              />
-              <SliderRow
-                label="Eye Glow Intensity"
-                value={anatomy.skin.eyeGlowIntensity}
-                min={0}
-                max={3}
-                onChange={(eyeGlowIntensity) => updateSkin({ eyeGlowIntensity })}
-              />
-            </div>
+            {!anatomy.portrait?.mask && (
+              <div className="space-y-2.5 border-t border-slate-800/80 pt-3">
+                <div className="aaa-section-title">Native 3D Expression &amp; Makeup</div>
+                <SliderRow
+                  label="Smile"
+                  value={anatomy.skin.expressionSmile}
+                  min={0}
+                  max={1}
+                  onChange={(expressionSmile) => updateSkin({ expressionSmile })}
+                />
+                <SliderRow
+                  label="Eye Slit"
+                  value={anatomy.skin.expressionSlit}
+                  min={0}
+                  max={1}
+                  onChange={(expressionSlit) => updateSkin({ expressionSlit })}
+                />
+                <SliderRow
+                  label="Brow Arch"
+                  value={anatomy.skin.expressionBrowArch}
+                  min={-1}
+                  max={1}
+                  onChange={(expressionBrowArch) => updateSkin({ expressionBrowArch })}
+                />
+                <SliderRow
+                  label="Eyeliner Intensity"
+                  value={anatomy.skin.eyelinerIntensity}
+                  min={0}
+                  max={1.5}
+                  onChange={(eyelinerIntensity) => updateSkin({ eyelinerIntensity })}
+                />
+                <SliderRow
+                  label="Lip Gloss"
+                  value={anatomy.skin.lipGloss}
+                  min={0}
+                  max={1.5}
+                  onChange={(lipGloss) => updateSkin({ lipGloss })}
+                />
+                <SliderRow
+                  label="Eye Glow Intensity"
+                  value={anatomy.skin.eyeGlowIntensity}
+                  min={0}
+                  max={3}
+                  onChange={(eyeGlowIntensity) => updateSkin({ eyeGlowIntensity })}
+                />
+              </div>
+            )}
           </>
         )}
 

@@ -1,3 +1,4 @@
+import { createPortraitSurface } from './portraitSurface';
 import * as THREE from 'three';
 import type { AnatomyPack } from './anatomyData';
 import type { AnatomyConfig, AnatomyHeadParams, GraphicLookControls, GraphicLookId, PartShaderOverride, StudioLightingId } from './anatomySchema';
@@ -149,7 +150,9 @@ export function assembleAnatomyCharacter(
   const anatomy = evaluateAnatomy(pack, config, options?.overrideSubdiv);
   group.add(anatomy.rootBone);
 
-  const isDoll2D = (config.faceStyle ?? 'doll_2d') === 'doll_2d';
+  const portrait = config.portrait;
+  const showIllustration = !portrait || portrait.mask;
+  const isDoll2D = portrait ? portrait.mask : (config.faceStyle ?? 'doll_2d') === 'doll_2d';
   const noirMood = config.noirMood ?? 0.88;
   const activeLightingId: StudioLightingId =
     options?.studioLighting ?? config.studioLighting ?? 'midnight_noir';
@@ -168,14 +171,24 @@ export function assembleAnatomyCharacter(
         isHair: false,
       })
     : createVesperSkinMaterial(config.skin, anatomy.landmarks, {
-        faceStyle: config.faceStyle ?? 'doll_2d',
+        faceStyle: portrait ? 'sculpted_3d' : config.faceStyle ?? 'doll_2d',
+        portrait,
         noirMood,
       });
   if (!bodyShaderOverride) {
     applyStudioLightingToShaderMaterial(skinMat, studioLighting, false);
   }
-  const eyeMatL = createVesperEyeMaterial(config.skin, anatomy.landmarks.eyeL, anatomy.landmarks.eyeRadius);
-  const eyeMatR = createVesperEyeMaterial(config.skin, anatomy.landmarks.eyeR, anatomy.landmarks.eyeRadius);
+  const eyeMatL = createVesperEyeMaterial(config.skin, anatomy.landmarks.eyeL, anatomy.landmarks.eyeRadius, Boolean(portrait));
+  const eyeMatR = createVesperEyeMaterial(config.skin, anatomy.landmarks.eyeR, anatomy.landmarks.eyeRadius, Boolean(portrait));
+  if (portrait) {
+    // Relaxed neutral gaze: gentle natural convergence with level vertical alignment
+    // so the lowered upper eyelid naturally occludes the top ~25-30% of the iris.
+    for (const mat of [eyeMatL, eyeMatR]) {
+      const center: THREE.Vector3 = mat.uniforms.uEyeCenter.value;
+      center.y += 0.0004;
+      center.x *= 0.968;
+    }
+  }
   const lashMat = createVesperLashMaterial(config.skin.eyelinerColor);
   // Keep 2D face projection disabled for now so the underlying sculpted head is directly visible
   if (skinMat.uniforms.uIsDoll2D) skinMat.uniforms.uIsDoll2D.value = 0.0;
@@ -196,7 +209,7 @@ export function assembleAnatomyCharacter(
   bodyMesh.bind(anatomy.skeleton, bodyMesh.matrixWorld);
   group.add(bodyMesh);
 
-  const blenderHeadPack = getCachedBlenderHeadPack();
+  const blenderHeadPack = portrait ? null : getCachedBlenderHeadPack();
   const shibuHairTemplate = getCachedShibuHairTemplate();
   const hasBlenderHead = Boolean(blenderHeadPack);
 
@@ -303,7 +316,33 @@ export function assembleAnatomyCharacter(
   let activeSubdivLevel: 0 | 1 | 2 = 1;
   let activeFaceting = config.lowPolyFaceting ?? 0;
 
-  if (blenderHeadPack) {
+  if (portrait) {
+    const surface = createPortraitSurface(pack, anatomy, isHeadVert, portrait.mask, {
+      maskTightness: portrait.maskTightness,
+      maskClearanceMm: portrait.maskClearanceMm,
+    });
+    headCenterWorld.copy(surface.center);
+    headLocalPosRef.copy(surface.center).sub(headRestWorldPos);
+    headGeoRef = surface.geometry;
+    dollShellGeos.push(headGeoRef);
+    // Native skin stays on the continuous skinned body. This local surface only anchors
+    // camera, scalp, and DynamicFace, so it must not draw a second copy of the skin.
+    const anchor = new THREE.MeshBasicMaterial({ visible: false });
+    allStdMats.push(anchor);
+    headMeshRef = new THREE.Mesh(headGeoRef, anchor);
+    headMeshRef.name = 'mpfb_portrait_anchor';
+    headMeshRef.position.copy(headLocalPosRef);
+    (headBone ?? group).add(headMeshRef);
+    if (surface.cover) {
+      dollShellGeos.push(surface.cover);
+      attachBodySkinRegionWeights(surface.cover, anatomy.landmarks);
+      const cover = new THREE.SkinnedMesh(surface.cover, skinMat);
+      cover.name = 'mpfb_fitted_mask';
+      cover.frustumCulled = false;
+      cover.bind(anatomy.skeleton, bodyMesh.bindMatrix);
+      group.add(cover);
+    }
+  } else if (blenderHeadPack) {
     const activeDetail = config.detailLevel ?? 0.5;
     const defaultSubdiv: 0 | 1 | 2 = activeDetail < 0.25 ? 0 : activeDetail < 0.75 ? 1 : 2;
     const savedHead = config.head;
@@ -400,7 +439,7 @@ export function assembleAnatomyCharacter(
   }
 
   const browsRuntime =
-    !hasBlenderHead && config.faceStyle === 'sculpted_3d'
+    !portrait && !hasBlenderHead && config.faceStyle === 'sculpted_3d'
       ? buildVesperBrowsAndLashes(anatomy.landmarks, config.skin, headRestWorldPos)
       : null;
   if (browsRuntime) {
@@ -457,6 +496,10 @@ export function assembleAnatomyCharacter(
     hmGroup.name = `hairmesh_${resolvedHairSource}`;
     hmGroup.scale.setScalar(headScaleRef);
     hmGroup.position.copy(headLocalPosRef);
+    if (portrait) {
+      hmGroup.scale.setScalar(config.elongation.headScale / .94);
+      hmGroup.position.y += .008 * hmGroup.scale.y;
+    }
     for (const g of compiled.groups) {
       const geo = groupToBufferGeometry(g);
       dollShellGeos.push(geo);
@@ -622,6 +665,11 @@ export function assembleAnatomyCharacter(
 
   const bindDoc = (doc: FaceDocument | null): FaceDocument | null => {
     if (!doc) return null;
+    if (portrait?.mask) {
+      const fitted = structuredClone(doc);
+      fitted.anchorOffset[1] += .009;
+      return fitted;
+    }
     if (activeEvaluatedLandmarks && restLandmarks) {
       return bindFaceDocumentToHeadLandmarks(doc, activeEvaluatedLandmarks, restLandmarks).document;
     }
@@ -644,7 +692,7 @@ export function assembleAnatomyCharacter(
   };
   let isClayActive = Boolean(options?.clayMode);
 
-  if (headMeshRef && activeFaceDoc) {
+  if (showIllustration && headMeshRef && activeFaceDoc) {
     faceState = createFaceRuntimeState(activeFaceDoc, initialExpression);
     faceView = attachDynamicFace(headMeshRef, activeFaceDoc);
     const frame0 = evaluateFaceFrame(activeFaceDoc, faceState, faceControls, 0);
@@ -655,6 +703,13 @@ export function assembleAnatomyCharacter(
   let facePaused = false;
   let lastFaceUpdateMs = 0;
 
+  const syncNativeGaze = () => {
+    if (!portrait || portrait.mask) return;
+    for (const mat of [eyeMatL, eyeMatR]) {
+      mat.uniforms.uGaze.value.set(faceControls.gazeX, faceControls.gazeY);
+    }
+  };
+
   const faceController: AnatomyFaceController = {
     group: faceView?.group ?? new THREE.Group(),
     setExpression(state: Partial<FaceExpressionState>) {
@@ -662,6 +717,7 @@ export function assembleAnatomyCharacter(
       if (state.blinkR !== undefined) faceControls.blinkRight = state.blinkR;
       if (state.gazeX !== undefined) faceControls.gazeX = state.gazeX;
       if (state.gazeY !== undefined) faceControls.gazeY = state.gazeY;
+      syncNativeGaze();
       if (state.expression !== undefined && faceState) {
         const w = Number.isFinite(state.expression) ? Math.max(0, Math.min(1, state.expression)) : 0;
         faceState.targetSmirkWeight = w;
@@ -691,6 +747,7 @@ export function assembleAnatomyCharacter(
       faceControls.blinkRight = 0;
       faceControls.gazeX = 0;
       faceControls.gazeY = 0;
+      syncNativeGaze();
       faceController.setExpressionPreset(initialExpression, true);
     },
     setPaused(paused: boolean) {
@@ -720,6 +777,7 @@ export function assembleAnatomyCharacter(
     },
     setControls(patch: Partial<FaceControlInput>) {
       Object.assign(faceControls, patch);
+      syncNativeGaze();
       if (faceState && activeFaceDoc && faceView) {
         const fr = evaluateFaceFrame(activeFaceDoc, faceState, faceControls, 0);
         faceView.sync(fr, activeFaceDoc, keyLightDir);
@@ -728,7 +786,7 @@ export function assembleAnatomyCharacter(
     setDocument(doc: FaceDocument, immediate = true) {
       baseFaceDoc = structuredClone(doc);
       activeFaceDoc = bindDoc(baseFaceDoc);
-      if (!headMeshRef || !activeFaceDoc) return;
+      if (!showIllustration || !headMeshRef || !activeFaceDoc) return;
       if (!faceView) {
         faceView = attachDynamicFace(headMeshRef, activeFaceDoc);
         faceController.group = faceView.group;
@@ -825,7 +883,7 @@ export function assembleAnatomyCharacter(
       landmarkOverlayGroup.removeFromParent();
       landmarkOverlayGroup = null;
     }
-    if (!enabled || !headMeshRef || !headGeoRef) return;
+    if (portrait || !enabled || !headMeshRef || !headGeoRef) return;
     const resolved = resolveHeadLandmarks(headGeoRef, activeHeadMode, activeLandmarkMap);
     activeEvaluatedLandmarks = resolved.pins;
     landmarkOverlayGroup = buildLandmarkOverlayGroup(resolved.pins, selectedName);
@@ -834,7 +892,7 @@ export function assembleAnatomyCharacter(
 
   const setLandmarkMap = (map?: HeadLandmarkMapData | null) => {
     activeLandmarkMap = map;
-    if (!headGeoRef) return;
+    if (portrait || !headGeoRef) return;
     activeEvaluatedLandmarks = resolveHeadLandmarks(headGeoRef, activeHeadMode, activeLandmarkMap).pins;
     syncHeadShaderLandmarks();
     if (baseFaceDoc) {
@@ -866,7 +924,7 @@ export function assembleAnatomyCharacter(
 
   let portraitOutline: THREE.Mesh | undefined;
   const setPortraitOutline = (visible: boolean) => {
-    if (!portraitOutline && visible && headMeshRef) {
+    if (!portrait && !portraitOutline && visible && headMeshRef) {
       const ink = new THREE.ShaderMaterial({
         side: THREE.BackSide,
         transparent: true,

@@ -215,7 +215,27 @@ export const AnatomyOutfitSchema = z.object({
 }).default({});
 export type AnatomyOutfit = z.infer<typeof AnatomyOutfitSchema>;
 
+// Optional so older recipes retain the Blender head and their saved landmark maps.
+export const portraitPresets = {
+  classical: { label: 'Classical', anime: 0, toon: 0 },
+  porcelain: { label: 'Porcelain', anime: 0.35, toon: 0 },
+  doll: { label: 'Doll', anime: 0, toon: 0.25 },
+  blend: { label: 'Blend', anime: 0.20, toon: 0.15 },
+} as const;
+
+export const PORTRAIT_MASK_DEFAULTS = {
+  tightness: 50,
+  clearanceMm: 1.0,
+} as const;
+
 export const AnatomyConfigSchema = z.object({
+  portrait: z.object({
+    anime: z.number().min(0).max(0.45),
+    toon: z.number().min(0).max(0.35),
+    mask: z.boolean().default(false),
+    maskTightness: z.number().finite().min(0).max(100).default(PORTRAIT_MASK_DEFAULTS.tightness),
+    maskClearanceMm: z.number().finite().min(0).max(5).default(PORTRAIT_MASK_DEFAULTS.clearanceMm),
+  }).optional(),
   enabled: z.boolean().default(true),
   basePack: z.literal('mpfb2_cc0_v1').default('mpfb2_cc0_v1'),
   subdivisionLevel: z.union([z.literal(0), z.literal(1)]).default(0),
